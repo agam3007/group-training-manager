@@ -70,6 +70,8 @@ export async function getUnifiedDashboard(date: Date): Promise<TodayTimeline> {
   const athletes = await listDocs("athletes");
   const groups = await listDocs("groups");
   const trainings = await listDocs("trainings");
+  const assignments = await listDocs("training_assignments");
+  const attendances = await listDocs("attendances");
 
   // Merge calendar events with overrides for the specified date
   let mergedEvents = mergeEventsWithOverrides(events, overrides, date);
@@ -80,10 +82,14 @@ export async function getUnifiedDashboard(date: Date): Promise<TodayTimeline> {
   const dayEnd = new Date(date);
   dayEnd.setHours(23, 59, 59, 999);
 
+  // Stable per group + day + slot (NOT time of request) so attendance recorded
+  // against the id can be found again. Full stable instances come with F1.2.
+  const dateKey = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}`;
+
   // Generate group training events for this date
   groups.forEach((group: any) => {
     if (group.schedule && Array.isArray(group.schedule)) {
-      group.schedule.forEach((trainingTime: any) => {
+      group.schedule.forEach((trainingTime: any, slotIndex: number) => {
         // Check if this training day matches the target date
         const targetDay = date.getDay();
         const trainingDay = trainingTime.day + 1; // 0=Sunday in JS, but API might use different convention
@@ -95,10 +101,25 @@ export async function getUnifiedDashboard(date: Date): Promise<TodayTimeline> {
           const eventEnd = new Date(date);
           eventEnd.setHours(trainingTime.end.hour, trainingTime.end.min, 0, 0);
 
-          const training = trainings.find((t: any) => t.id === trainingTime.trainingId);
+          // Planned workout: the group's assignment for this day, closest to the slot start
+          const planned = assignments
+            .filter((a: any) => {
+              if (a.groupId !== group.id || !a.startTime) return false;
+              const s = new Date(a.startTime);
+              return s >= dayStart && s <= dayEnd;
+            })
+            .sort(
+              (a: any, b: any) =>
+                Math.abs(new Date(a.startTime).getTime() - eventStart.getTime()) -
+                Math.abs(new Date(b.startTime).getTime() - eventStart.getTime())
+            )[0];
+          const training =
+            planned?.trainingSnapshot ??
+            trainings.find((t: any) => t.id === (planned?.trainingId ?? trainingTime.trainingId));
 
           mergedEvents.push({
-            id: `group-${group.id}-${date.getTime()}`,
+            id: `group-${group.id}-${dateKey}-${slotIndex}`,
+            plannedTraining: training,
             type: "groupSchedule",
             title: `${group.name} - Training`,
             startTime: eventStart,
@@ -111,6 +132,10 @@ export async function getUnifiedDashboard(date: Date): Promise<TodayTimeline> {
       });
     }
   });
+
+  // Group sessions are generated (no row to hold a done flag): a session is done once attendance exists
+  const attendedEventIds = new Set(attendances.map((a: any) => a.eventId));
+  mergedEvents = mergedEvents.map((e) => (attendedEventIds.has(e.id) ? { ...e, done: true } : e));
 
   // Return merged events with stats
   const atRisk = await getRedListAthletes();

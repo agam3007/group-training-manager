@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
 import type { TodayTimeline } from "@/shared/types";
 import type { CalendarEvent } from "@/shared/types/calendarEvent";
 import { getDashboardToday } from "@/api/dashboard";
@@ -11,12 +10,13 @@ import "./Dashboard.css";
 import TodayTimelineSchedule from "../../components/dashboard/TodayTimline";
 import Stats from "../../components/dashboard/Stats";
 import AthleteCheckins from "../../components/dashboard/AthleteCheckIns";
+import AttendanceSession from "../../components/attendance/AttendanceSession";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 
 export default function Dashboard() {
   const { t } = useLang();
-  const navigate = useNavigate();
+  const [attendanceEvent, setAttendanceEvent] = useState<CalendarEvent | null>(null);
   const [dashboardData, setDashboardData] = useState<TodayTimeline | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedGroupId] = useState<string | null>(null);
@@ -99,7 +99,7 @@ export default function Dashboard() {
 
     // Group sessions are marked in the field view
     if (event.type === "groupSchedule" && event.groupId) {
-      navigate(`/attendance/${event.id}`);
+      setAttendanceEvent(event);
     } else {
       // For other events, just toggle done status
       await handleUpdateEvent({ ...event, done: !event.done });
@@ -155,6 +155,16 @@ export default function Dashboard() {
           <AthleteCheckins athletes={dashboardData.atRiskAthletes} />
         </aside>
       </div>
+
+      {attendanceEvent && (
+        <AttendanceSession
+          event={attendanceEvent}
+          onClose={(saved) => {
+            setAttendanceEvent(null);
+            if (saved) setRefreshTrigger((prev) => prev + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { TrainingSnapshot } from "./training"
+
 export interface CalendarEvent {
   id: string
 
@@ -12,6 +14,9 @@ export interface CalendarEvent {
   groupId?: string
 
   sourceId?: string
+
+  // The workout planned for this session (group sessions), attached by the dashboard service
+  plannedTraining?: TrainingSnapshot
 
   createdAt: Date
 }

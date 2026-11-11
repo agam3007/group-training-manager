@@ -13,7 +13,6 @@ import TrainingPlan from "./pages/TrainingPlan/TrainingPlan"
 import ProgramCalendarPage from "./pages/TrainingPlan/ProgramCalendarPage"
 import Login from "./pages/Login/Login"
 import Admin from "./pages/Admin/Admin"
-import Poolside from "./pages/Poolside/Poolside"
 import { RequireAuth } from "./auth/AuthContext"
 
 function App(){
@@ -39,7 +38,6 @@ function App(){
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login/>} />
-        <Route path="/attendance/:eventId" element={<RequireAuth><Poolside/></RequireAuth>} />
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route path="/" element={<Dashboard/>} />
           <Route path="/schedule" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />

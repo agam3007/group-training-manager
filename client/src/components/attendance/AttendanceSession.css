@@ -1,0 +1,470 @@
+/* Attendance popup. Desktop: compact dialog over the dashboard.
+   Phone: full screen with large tap targets (see @media at the bottom). */
+.as-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.as-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 880px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.as-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.as-header h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+.as-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.as-meta > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.as-live {
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--success-bg);
+  color: var(--success);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.as-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  animation: as-pulse 2s infinite;
+}
+@keyframes as-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.as-close {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-muted);
+}
+.as-close:hover {
+  background: var(--surface-hover);
+}
+
+.as-message {
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.as-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.as-athletes,
+.as-session {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-6);
+}
+.as-athletes {
+  border-inline-end: 1px solid var(--border);
+}
+
+/* ---------- athletes ---------- */
+.as-quick {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.as-quick button {
+  flex: 1;
+  padding: 7px var(--space-3);
+  border: none;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.as-all-here {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.as-all-out {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.as-empty {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.as-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.as-row.here {
+  background: var(--success-bg);
+  border-color: transparent;
+}
+.as-row.out {
+  background: var(--danger-bg);
+  border-color: transparent;
+}
+
+.as-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.as-row.here .as-avatar {
+  background: var(--surface);
+  color: var(--success);
+}
+.as-row.out .as-avatar {
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.as-info {
+  flex: 1;
+  min-width: 0;
+}
+.as-name {
+  font-size: var(--text-base);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-flag {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  background: var(--danger-bg);
+  color: var(--danger);
+  flex-shrink: 0;
+}
+
+.as-note-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+.as-note-btn:hover {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.as-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.as-act {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: transparent;
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--speed-fast);
+}
+.as-act:active {
+  transform: scale(0.9);
+}
+.as-act.yes.active {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+.as-act.no.active {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* ---------- session (planned / actual / notes) ---------- */
+.as-card {
+  background: var(--surface-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.as-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: var(--space-2);
+}
+.as-planned-name {
+  font-weight: 700;
+}
+.as-planned-text {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.as-muted {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.as-field {
+  margin-bottom: var(--space-4);
+}
+.as-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.as-field label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.as-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.as-link:hover {
+  text-decoration: underline;
+  border-color: transparent;
+}
+.as-session textarea,
+.as-note-sheet textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-base);
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+.as-session textarea:focus,
+.as-note-sheet textarea:focus {
+  border-color: var(--accent);
+}
+
+/* ---------- footer ---------- */
+.as-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.as-error {
+  margin-inline-end: auto;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.as-btn-quiet {
+  padding: 9px var(--space-4);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.as-btn-primary {
+  padding: 9px var(--space-5);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.as-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: transparent;
+}
+.as-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- per-athlete note sheet ---------- */
+.as-note-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+.as-note-sheet {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.as-note-sheet h4 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.as-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ---------- phone: full screen, big tap targets ---------- */
+@media (max-width: 767px) {
+  .as-overlay {
+    padding: 0;
+  }
+  .as-dialog {
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    border-radius: 0;
+  }
+  .as-body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .as-athletes,
+  .as-session {
+    overflow: visible;
+    padding: var(--space-4);
+  }
+  .as-athletes {
+    border-inline-end: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .as-row {
+    min-height: 64px;
+    padding: 12px var(--space-4);
+  }
+  .as-avatar {
+    width: 44px;
+    height: 44px;
+  }
+  .as-name {
+    font-size: 17px;
+  }
+  .as-act {
+    width: 48px;
+    height: 48px;
+  }
+  .as-act svg {
+    width: 24px;
+    height: 24px;
+  }
+  .as-note-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .as-quick button {
+    padding: var(--space-3);
+  }
+  .as-footer {
+    padding: var(--space-3) var(--space-4);
+  }
+  .as-btn-primary {
+    flex: 1;
+    justify-content: center;
+    padding: var(--space-4);
+    font-size: var(--text-md);
+  }
+}
