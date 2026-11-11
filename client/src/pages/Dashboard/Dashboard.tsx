@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import type { AttendanceRecord, TodayTimeline } from "@/shared/types";
+import { useNavigate } from "react-router-dom";
+import type { TodayTimeline } from "@/shared/types";
 import type { CalendarEvent } from "@/shared/types/calendarEvent";
-import type { Athlete } from "@/shared/types";
 import { getDashboardToday } from "@/api/dashboard";
 import { createEvent, deleteEvent, updateEvent } from "@/api/events";
 import { createAssignment } from "@/api/trainingAssignment";
@@ -11,21 +11,17 @@ import "./Dashboard.css";
 import TodayTimelineSchedule from "../../components/dashboard/TodayTimline";
 import Stats from "../../components/dashboard/Stats";
 import AthleteCheckins from "../../components/dashboard/AthleteCheckIns";
-import AttendancePopup from "../../components/dashboard/AttendancePopup";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
-import { getAthlete } from "@/api/athlete";
-import { recordBulkAttendance } from "@/api/attendance";
 import { useLang } from "@/i18n/LanguageContext";
 
 export default function Dashboard() {
   const { t } = useLang();
+  const navigate = useNavigate();
   const [dashboardData, setDashboardData] = useState<TodayTimeline | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedGroupId] = useState<string | null>(null);
   const [selectedAthleteId] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [attendanceEvent, setAttendanceEvent] = useState<CalendarEvent | null>(null);
-  const [groupAthletes, setGroupAthletes] = useState<Athlete[]>([]);
 
   // Load unified dashboard data
   const loadDashboard = useCallback(async () => {
@@ -101,51 +97,14 @@ export default function Dashboard() {
     const event = dashboardData?.events.find((e) => e.id === id);
     if (!event) return;
 
-    // If it's a group schedule event, open attendance popup
+    // Group sessions are marked in the field view
     if (event.type === "groupSchedule" && event.groupId) {
-      try {
-        let athletes = await getAthleteGroupsByGroupId(event.groupId);
-        athletes = await Promise.all(
-  athletes.map(async (athleteGroup: { athleteId: string }) => {
-    const athlete = await getAthlete(athleteGroup.athleteId);
-
-    return {
-      ...athlete,
-      name: athlete.name || "Unknown Athlete",
-    };
-  })
-);
-        setGroupAthletes(athletes);
-        setAttendanceEvent(event);
-      } catch (err) {
-        console.error("Failed to load group athletes:", err);
-      }
+      navigate(`/attendance/${event.id}`);
     } else {
       // For other events, just toggle done status
       await handleUpdateEvent({ ...event, done: !event.done });
     }
   };
-
-const handleAttendanceClose = async (records: (AttendanceRecord & { athleteId: string })[]) => {
-  if (!attendanceEvent) return;
-
-  try {
-    // 1. שליחת כל רשומות הנוכחות בבת אחת לשרת
-    await recordBulkAttendance(attendanceEvent.id, records);
-
-    // 2. עדכון האירוע בלוח כ"בוצע"
-    await handleUpdateEvent({ ...attendanceEvent, done: true });
-
-    // 3. ניקוי הסטייט ורענון הדאשבורד
-    setAttendanceEvent(null);
-    setRefreshTrigger((prev) => prev + 1);
-    
-    // כאן ה-Red List בדאשבורד יתעדכן אוטומטית כי הוא מושך נתונים מטבלת ה-Attendance
-  } catch (err) {
-    console.error("Failed to save attendance:", err);
-    // כדאי להוסיף כאן Toast alert למשתמש
-  }
-};
 
   if (loading) {
     return <div className="dashboard-loading">{t("dash.loading")}</div>;
@@ -196,16 +155,6 @@ const handleAttendanceClose = async (records: (AttendanceRecord & { athleteId: s
           <AthleteCheckins athletes={dashboardData.atRiskAthletes} />
         </aside>
       </div>
-
-      {/* ATTENDANCE POPUP */}
-      {attendanceEvent && (
-        <AttendancePopup
-          groupId={attendanceEvent.groupId || ""}
-          athletes={groupAthletes}
-          eventDate={new Date(attendanceEvent.startTime)}
-          onClose={handleAttendanceClose}
-        />
-      )}
     </div>
   );
 }

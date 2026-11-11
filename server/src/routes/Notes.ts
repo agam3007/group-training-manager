@@ -17,7 +17,7 @@ const router = Router();
 // =========================
 // Get notes by target (polymorphic)
 // =========================
-router.get("/target/:targetType/:targetId", (req, res) => {
+router.get("/target/:targetType/:targetId", async (req, res) => {
   try {
     const { targetType, targetId } = req.params;
 
@@ -28,7 +28,7 @@ router.get("/target/:targetType/:targetId", (req, res) => {
     }
 
     logger.info(`Getting notes for ${targetType}:${targetId}`);
-    const notes = getNotesByTarget(targetType as NoteTargetType, targetId);
+    const notes = await getNotesByTarget(targetType as NoteTargetType, targetId);
     res.json(notes);
   } catch (err) {
     logger.error("Failed to get target notes:" + err);
@@ -39,7 +39,7 @@ router.get("/target/:targetType/:targetId", (req, res) => {
 // =========================
 // Get recent notes for target
 // =========================
-router.get("/target/:targetType/:targetId/recent", (req, res) => {
+router.get("/target/:targetType/:targetId/recent", async (req, res) => {
   try {
     const { targetType, targetId } = req.params;
     const { limit = "5" } = req.query;
@@ -50,7 +50,7 @@ router.get("/target/:targetType/:targetId/recent", (req, res) => {
     }
 
     logger.info(`Getting recent notes for ${targetType}:${targetId}`);
-    const notes = getRecentNotesByTarget(
+    const notes = await getRecentNotesByTarget(
       targetType as NoteTargetType,
       targetId,
       parseInt(limit as string)
@@ -65,7 +65,7 @@ router.get("/target/:targetType/:targetId/recent", (req, res) => {
 // =========================
 // Get notes by target and category
 // =========================
-router.get("/target/:targetType/:targetId/category/:category", (req, res) => {
+router.get("/target/:targetType/:targetId/category/:category", async (req, res) => {
   try {
     const { targetType, targetId, category } = req.params;
 
@@ -75,7 +75,7 @@ router.get("/target/:targetType/:targetId/category/:category", (req, res) => {
     }
 
     logger.info(`Getting ${category} notes for ${targetType}:${targetId}`);
-    const notes = getNotesByTargetAndCategory(
+    const notes = await getNotesByTargetAndCategory(
       targetType as NoteTargetType,
       targetId,
       category
@@ -90,7 +90,7 @@ router.get("/target/:targetType/:targetId/category/:category", (req, res) => {
 // =========================
 // Create a new note
 // =========================
-router.post("/", (req, res) => {
+router.post("/", async (req, res) => {
   try {
     const { title, description, category, targetType, targetId, flagForWorkoutSelection } =
       req.body;
@@ -107,7 +107,7 @@ router.post("/", (req, res) => {
     }
 
     logger.info(`Creating note for ${targetType}:${targetId}`);
-    const note = createNote({
+    const note = await createNote({
       title,
       description,
       category,
@@ -126,13 +126,13 @@ router.post("/", (req, res) => {
 // =========================
 // Update a note
 // =========================
-router.put("/:noteId", (req, res) => {
+router.put("/:noteId", async (req, res) => {
   try {
     const { noteId } = req.params;
     const updates = req.body;
 
     logger.info(`Updating note ${noteId}`);
-    const updated = updateNote(noteId, updates);
+    const updated = await updateNote(noteId, updates);
 
     if (!updated) {
       return res.status(404).json({ error: "Note not found" });
@@ -148,12 +148,12 @@ router.put("/:noteId", (req, res) => {
 // =========================
 // Delete a note
 // =========================
-router.delete("/:noteId", (req, res) => {
+router.delete("/:noteId", async (req, res) => {
   try {
     const { noteId } = req.params;
 
     logger.info(`Deleting note ${noteId}`);
-    const deleted = deleteNote(noteId);
+    const deleted = await deleteNote(noteId);
 
     if (!deleted) {
       return res.status(404).json({ error: "Note not found" });
@@ -169,10 +169,10 @@ router.delete("/:noteId", (req, res) => {
 // =========================
 // Get a single note by ID
 // =========================
-router.get("/:noteId", (req, res) => {
+router.get("/:noteId", async (req, res) => {
   try {
     const { noteId } = req.params;
-    const note = getNoteById(noteId);
+    const note = await getNoteById(noteId);
 
     if (!note) {
       return res.status(404).json({ error: "Note not found" });
@@ -188,10 +188,10 @@ router.get("/:noteId", (req, res) => {
 // =========================
 // Get all notes (admin)
 // =========================
-router.get("/", (req, res) => {
+router.get("/", async (req, res) => {
   try {
     logger.info("Getting all notes");
-    const notes = getAllNotes();
+    const notes = await getAllNotes();
     res.json(notes);
   } catch (err) {
     logger.error("Failed to get all notes:" + err);

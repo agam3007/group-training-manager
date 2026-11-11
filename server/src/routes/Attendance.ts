@@ -9,7 +9,7 @@ const router = Router();
 // =========================
 // Record bulk attendance for an event
 // =========================
-router.post("/bulk", (req, res) => {
+router.post("/bulk", async (req, res) => {
   try {
     const { eventId, records } = req.body;
 
@@ -18,7 +18,7 @@ router.post("/bulk", (req, res) => {
     }
 
     logger.info(`Recording bulk attendance for event ${eventId}`);
-    const attendances = recordBulkAttendance(eventId, records);
+    const attendances = await recordBulkAttendance(eventId, records);
     res.json(attendances);
   } catch (err) {
     logger.error("Failed to record bulk attendance:" + err);
@@ -29,13 +29,13 @@ router.post("/bulk", (req, res) => {
 // =========================
 // Get athlete compliance over period
 // =========================
-router.get("/athlete/:athleteId/compliance", (req, res) => {
+router.get("/athlete/:athleteId/compliance", async (req, res) => {
   try {
     const { athleteId } = req.params;
     const { days = "7" } = req.query;
 
     logger.info(`Getting compliance for athlete ${athleteId} over ${days} days`);
-    const compliance = getAthleteCompliance(athleteId, parseInt(days as string));
+    const compliance = await getAthleteCompliance(athleteId, parseInt(days as string));
     res.json(compliance);
   } catch (err) {
     logger.error("Failed to get compliance:" + err);
@@ -46,10 +46,10 @@ router.get("/athlete/:athleteId/compliance", (req, res) => {
 // =========================
 // Get red list athletes (poor attendance or injured)
 // =========================
-router.get("/red-list", (req, res) => {
+router.get("/red-list", async (req, res) => {
   try {
     logger.info("Getting red list athletes");
-    const redList = getRedListAthletes();
+    const redList = await getRedListAthletes();
     res.json(redList);
   } catch (err) {
     logger.error("Failed to get red list:" + err);
@@ -60,11 +60,11 @@ router.get("/red-list", (req, res) => {
 // =========================
 // Get attendance for a specific event
 // =========================
-router.get("/event/:eventId", (req, res) => {
+router.get("/event/:eventId", async (req, res) => {
   try {
     const { eventId } = req.params;
     logger.info(`Getting attendance for event ${eventId}`);
-    const attendances = getEventAttendance(eventId);
+    const attendances = await getEventAttendance(eventId);
     res.json(attendances);
   } catch (err) {
     logger.error("Failed to get event attendance:" + err);
@@ -75,11 +75,11 @@ router.get("/event/:eventId", (req, res) => {
 // =========================
 // Get attendance for specific athlete in event
 // =========================
-router.get("/event/:eventId/athlete/:athleteId", (req, res) => {
+router.get("/event/:eventId/athlete/:athleteId", async (req, res) => {
   try {
     const { eventId, athleteId } = req.params;
     logger.info(`Getting attendance for athlete ${athleteId} in event ${eventId}`);
-    const attendance = getAthleteEventAttendance(eventId, athleteId);
+    const attendance = await getAthleteEventAttendance(eventId, athleteId);
     res.json(attendance);
   } catch (err) {
     logger.error("Failed to get athlete event attendance:" + err);
