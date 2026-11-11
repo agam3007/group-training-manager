@@ -14,6 +14,8 @@ import TrainingPlan from "./pages/TrainingPlan/TrainingPlan"
 import ProgramCalendarPage from "./pages/TrainingPlan/ProgramCalendarPage"
 import Login from "./pages/Login/Login"
 import Admin from "./pages/Admin/Admin"
+import StaffPage from "./pages/Staff/Staff"
+import StaffDetails from "./pages/StaffDetails/StaffDetails"
 import { RequireAuth } from "./auth/AuthContext"
 
 function App(){
@@ -50,6 +52,8 @@ function App(){
           <Route path="/groups/:id" element={<GroupDetails/>} />
           <Route path="/training-plans" element={<TrainingPlan/>} />
           <Route path="/training-plans/calendar" element={<ProgramCalendarPage/>} />
+          <Route path="/staff" element={<StaffPage/>} />
+          <Route path="/staff/:id" element={<StaffDetails/>} />
           <Route path="/admin" element={<Admin/>} />
         </Route>
       </Routes>

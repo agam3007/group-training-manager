@@ -16,6 +16,16 @@ const PATCHES = [
   // an athlete may rejoin a group later: uniqueness only applies to ACTIVE memberships
   `DROP INDEX IF EXISTS uq_athlete_group`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_athlete_group_active ON athlete_groups(athlete_id, group_id) WHERE left_at IS NULL`,
+  // staff (employees)
+  `CREATE TABLE IF NOT EXISTS staff (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name       text,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_staff_tenant ON staff(tenant_id)`,
 ];
 
 export async function ensureSchema(): Promise<void> {

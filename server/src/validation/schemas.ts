@@ -56,6 +56,29 @@ export const athleteUpdateSchema = athleteCreateSchema.partial().extend({
   focus: z.string().optional(),
 });
 
+// ---------- Staff ----------
+
+const staffFields = {
+  role: z.enum(["coach", "instructor", "assistant", "professional", "admin"]).optional(),
+  active: z.boolean().optional(),
+  phone: z.string().optional(),
+  email: z.union([z.literal(""), z.string().email()]).optional(),
+  startDate: z.string().optional(),
+  employmentType: z.enum(["employee", "freelance", "volunteer"]).optional(),
+  hourlyRate: z.union([z.literal(""), coercedNumber]).optional(),
+  emergencyName: z.string().optional(),
+  emergencyPhone: z.string().optional(),
+  notes: z.string().optional(),
+  responsibilities: z.array(z.string()).optional(),
+  assignments: z.array(z.any()).optional(),
+  manualHours: z.array(z.any()).optional(),
+  documents: z.array(z.any()).optional(),
+  monthlyNotes: z.record(z.string(), z.string()).optional(),
+};
+
+export const staffCreateSchema = z.object({ name: z.string().min(1, "Name is required"), ...staffFields });
+export const staffUpdateSchema = staffCreateSchema.partial();
+
 // ---------- Group ----------
 
 const scheduleSlotSchema = z.object({

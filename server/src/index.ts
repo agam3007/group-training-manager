@@ -18,6 +18,7 @@ import mesoBlockRoutes from "./routes/MesoBlocks";
 import plannedWeekRoute from "./routes/PlannedWeeks";
 import scheduledWorkoutRoutes from "./routes/ScheduledWorkouts";
 import folderRoutes from "./routes/Folders";
+import staffRoutes from "./routes/Staff";
 import authRoutes from "./routes/Auth";
 import { requireAuth } from "./auth/middleware";
 import { query } from "./db";
@@ -58,6 +59,7 @@ app.use("/dashboard", dashboardRoutes);
 app.use("/attendance", attendanceRoutes);
 app.use("/notes", notesRoutes);
 app.use("/folders", folderRoutes);
+app.use("/staff", staffRoutes);
 
 const PORT = 3001;
 ensureSchema().then(() => {

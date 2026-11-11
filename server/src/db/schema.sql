@@ -64,6 +64,17 @@ CREATE TABLE IF NOT EXISTS athletes (
 );
 CREATE INDEX IF NOT EXISTS idx_athletes_tenant ON athletes(tenant_id);
 
+-- ---------- STAFF (employees: details, group assignments, hours, documents) ----------
+CREATE TABLE IF NOT EXISTS staff (
+  id         text PRIMARY KEY,
+  tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name       text,
+  data       jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_staff_tenant ON staff(tenant_id);
+
 -- ---------- ATHLETE_GROUPS (join table — the membership truth) ----------
 CREATE TABLE IF NOT EXISTS athlete_groups (
   id         text PRIMARY KEY,

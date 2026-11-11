@@ -26,7 +26,7 @@ export const TABLES = new Set([
   "programs", "program_templates", "meso_blocks", "planned_weeks",
   "scheduled_workouts", "plans", "blocks", "training_assignments",
   "events", "event_overrides", "attendances", "notes",
-  "app_users", "user_roles",
+  "app_users", "user_roles", "staff",
 ]);
 
 export async function query<T = any>(text: string, params: any[] = []): Promise<T[]> {
@@ -99,6 +99,7 @@ const EXTRA: Record<string, (d: any) => Record<string, any>> = {
   }),
   groups: (d) => ({ name: d.name ?? null }),
   athletes: (d) => ({ name: d.name ?? null }),
+  staff: (d) => ({ name: d.name ?? null }),
   folders: (d) => ({ name: d.name ?? null }),
   trainings: (d) => ({ folder_id: d.folderId ?? null }),
   programs: (d) => ({ name: d.name ?? null }),

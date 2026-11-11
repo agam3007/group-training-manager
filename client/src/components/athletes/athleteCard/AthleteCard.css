@@ -113,3 +113,15 @@
   color: var(--accent);
   border-color: var(--accent);
 }
+
+.ath-chip.warn {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.ath-chip.dim {
+  background: var(--surface-hover);
+  color: var(--text-muted);
+}
+.ath-card.inactive {
+  opacity: 0.7;
+}
