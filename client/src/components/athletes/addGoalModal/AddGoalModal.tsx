@@ -1,5 +1,7 @@
 import { useState } from "react";
-import "./AddGoalModal.css";
+import { X } from "lucide-react";
+import { useLang } from "@/i18n/LanguageContext";
+import "../athleteModals.css";
 
 type Props = {
   onClose: () => void;
@@ -7,6 +9,7 @@ type Props = {
 };
 
 export default function AddGoalModal({ onClose, onAdd }: Props) {
+  const { t } = useLang();
   const [title, setTitle] = useState("");
   const [type, setType] = useState<"general" | "race">("general");
 
@@ -16,9 +19,9 @@ export default function AddGoalModal({ onClose, onAdd }: Props) {
   const [target, setTarget] = useState("");
 
   const handleAdd = () => {
-    const goal = {
+    onAdd({
       id: Date.now().toString(),
-      title,
+      title: title.trim(),
       type,
       raceName: type === "race" ? raceName : null,
       location: type === "race" ? location : null,
@@ -26,63 +29,56 @@ export default function AddGoalModal({ onClose, onAdd }: Props) {
       target,
       createdAt: new Date().toISOString(),
       done: false,
-    };
-
-    onAdd(goal);
+    });
   };
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h3>Add Goal</h3>
+    <div className="am-overlay" onClick={onClose}>
+      <div className="am-dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="am-head">
+          <h3>{t("gm.title")}</h3>
+          <button className="am-x" onClick={onClose} aria-label={t("groups.cancel")}>
+            <X size={18} />
+          </button>
+        </div>
 
-        {/* TYPE */}
-        <select value={type} onChange={(e) => setType(e.target.value as any)}>
-          <option value="general">General</option>
-          <option value="race">Race</option>
+        <label>{t("gm.type")}</label>
+        <select value={type} onChange={(e) => setType(e.target.value as "general" | "race")}>
+          <option value="general">{t("gm.general")}</option>
+          <option value="race">{t("gm.race")}</option>
         </select>
 
-        {/* TITLE */}
-        <input
-          placeholder="Goal title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
+        <label>{t("gm.goalTitle")}</label>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
 
-        {/* RACE FIELDS */}
         {type === "race" && (
           <>
-            <input
-              placeholder="Race name"
-              value={raceName}
-              onChange={(e) => setRaceName(e.target.value)}
-            />
+            <label>{t("gm.raceName")}</label>
+            <input value={raceName} onChange={(e) => setRaceName(e.target.value)} />
 
-            <input
-              placeholder="Location"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-            />
-
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <div className="am-row2">
+              <div>
+                <label>{t("gd.goalLocation")}</label>
+                <input value={location} onChange={(e) => setLocation(e.target.value)} />
+              </div>
+              <div>
+                <label>{t("gd.goalDate")}</label>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              </div>
+            </div>
           </>
         )}
 
-        {/* TARGET */}
-        <input
-          placeholder="Target (e.g. 45:00 / podium / finish)"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-        />
+        <label>{t("gm.target")}</label>
+        <input placeholder={t("gm.targetHint")} value={target} onChange={(e) => setTarget(e.target.value)} />
 
-        {/* ACTIONS */}
-        <div className="modal-actions">
-          <button onClick={onClose}>Cancel</button>
-          <button onClick={handleAdd}>Add</button>
+        <div className="am-actions">
+          <button className="am-btn" onClick={onClose}>
+            {t("groups.cancel")}
+          </button>
+          <button className="am-btn primary" onClick={handleAdd} disabled={!title.trim()}>
+            {t("gm.add")}
+          </button>
         </div>
       </div>
     </div>

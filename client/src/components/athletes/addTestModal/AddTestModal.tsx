@@ -5,7 +5,8 @@ import {
   type SportType,
   type MethodType,
 } from "../../../types/zoneConfig";
-import "./AddTestModal.css";
+import { useLang } from "@/i18n/LanguageContext";
+import "../athleteModals.css";
 
 type Props = {
   onAdd: (test: any) => void;
@@ -15,6 +16,8 @@ type Props = {
 type ZoneType = "3" | "5" | "7";
 
 export default function AddTestModal({ onAdd, onClose }: Props) {
+  const { t } = useLang();
+  const [error, setError] = useState("");
   const [sport, setSport] = useState<SportType>("run");
   const [method, setMethod] = useState<MethodType>("threshold");
   const [testType, setTestType] = useState<string>("");
@@ -93,6 +96,7 @@ export default function AddTestModal({ onAdd, onClose }: Props) {
   /* -------- CALCULATE -------- */
 
   const calculate = () => {
+    setError("");
     let pace = 0;
     let result: any;
 
@@ -144,7 +148,7 @@ export default function AddTestModal({ onAdd, onClose }: Props) {
         const t200 = Number(css200Min) * 60 + Number(css200Sec);
 
         if (!t400 || !t200) {
-          alert("Enter CSS values");
+          setError(t("tm.cssMissing"));
           return;
         }
 
@@ -226,231 +230,157 @@ export default function AddTestModal({ onAdd, onClose }: Props) {
   const showPower = sport === "bike";
   const showDistance = method === "custom" && showPace && inputMode === "time";
 
+  const testLabel = (key: string) => ZONES_CONFIG[sport]?.[method]?.tests?.[key]?.label ?? key.toUpperCase();
+
+  const timeInput = (min: string, setMin: (v: string) => void, sec: string, setSec: (v: string) => void) => (
+    <div className="am-time">
+      <input inputMode="numeric" placeholder={t("tm.min")} value={min} onChange={(e) => setMin(e.target.value)} />
+      <span>:</span>
+      <input inputMode="numeric" placeholder={t("tm.sec")} value={sec} onChange={(e) => setSec(e.target.value)} />
+    </div>
+  );
+
   return (
-    <div className="modal-overlay">
-      <div className="modal large">
-        <h3>Add Test</h3>
+    <div className="am-overlay" onClick={onClose}>
+      <div className="am-dialog large" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="am-head">
+          <h3>{t("tm.title")}</h3>
+          <button className="am-x" onClick={onClose} aria-label={t("groups.cancel")}>
+            ×
+          </button>
+        </div>
+        <p className="am-hint">{t("tm.intro")}</p>
 
-        {/* SPORT */}
-        <select
-          value={sport}
-          onChange={(e) => setSport(e.target.value as SportType)}
-        >
-          <option value="run">🏃 Run</option>
-          <option value="bike">🚴 Bike</option>
-          <option value="swim">🏊 Swim</option>
-        </select>
+        <div className="am-row3">
+          <div>
+            <label>{t("groups.sport")}</label>
+            <select value={sport} onChange={(e) => setSport(e.target.value as SportType)}>
+              <option value="run">{t("group.sport.run")}</option>
+              <option value="bike">{t("group.sport.bike")}</option>
+              <option value="swim">{t("group.sport.swim")}</option>
+            </select>
+          </div>
+          <div>
+            <label>{t("tm.method")}</label>
+            <select value={method} onChange={(e) => setMethod(e.target.value as MethodType)}>
+              {methodOptions.map((m) => (
+                <option key={m} value={m}>
+                  {t(`tm.method.${m}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label>{t("tm.test")}</label>
+            <select value={testType} onChange={(e) => setTestType(e.target.value)}>
+              {testOptions.map((k) => (
+                <option key={k} value={k}>
+                  {testLabel(k)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-        {/* METHOD */}
-        <select
-          value={method}
-          onChange={(e) => setMethod(e.target.value as MethodType)}
-        >
-          {methodOptions.map((m) => (
-            <option key={m} value={m}>
-              {m.toUpperCase()}
-            </option>
-          ))}
-        </select>
-
-        {/* TEST */}
-        <select value={testType} onChange={(e) => setTestType(e.target.value)}>
-          {testOptions.map((t) => (
-            <option key={t} value={t}>
-              {t.toUpperCase()}
-            </option>
-          ))}
-        </select>
         {sport === "swim" && testType === "css" && (
-          <div className="css-inputs">
-            <h4>CSS Test</h4>
+          <div className="am-block">
+            <h4>{t("tm.cssTitle")}</h4>
+            <select value={cssMode} onChange={(e) => setCssMode(e.target.value as any)}>
+              <option value="time">{t("tm.totalTime")}</option>
+              <option value="pace">{t("tm.pace100")}</option>
+            </select>
+            <div className="am-row2">
+              <div>
+                <label>400m</label>
+                {timeInput(css400Min, setCss400Min, css400Sec, setCss400Sec)}
+              </div>
+              <div>
+                <label>200m</label>
+                {timeInput(css200Min, setCss200Min, css200Sec, setCss200Sec)}
+              </div>
+            </div>
+          </div>
+        )}
 
-            {/* mode */}
-            <select
-              value={cssMode}
-              onChange={(e) => setCssMode(e.target.value as any)}
-            >
-              <option value="time">Total Time</option>
-              <option value="pace">Pace (/100m)</option>
+        {showPace && (
+          <div className="am-block">
+            <label>{t("tm.result")}</label>
+            <select value={inputMode} onChange={(e) => setInputMode(e.target.value as any)}>
+              <option value="time">{t("tm.totalTime")}</option>
+              <option value="pace">{sport === "swim" ? t("tm.pace100") : t("tm.paceKm")}</option>
             </select>
 
-            {/* 400 */}
-            <div>
-              <label>400m</label>
+            {inputMode === "time" && timeInput(minutes, setMinutes, seconds, setSeconds)}
+            {showDistance && (
+              <input
+                type="number"
+                placeholder={sport === "swim" ? t("tm.distanceM") : t("tm.distanceKm")}
+                value={distance}
+                onChange={(e) => setDistance(e.target.value)}
+              />
+            )}
+            {inputMode === "pace" && timeInput(paceMin, setPaceMin, paceSec, setPaceSec)}
+          </div>
+        )}
 
-              <div className="time-input">
-                <input
-                  placeholder="Min"
-                  value={css400Min}
-                  onChange={(e) => setCss400Min(e.target.value)}
-                />
-                :
-                <input
-                  placeholder="Sec"
-                  value={css400Sec}
-                  onChange={(e) => setCss400Sec(e.target.value)}
-                />
+        {(showPower || showHR) && (
+          <div className="am-row2">
+            {showPower && (
+              <div>
+                <label>{t("tm.watts")}</label>
+                <input inputMode="numeric" value={power} onChange={(e) => setPower(e.target.value)} />
               </div>
-            </div>
-
-            {/* 200 */}
-            <div>
-              <label>200m</label>
-
-              <div className="time-input">
-                <input
-                  placeholder="Min"
-                  value={css200Min}
-                  onChange={(e) => setCss200Min(e.target.value)}
-                />
-                :
-                <input
-                  placeholder="Sec"
-                  value={css200Sec}
-                  onChange={(e) => setCss200Sec(e.target.value)}
-                />
+            )}
+            {showHR && (
+              <div>
+                <label>{t("tm.avgHR")}</label>
+                <input inputMode="numeric" value={hr} onChange={(e) => setHr(e.target.value)} />
               </div>
-            </div>
+            )}
           </div>
-        )}
-        {/* INPUT MODE */}
-        {showPace && (
-          <select
-            value={inputMode}
-            onChange={(e) => setInputMode(e.target.value as any)}
-          >
-            <option value="time">Total Time</option>
-            <option value="pace">Pace</option>
-          </select>
-        )}
-
-        {/* INPUTS */}
-
-        {showPace && inputMode === "time" && (
-          <div className="time-input">
-            <input
-              placeholder="Min"
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-            />
-            :
-            <input
-              placeholder="Sec"
-              value={seconds}
-              onChange={(e) => setSeconds(e.target.value)}
-            />
-          </div>
-        )}
-
-        {showDistance && (
-          <input
-            type="number"
-            placeholder={
-              sport === "swim" ? "Distance (meters)" : "Distance (km)"
-            }
-            value={distance}
-            onChange={(e) => setDistance(e.target.value)}
-          />
-        )}
-
-        {showPace && inputMode === "pace" && (
-          <div className="time-input">
-            <input
-              placeholder="Min/km"
-              value={paceMin}
-              onChange={(e) => setPaceMin(e.target.value)}
-            />
-            :
-            <input
-              placeholder="Sec"
-              value={paceSec}
-              onChange={(e) => setPaceSec(e.target.value)}
-            />
-          </div>
-        )}
-
-        {showPower && (
-          <input
-            placeholder="Watts"
-            value={power}
-            onChange={(e) => setPower(e.target.value)}
-          />
-        )}
-
-        {showHR && (
-          <input
-            placeholder="Avg HR"
-            value={hr}
-            onChange={(e) => setHr(e.target.value)}
-          />
         )}
 
         {method === "custom" && (
-          <div className="custom-zones">
-            <select
-              value={zoneCount}
-              onChange={(e) => setZoneCount(e.target.value as ZoneType)}
-            >
-              <option value="3">3 Zones</option>
-              <option value="5">5 Zones</option>
-              <option value="7">7 Zones</option>
-            </select>
+          <div className="am-block">
+            <div className="am-row2">
+              <div>
+                <label>{t("tm.zoneCount")}</label>
+                <select value={zoneCount} onChange={(e) => setZoneCount(e.target.value as ZoneType)}>
+                  <option value="3">3</option>
+                  <option value="5">5</option>
+                  <option value="7">7</option>
+                </select>
+              </div>
+            </div>
 
-            <h4>Custom Zone %</h4>
-
-            <table>
+            <h4>{t("tm.customPct")}</h4>
+            <table className="am-table">
               <thead>
                 <tr>
-                  <th>Zone</th>
-                  {showPace && <th>Pace %</th>}
-                  {showHR && <th>HR %</th>}
-                  {showPower && <th>Power %</th>}
+                  <th>{t("tm.zone")}</th>
+                  {showPace && <th>{t("tm.pace")} %</th>}
+                  {showHR && <th>{t("tm.hr")} %</th>}
+                  {showPower && <th>{t("tm.power")} %</th>}
                 </tr>
               </thead>
-
               <tbody>
                 {Array.from({ length: Number(zoneCount) }, (_, i) => (
                   <tr key={i}>
                     <td>Z{i + 1}</td>
-
-                    {showPace && (
-                      <td>
-                        <input
-                          value={customZones.pace[i]}
-                          onChange={(e) => {
-                            const copy = { ...customZones };
-                            copy.pace[i] = Number(e.target.value);
-                            setCustomZones(copy);
-                          }}
-                        />
-                      </td>
-                    )}
-
-                    {showHR && (
-                      <td>
-                        <input
-                          value={customZones.hr[i]}
-                          onChange={(e) => {
-                            const copy = { ...customZones };
-                            copy.hr[i] = Number(e.target.value);
-                            setCustomZones(copy);
-                          }}
-                        />
-                      </td>
-                    )}
-
-                    {showPower && (
-                      <td>
-                        <input
-                          value={customZones.power[i]}
-                          onChange={(e) => {
-                            const copy = { ...customZones };
-                            copy.power[i] = Number(e.target.value);
-                            setCustomZones(copy);
-                          }}
-                        />
-                      </td>
-                    )}
+                    {(["pace", "hr", "power"] as const)
+                      .filter((k) => (k === "pace" ? showPace : k === "hr" ? showHR : showPower))
+                      .map((k) => (
+                        <td key={k}>
+                          <input
+                            value={customZones[k][i]}
+                            onChange={(e) => {
+                              const copy = { ...customZones };
+                              copy[k][i] = Number(e.target.value);
+                              setCustomZones(copy);
+                            }}
+                          />
+                        </td>
+                      ))}
                   </tr>
                 ))}
               </tbody>
@@ -458,17 +388,21 @@ export default function AddTestModal({ onAdd, onClose }: Props) {
           </div>
         )}
 
-        <button onClick={calculate}>Calculate Zones</button>
+        {error && <div className="am-error">{error}</div>}
 
-        {/* PREVIEW */}
-        {zones && (
-          <ZonesPreview zones={zones} sport={sport} onChange={updateZone} />
-        )}
+        <button className="am-btn" onClick={calculate}>
+          {t("tm.calculate")}
+        </button>
 
-        <div className="modal-buttons">
-          <button onClick={submit}>Save</button>
+        {zones && <ZonesPreview zones={zones} onChange={updateZone} />}
 
-          <button onClick={onClose}>Cancel</button>
+        <div className="am-actions">
+          <button className="am-btn" onClick={onClose}>
+            {t("groups.cancel")}
+          </button>
+          <button className="am-btn primary" onClick={submit} disabled={!zones}>
+            {t("poolside.save")}
+          </button>
         </div>
       </div>
     </div>
@@ -478,55 +412,69 @@ export default function AddTestModal({ onAdd, onClose }: Props) {
 /* -------- PREVIEW -------- */
 
 function ZonesPreview({ zones, onChange }: any) {
-  const format = (key: string, v: number) => {
-    if (key === "power") {
-      return `${Math.round(v)}w`;
-    }
+  const { t } = useLang();
 
-    if (key === "hr") {
-      return `${Math.round(v)}`;
-    }
+  const format = (key: string, v: number) => {
+    if (key === "power") return `${Math.round(v)}w`;
+    if (key === "hr") return `${Math.round(v)}`;
 
     // pace
     const m = Math.floor(v / 60);
     const s = Math.round(v % 60);
-
     return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
   const keys = Object.keys(zones);
-
   if (!keys.length) return null;
 
   return (
-    <div className="zones-preview">
-      <table>
+    <div className="am-block">
+      <h4>{t("tm.suggested")}</h4>
+      <table className="am-table">
         <thead>
           <tr>
-            <th>Zone</th>
+            <th>{t("tm.zone")}</th>
             {keys.map((k) => (
-              <th key={k}>{k.toUpperCase()}</th>
+              <th key={k}>{t(`tm.${k}`)}</th>
             ))}
           </tr>
         </thead>
-
         <tbody>
           {zones[keys[0]].map((_: any, i: number) => (
             <tr key={i}>
               <td>Z{i + 1}</td>
-
               {keys.map((k) => (
                 <td key={k}>
-                  <input
-                    value={format(k, zones[k][i])}
-                    onChange={(e) => onChange(k, i, Number(e.target.value))}
-                  />
+                  <ZoneCell text={format(k, zones[k][i])} pace={k === "pace"} onCommit={(v) => onChange(k, i, v)} />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
+      <div className="am-hint">{t("tm.suggestedHint")}</div>
     </div>
+  );
+}
+
+/** Shows a formatted value; parses "m:ss" (pace) or a plain number when editing is finished. */
+function ZoneCell({ text, pace, onCommit }: { text: string; pace: boolean; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = () => {
+    if (draft === null) return;
+    const clean = draft.replace(/[^\d:.]/g, "");
+    const value = pace && clean.includes(":") ? Number(clean.split(":")[0]) * 60 + Number(clean.split(":")[1]) : Number(clean);
+    if (isFinite(value) && value > 0) onCommit(value);
+    setDraft(null);
+  };
+
+  return (
+    <input
+      value={draft ?? text}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
   );
 }

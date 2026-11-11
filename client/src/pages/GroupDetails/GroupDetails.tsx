@@ -8,7 +8,7 @@ import { createAthleteGroup, deleteAthleteGroup, getAthleteGroupsByGroupId } fro
 import { NotesPanel } from "@/components/shared";
 import { groupLabel } from "@/components/groups/labels";
 import { useLang } from "@/i18n/LanguageContext";
-import { AttendancePanel, LoadPanel, ProgressPanel, rateTone } from "./panels";
+import { AttendancePanel, LoadPanel, ProgressPanel, rateTone } from "@/components/analytics/panels";
 import { AddAthletesDialog, AddGoalDialog, EditGroupDialog } from "./dialogs";
 import "./GroupDetails.css";
 
@@ -179,7 +179,7 @@ export default function GroupDetails() {
       <div className="gd-grid">
         <div className="gd-col">
           <AttendancePanel analytics={analytics} />
-          <LoadPanel analytics={analytics} />
+          <LoadPanel volume={analytics?.volume} />
           <ProgressPanel athletes={athletes} />
         </div>
 

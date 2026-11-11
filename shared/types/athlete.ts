@@ -49,7 +49,34 @@ export interface Athlete {
   notes?: string;
 
   lastCheckIn?: Date;
+
+  guardianName?: string;
+  guardianRelation?: string;
+  guardianPhone?: string;
+  guardianEmail?: string;
+
+  measurements?: AthleteMeasurement[];
+  documents?: AthleteDocument[];
 }
+
+/** Dated height / weight reading (growth history). */
+export type AthleteMeasurement = {
+  id: string;
+  date: string;
+  height?: number;
+  weight?: number;
+};
+
+export type AthleteDocumentType = "medical" | "insurance" | "media" | "terms" | "other";
+
+/** A signed form / consent. Metadata only: files are not stored yet. */
+export type AthleteDocument = {
+  id: string;
+  type: AthleteDocumentType;
+  signedAt?: string;
+  expiresAt?: string;
+  note?: string;
+};
 
 export type Goal = {
   id: string;

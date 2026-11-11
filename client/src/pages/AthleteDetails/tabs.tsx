@@ -1,0 +1,709 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, ArrowLeftRight, Pencil, Plus, Target, Trash2, UserMinus } from "lucide-react";
+import type { Athlete, AthleteDocument, AthleteDocumentType, AthleteMeasurement, AthleteMembership, Group, Test } from "@/shared/types";
+import { NotesPanel } from "@/components/shared";
+import { ProgressChart, ZonesTable } from "@/components/athletes";
+import { useLang } from "@/i18n/LanguageContext";
+
+export type EditData = Record<string, any>;
+
+const DAY_MS = 86_400_000;
+
+const secondsToTime = (sec: number) => {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+};
+
+/** Israeli season label: September starts a new one (Sep 2026 -> "26/27"). */
+export const seasonOf = (iso: string) => {
+  const d = new Date(iso);
+  const y = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1;
+  return `${String(y).slice(-2)}/${String(y + 1).slice(-2)}`;
+};
+
+// ------------------------------------------------------------------- field
+
+function Field({
+  label,
+  name,
+  data,
+  editing,
+  onChange,
+  type = "text",
+}: {
+  label: string;
+  name: string;
+  data: EditData;
+  editing: boolean;
+  onChange: (name: string, value: any) => void;
+  type?: "text" | "number" | "email" | "tel" | "date";
+}) {
+  const value = data[name];
+  return (
+    <div className="ap-row">
+      <span className="ap-label">{label}</span>
+      {editing ? (
+        <input className="ap-input" type={type} value={value ?? ""} onChange={(e) => onChange(name, e.target.value)} />
+      ) : (
+        <span className="ap-value" dir={type === "tel" || type === "email" ? "ltr" : undefined}>
+          {value || value === 0 ? String(value) : "—"}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface EditProps {
+  data: EditData;
+  editing: boolean;
+  onChange: (name: string, value: any) => void;
+}
+
+// ------------------------------------------------------------------ details
+
+export function DetailsTab({ data, editing, onChange }: EditProps) {
+  const { t } = useLang();
+  const f = { data, editing, onChange };
+  return (
+    <div className="ap-grid">
+      <div className="ap-stack">
+        <section className="ap-card">
+          <h3>{t("ap.personal")}</h3>
+          <Field label={t("ap.age")} name="age" type="number" {...f} />
+          <Field label={t("ap.level")} name="level" {...f} />
+          <Field label={t("ap.experience")} name="experience" type="number" {...f} />
+          <Field label={t("ap.focus")} name="focus" {...f} />
+          <Field label={t("ap.phone")} name="phone" type="tel" {...f} />
+          <Field label={t("ap.email")} name="email" type="email" {...f} />
+        </section>
+      </div>
+
+      <div className="ap-stack">
+        <section className="ap-card">
+          <h3>{t("ap.guardian")}</h3>
+          <Field label={t("ap.guardianName")} name="guardianName" {...f} />
+          <Field label={t("ap.guardianRelation")} name="guardianRelation" {...f} />
+          <Field label={t("ap.guardianPhone")} name="guardianPhone" type="tel" {...f} />
+          <Field label={t("ap.guardianEmail")} name="guardianEmail" type="email" {...f} />
+          <Field label={t("ap.parentPhone")} name="parentPhone" type="tel" {...f} />
+          <div className="ap-hint">{t("ap.guardianHint")}</div>
+        </section>
+
+        <section className="ap-card">
+          <h3>{t("ap.emergency")}</h3>
+          <Field label={t("ap.emergencyName")} name="emergencyName" {...f} />
+          <Field label={t("ap.emergencyPhone")} name="emergencyPhone" type="tel" {...f} />
+          <Field label={t("ap.emergencyEmail")} name="emergencyEmail" type="email" {...f} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------- groups
+
+const statusKey = (m: AthleteMembership) =>
+  !m.leftAt ? "active" : m.endReason === "transfer" || m.endReason === "removed" || m.endReason === "independent" ? m.endReason : "other";
+
+export function MembershipTab({
+  groups,
+  allGroups,
+  history,
+  onLeave,
+  onJoin,
+  onTransfer,
+}: {
+  groups: Group[];
+  allGroups: Group[];
+  history: AthleteMembership[];
+  onLeave: (groupId: string) => void;
+  onJoin: (groupId: string) => void;
+  onTransfer: () => void;
+}) {
+  const { t, lang } = useLang();
+  const [pick, setPick] = useState("");
+  const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(lang) : "—");
+  const byId = new Map(allGroups.map((g) => [g.id, g]));
+  const joined = new Set(groups.map((g) => g.id));
+  const available = allGroups.filter((g) => !joined.has(g.id));
+  const activeSince = new Map(history.filter((m) => !m.leftAt).map((m) => [m.groupId, m.joinedAt]));
+
+  const lastEnded = history.filter((m) => m.leftAt).sort((a, b) => (b.leftAt ?? "").localeCompare(a.leftAt ?? ""))[0];
+  const independent = groups.length === 0;
+
+  return (
+    <div className="ap-stack">
+      <section className="ap-card">
+        <div className="ap-card-head">
+          <h3>{t("ap.currentMembership")}</h3>
+          <button className="ap-btn" onClick={onTransfer}>
+            <ArrowLeftRight size={16} />
+            {t("ap.transfer")}
+          </button>
+        </div>
+
+        {independent && (
+          <div className="ap-banner info">
+            {t("ap.independentText")}
+            {lastEnded?.leftAt ? ` ${t("ap.since").replace("{d}", date(lastEnded.leftAt))}` : ""}
+          </div>
+        )}
+
+        {groups.map((g) => (
+          <div className="ap-list-row" key={g.id}>
+            <span className="ap-dot" style={{ background: g.color || "#2563EB" }} />
+            <Link to={`/groups/${g.id}`} className="ap-link grow">
+              {g.name}
+            </Link>
+            <span className="ap-muted">{g.coach}</span>
+            <span className="ap-muted">{t("ap.since").replace("{d}", date(activeSince.get(g.id) ?? null))}</span>
+            <button className="ap-icon-btn" onClick={() => onLeave(g.id)} title={t("ap.leaveGroup")} aria-label={t("ap.leaveGroup")}>
+              <UserMinus size={16} />
+            </button>
+          </div>
+        ))}
+
+        {available.length > 0 && (
+          <div className="ap-add-group">
+            <select className="ap-input" value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">{t("ap.pickGroup")}</option>
+              {available.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            <button
+              className="ap-btn primary"
+              disabled={!pick}
+              onClick={() => {
+                onJoin(pick);
+                setPick("");
+              }}
+            >
+              <Plus size={16} />
+              {t("ap.addToGroup")}
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="ap-card">
+        <h3>{t("ap.history")}</h3>
+        {history.length === 0 ? (
+          <div className="ap-empty">{t("ap.noHistory")}</div>
+        ) : (
+          <table className="ap-table">
+            <thead>
+              <tr>
+                <th>{t("ap.colSeason")}</th>
+                <th>{t("ap.colGroup")}</th>
+                <th>{t("ap.colFrom")}</th>
+                <th>{t("ap.colTo")}</th>
+                <th>{t("ap.colStatus")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {independent && lastEnded?.leftAt && (
+                <tr>
+                  <td>{seasonOf(lastEnded.leftAt)}</td>
+                  <td>
+                    <b>{t("ap.independent")}</b>
+                  </td>
+                  <td>{date(lastEnded.leftAt)}</td>
+                  <td>—</td>
+                  <td>
+                    <span className="ap-pill ok">{t("ap.status.active")}</span>
+                  </td>
+                </tr>
+              )}
+              {history.map((m) => {
+                const key = statusKey(m);
+                const g = byId.get(m.groupId);
+                return (
+                  <tr key={m.id}>
+                    <td>{seasonOf(m.joinedAt)}</td>
+                    <td>{g ? <Link to={`/groups/${g.id}`} className="ap-link">{g.name}</Link> : <span className="ap-muted">{t("ap.deletedGroup")}</span>}</td>
+                    <td>{date(m.joinedAt)}</td>
+                    <td>{date(m.leftAt)}</td>
+                    <td>
+                      <span className={`ap-pill ${key === "active" ? "ok" : ""}`}>
+                        {key === "other" ? `${t("ap.status.ended")} · ${m.endReason}` : t(`ap.status.${key}`)}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <div className="ap-hint">{t("ap.historyHint")}</div>
+      </section>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------- zones
+
+type Sport = "swim" | "run" | "bike";
+
+export function ZonesTab({ athlete, onAddTest }: { athlete: Athlete; onAddTest: () => void }) {
+  const { t, lang } = useLang();
+  const [sport, setSport] = useState<Sport>("swim");
+
+  const latest = [...(athlete.tests ?? [])]
+    .filter((x) => x.sport === sport)
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
+  const hasZones = !!(athlete.zones as Record<string, unknown> | undefined)?.[sport];
+
+  return (
+    <section className="ap-card">
+      <div className="ap-card-head wrap">
+        <h3>{t("ap.zones")}</h3>
+        <div className="ap-head-tools">
+          <div className="ap-seg">
+            {(["swim", "run", "bike"] as Sport[]).map((s) => (
+              <button key={s} className={s === sport ? "on" : ""} onClick={() => setSport(s)}>
+                {t(`group.sport.${s}`)}
+              </button>
+            ))}
+          </div>
+          <button className="ap-btn" onClick={onAddTest}>
+            <Plus size={16} />
+            {t("ap.calculator")}
+          </button>
+        </div>
+      </div>
+
+      {hasZones ? (
+        <>
+          <ZonesTable zones={athlete.zones} sport={sport} />
+          {latest && (
+            <div className="ap-source">
+              <span>{t("ap.zonesSource")}</span>
+              <b>
+                {latest.type} · {sport === "bike" ? `${latest.value}w` : secondsToTime(latest.value)}
+              </b>
+              <span>{latest.date ? new Date(latest.date).toLocaleDateString(lang) : ""}</span>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="ap-empty">{t("ap.zonesEmpty")}</div>
+      )}
+      <div className="ap-hint">{t("ap.zonesHint")}</div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ results
+
+const daysLeft = (date?: string | null) => (date ? Math.ceil((new Date(date).getTime() - Date.now()) / DAY_MS) : null);
+
+function goalProgress(goal: any, tests: Test[] | undefined) {
+  if (!goal.target || !tests?.length) return 0;
+  const relevant = tests.filter((x) => x.type === goal.raceName);
+  if (!relevant.length) return 0;
+  const bike = relevant[0].sport === "bike";
+  const best = bike ? Math.max(...relevant.map((x) => x.value)) : Math.min(...relevant.map((x) => x.value));
+  const target = Number(goal.target);
+  return target ? Math.min(100, Math.round((best / target) * 100)) : 0;
+}
+
+export function ResultsTab({
+  athlete,
+  onAddTest,
+  onAddGoal,
+  onGoalAction,
+}: {
+  athlete: Athlete;
+  onAddTest: () => void;
+  onAddGoal: () => void;
+  onGoalAction: (goal: any) => void;
+}) {
+  const { t, lang } = useLang();
+  const [openPB, setOpenPB] = useState<string | null>(null);
+
+  const types = [...new Set((athlete.tests ?? []).map((x) => x.type))];
+  const goals = athlete.goals ?? [];
+
+  return (
+    <div className="ap-grid">
+      <div className="ap-stack">
+        <section className="ap-card">
+          <div className="ap-card-head">
+            <h3>{t("ap.tests")}</h3>
+            <button className="ap-icon-btn accent" onClick={onAddTest} title={t("ap.addTest")} aria-label={t("ap.addTest")}>
+              <Plus size={18} />
+            </button>
+          </div>
+
+          {types.length === 0 && <div className="ap-empty">{t("ap.testsEmpty")}</div>}
+          {types.map((type) => {
+            const results = (athlete.tests ?? []).filter((x) => x.type === type);
+            const sport = results[0].sport;
+            const best = sport === "bike" ? Math.max(...results.map((x) => x.value)) : Math.min(...results.map((x) => x.value));
+            const latest = [...results].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
+            return (
+              <div key={type}>
+                <button className="ap-list-row clickable" onClick={() => setOpenPB(openPB === type ? null : type)}>
+                  <span className="grow ap-strong">
+                    {type} <span className="ap-muted">· {t(`group.sport.${sport}`)}</span>
+                  </span>
+                  <span className="ap-muted">
+                    {t("ap.latest")} {latest.date ? new Date(latest.date).toLocaleDateString(lang) : "—"}
+                  </span>
+                  <span className="ap-pill ok">
+                    {t("ap.pb")} {sport === "bike" ? `${best}w` : secondsToTime(best)}
+                  </span>
+                </button>
+                {openPB === type && <ProgressChart tests={results} sport={sport} />}
+              </div>
+            );
+          })}
+        </section>
+
+        <NotesPanel targetType="ATHLETE" targetId={athlete.id} collapsible={false} />
+      </div>
+
+      <section className="ap-card">
+        <div className="ap-card-head">
+          <h3>{t("ap.goals")}</h3>
+          <button className="ap-icon-btn accent" onClick={onAddGoal} title={t("ap.addGoal")} aria-label={t("ap.addGoal")}>
+            <Plus size={18} />
+          </button>
+        </div>
+
+        {goals.length === 0 && <div className="ap-empty">{t("ap.goalsEmpty")}</div>}
+        {goals.map((g: any) => {
+          const left = daysLeft(g.date);
+          const progress = goalProgress(g, athlete.tests);
+          const past = left !== null && left < 0;
+          return (
+            <div className="ap-goal" key={g.id}>
+              <div className="ap-goal-main">
+                <div className="ap-strong">{g.title}</div>
+                <div className="ap-muted">
+                  {[g.type === "race" ? g.raceName : null, g.location, g.date && new Date(g.date).toLocaleDateString(lang)].filter(Boolean).join(" · ")}
+                </div>
+                {g.target && (
+                  <div className="ap-muted">
+                    <Target size={12} /> {g.target}
+                  </div>
+                )}
+                {g.date && g.target && progress > 0 && (
+                  <div className="ap-bar">
+                    <div style={{ width: `${progress}%` }} />
+                  </div>
+                )}
+              </div>
+              <div className="ap-goal-side">
+                {left !== null && <span className={`ap-pill ${past ? "none" : left <= 14 ? "warn" : "ok"}`}>{past ? t("gd.passed") : t("gd.inDays").replace("{n}", String(left))}</span>}
+                {g.date && (
+                  <button className="ap-btn small" onClick={() => onGoalAction(g)}>
+                    {past ? t("ap.review") : t("ap.plan")}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ metrics
+
+const MEASURE_W = 520;
+const MEASURE_H = 130;
+const PAD = 22;
+
+function MeasurementChart({ points, unit, mirrored }: { points: { date: string; value: number }[]; unit: string; mirrored: boolean }) {
+  if (points.length < 2) return null;
+  const ys = points.map((p) => p.value);
+  const lo = Math.min(...ys);
+  const hi = Math.max(...ys);
+  const pad = (hi - lo || hi * 0.05 || 1) * 0.3;
+  const x = (i: number) => {
+    const f = i / (points.length - 1);
+    return PAD + (mirrored ? 1 - f : f) * (MEASURE_W - PAD * 2);
+  };
+  const y = (v: number) => PAD + (1 - (v - (lo - pad)) / (hi + pad - (lo - pad))) * (MEASURE_H - PAD * 2);
+
+  return (
+    <svg className="gd-line" viewBox={`0 0 ${MEASURE_W} ${MEASURE_H}`} role="img">
+      <polyline className="path" points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} />
+      {points.map((p, i) => (
+        <g key={p.date + i}>
+          <circle className={i === points.length - 1 ? "pt last" : "pt"} cx={x(i)} cy={y(p.value)} r={i === points.length - 1 ? 5 : 3.5} />
+          {(i === 0 || i === points.length - 1) && (
+            <text className="val" x={x(i)} y={y(p.value) - 10} textAnchor="middle">
+              {p.value}
+              {unit}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export function MetricsTab({
+  data,
+  editing,
+  onChange,
+  measurements,
+  onAddMeasurement,
+  onDeleteMeasurement,
+}: EditProps & {
+  measurements: AthleteMeasurement[];
+  onAddMeasurement: () => void;
+  onDeleteMeasurement: (id: string) => void;
+}) {
+  const { t, lang } = useLang();
+  const f = { data, editing, onChange };
+
+  const sorted = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
+  const withH = sorted.filter((m) => m.height);
+  const withW = sorted.filter((m) => m.weight);
+  const latestH = withH[withH.length - 1]?.height ?? (Number(data.height) || undefined);
+  const latestW = withW[withW.length - 1]?.weight ?? (Number(data.weight) || undefined);
+  const bmi = latestH && latestW ? latestW / (latestH / 100) ** 2 : null;
+
+  // growth since the first height reading, with the period shown
+  const growth = withH.length >= 2 ? (withH[withH.length - 1].height as number) - (withH[0].height as number) : null;
+  const since = withH[0]?.date ? new Date(withH[0].date).toLocaleDateString(lang, { month: "numeric", year: "numeric" }) : "";
+  const mirrored = lang === "he";
+
+  return (
+    <div className="ap-grid">
+      <div className="ap-stack">
+        <section className="ap-card">
+          <div className="ap-card-head">
+            <h3>{t("ap.body")}</h3>
+            <button className="ap-btn" onClick={onAddMeasurement}>
+              <Plus size={16} />
+              {t("ap.addMeasurement")}
+            </button>
+          </div>
+
+          <div className="ap-kpis four">
+            <div>
+              <b>{latestH ?? "—"}</b>
+              <span>{t("ap.height")}</span>
+            </div>
+            <div>
+              <b>{latestW ?? "—"}</b>
+              <span>{t("ap.weight")}</span>
+            </div>
+            <div>
+              <b>{bmi ? bmi.toFixed(1) : "—"}</b>
+              <span>BMI</span>
+            </div>
+            <div>
+              <b className={growth !== null && growth > 0 ? "ok" : ""} dir="ltr">
+                {growth === null ? "—" : `${growth > 0 ? "+" : ""}${growth}`}
+              </b>
+              <span>{growth === null ? t("ap.growth") : `${t("ap.growth")} · ${t("ap.sinceDate").replace("{d}", since)}`}</span>
+            </div>
+          </div>
+
+          <MeasurementChart points={withH.map((m) => ({ date: m.date, value: m.height as number }))} unit="" mirrored={mirrored} />
+          {withH.length >= 2 && <div className="ap-hint">{t("ap.heightTrend")}</div>}
+        </section>
+
+        <section className="ap-card">
+          <h3>{t("ap.measurements")}</h3>
+          {sorted.length === 0 ? (
+            <div className="ap-empty">{t("ap.measureEmpty")}</div>
+          ) : (
+            <table className="ap-table">
+              <thead>
+                <tr>
+                  <th>{t("ap.date")}</th>
+                  <th>{t("ap.height")}</th>
+                  <th>{t("ap.weight")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {[...sorted].reverse().map((m) => (
+                  <tr key={m.id}>
+                    <td>{new Date(m.date).toLocaleDateString(lang)}</td>
+                    <td>{m.height ?? "—"}</td>
+                    <td>{m.weight ?? "—"}</td>
+                    <td>
+                      <button className="ap-icon-btn" onClick={() => onDeleteMeasurement(m.id)} aria-label={t("ap.delete")} title={t("ap.delete")}>
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+
+      <section className="ap-card">
+        <h3>{t("ap.heart")}</h3>
+        <Field label={t("ap.restingHR")} name="restingHR" type="number" {...f} />
+        <Field label={t("ap.maxHR")} name="maxHR" type="number" {...f} />
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------- injury
+
+export const isInjured = (d: EditData) => d.injured === true || !!d.injuries;
+
+export function InjuryTab({ data, editing, onChange }: EditProps) {
+  const { t } = useLang();
+  const f = { data, editing, onChange };
+  const active = isInjured(data);
+
+  return (
+    <div className="ap-grid">
+      <section className="ap-card">
+        <div className="ap-card-head">
+          <h3>{t("ap.injury")}</h3>
+          {editing ? (
+            <label className="ap-switch">
+              <input
+                type="checkbox"
+                checked={active}
+                onChange={(e) => {
+                  onChange("injured", e.target.checked);
+                  if (e.target.checked && !data.injuryDate) onChange("injuryDate", new Date().toISOString().slice(0, 10));
+                  if (!e.target.checked) {
+                    onChange("injuryType", "");
+                    onChange("injuries", "");
+                    onChange("injuryDate", "");
+                  }
+                }}
+              />
+              {t("ap.activeInjury")}
+            </label>
+          ) : (
+            <span className={`ap-pill ${active ? "bad" : "ok"}`}>{active ? t("ap.activeInjury") : t("ap.noInjury")}</span>
+          )}
+        </div>
+
+        {active && !editing && (
+          <div className="ap-banner">
+            <AlertTriangle size={16} />
+            {data.injuryType || data.injuries || t("ap.activeInjury")}
+          </div>
+        )}
+
+        {(active || editing) && (
+          <>
+            <Field label={t("ap.injuryType")} name="injuryType" {...f} />
+            <Field label={t("ap.injuryDate")} name="injuryDate" type="date" {...f} />
+            <Field label={t("ap.limitations")} name="limitations" {...f} />
+          </>
+        )}
+        {!active && !editing && <div className="ap-empty">{t("ap.noInjuryText")}</div>}
+      </section>
+
+      <section className="ap-card">
+        <h3>{t("ap.medical")}</h3>
+        <Field label={t("ap.allergies")} name="allergies" {...f} />
+        <Field label={t("ap.medicalNotes")} name="medicalNotes" {...f} />
+        <div className="ap-hint">{t("ap.medicalHint")}</div>
+      </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- documents
+
+const REQUIRED: AthleteDocumentType[] = ["medical", "insurance", "media", "terms"];
+
+export type DocStatus = "valid" | "soon" | "expired" | "missing";
+
+export function docStatus(doc: AthleteDocument | undefined): DocStatus {
+  if (!doc) return "missing";
+  if (!doc.expiresAt) return "valid";
+  const left = (new Date(doc.expiresAt).getTime() - Date.now()) / DAY_MS;
+  return left < 0 ? "expired" : left <= 30 ? "soon" : "valid";
+}
+
+/** How many required documents are missing or expired (tab badge). */
+export function docProblems(docs: AthleteDocument[] | undefined) {
+  return REQUIRED.filter((type) => {
+    const s = docStatus(docs?.find((d) => d.type === type));
+    return s === "missing" || s === "expired";
+  }).length;
+}
+
+export function DocumentsTab({
+  documents,
+  onEdit,
+  onDelete,
+}: {
+  documents: AthleteDocument[];
+  onEdit: (doc: Partial<AthleteDocument>) => void;
+  onDelete: (id: string) => void;
+}) {
+  const { t, lang } = useLang();
+  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(lang) : "—");
+  const tone: Record<DocStatus, string> = { valid: "ok", soon: "warn", expired: "bad", missing: "warn" };
+
+  const row = (type: AthleteDocumentType, doc?: AthleteDocument) => {
+    const status = docStatus(doc);
+    return (
+      <div className="ap-list-row static" key={doc?.id ?? type}>
+        <div className="grow">
+          <div className="ap-strong">{t(`ap.docType.${type}`)}</div>
+          <div className="ap-muted">
+            {doc
+              ? [doc.signedAt && `${t("ap.docSigned")} ${date(doc.signedAt)}`, doc.expiresAt && `${t("ap.docExpires")} ${date(doc.expiresAt)}`, doc.note].filter(Boolean).join(" · ")
+              : t("ap.docMissingText")}
+          </div>
+        </div>
+        <span className={`ap-pill ${tone[status]}`}>{t(`ap.docStatus.${status}`)}</span>
+        {doc ? (
+          <>
+            <button className="ap-icon-btn" onClick={() => onEdit(doc)} title={t("ap.edit")} aria-label={t("ap.edit")}>
+              <Pencil size={15} />
+            </button>
+            <button className="ap-icon-btn" onClick={() => onDelete(doc.id)} title={t("ap.delete")} aria-label={t("ap.delete")}>
+              <Trash2 size={15} />
+            </button>
+          </>
+        ) : (
+          <button className="ap-btn small" onClick={() => onEdit({ type })}>
+            {t("ap.addDoc")}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const extras = documents.filter((d) => !REQUIRED.includes(d.type));
+  // the newest document of each required type is the one in force
+  const inForce = (type: AthleteDocumentType) =>
+    [...documents].filter((d) => d.type === type).sort((a, b) => (b.signedAt ?? "").localeCompare(a.signedAt ?? ""))[0];
+
+  return (
+    <section className="ap-card">
+      <div className="ap-card-head">
+        <h3>{t("ap.docs")}</h3>
+        <button className="ap-btn" onClick={() => onEdit({})}>
+          <Plus size={16} />
+          {t("ap.addDoc")}
+        </button>
+      </div>
+
+      {REQUIRED.map((type) => row(type, inForce(type)))}
+      {extras.map((d) => row(d.type, d))}
+
+      <div className="ap-hint">{t("ap.docNoFiles")}</div>
+    </section>
+  );
+}

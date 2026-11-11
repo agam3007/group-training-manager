@@ -29,3 +29,20 @@ export interface GroupAnalytics {
   };
   volume: GroupWeekVolume[];
 }
+
+export interface AthleteSessionRecord {
+  eventId: string;
+  date: string; // ISO
+  status: "ATTENDED" | "MISSED";
+}
+
+export interface AthleteAnalytics {
+  windowDays: number;
+  attendance: {
+    rate: number | null;
+    attended: number;
+    missed: number;
+    recent: AthleteSessionRecord[];
+  };
+  volume: GroupWeekVolume[];
+}

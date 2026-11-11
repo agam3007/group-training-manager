@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { Athlete } from "@/shared/types";
+import type { Athlete, AthleteAnalytics } from "@/shared/types";
 
 const API = `${env.apiUrl}/athletes`;
 
@@ -42,4 +42,10 @@ export const deleteAthlete = async (id: string) => {
   await fetch(`${API}/${id}`, {
     method: "DELETE",
   });
+};
+
+export const getAthleteAnalytics = async (id: string): Promise<AthleteAnalytics> => {
+  const res = await fetch(`${API}/${id}/analytics`);
+  if (!res.ok) throw new Error("Failed to load athlete analytics");
+  return res.json();
 };

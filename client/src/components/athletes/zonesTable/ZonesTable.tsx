@@ -1,3 +1,4 @@
+import { useLang } from "@/i18n/LanguageContext";
 import "./ZonesTable.css";
 type Props = {
   zones: any;
@@ -5,19 +6,12 @@ type Props = {
 };
 
 export default function ZonesTable({ zones, sport }: Props) {
+  const { t } = useLang();
   if (!zones || !zones[sport]) {
-    return <p>Add test to see zones</p>;
+    return <p className="zones-note">{t("ap.zonesEmpty")}</p>;
   }
 
-  const rpe = [
-    { label: "1-2", emoji: "😴" },
-    { label: "3-4", emoji: "🙂" },
-    { label: "5-6", emoji: "😐" },
-    { label: "7", emoji: "😤" },
-    { label: "8", emoji: "🥵" },
-    { label: "9", emoji: "🤢" },
-    { label: "10", emoji: "💀" },
-  ];
+  const rpe = ["1-2", "3-4", "5-6", "7", "8", "9", "10"];
 
   const sportZones = zones?.[sport];
   const getRanges = (arr?: number[]) => {
@@ -38,6 +32,10 @@ export default function ZonesTable({ zones, sport }: Props) {
     return ranges;
   };
 
+  // the first (easiest) pace zone is open-ended: "4:50+" rather than "-"
+  const paceRange = (z: { min: number; max: number }) =>
+    z.min === 0 ? `${formatPace(z.max)}+` : `${formatPace(z.min)}-${formatPace(z.max)}`;
+
   const paceRanges = getRanges(sportZones?.pace);
   const hrRanges = getRanges(sportZones?.hr);
   const powerRanges = getRanges(sportZones?.power);
@@ -48,25 +46,25 @@ export default function ZonesTable({ zones, sport }: Props) {
 
   if (sport === "run") {
     rows = paceRanges;
-    columns = ["RPE", "Pace", "HR", "Zone"];
+    columns = ["RPE", t("tm.pace"), t("tm.hr"), t("tm.zone")];
   }
 
   if (sport === "bike") {
     rows = powerRanges;
-    columns = ["RPE", "Power", "HR", "Zone"];
+    columns = ["RPE", t("tm.power"), t("tm.hr"), t("tm.zone")];
   }
 
   if (sport === "swim") {
     rows = paceRanges;
-    columns = ["RPE", "Pace", "Zone"];
+    columns = ["RPE", t("tm.pace"), t("tm.zone")];
   }
 
   if (sport === "gym") {
-    return <p>RM zones coming soon</p>;
+    return <p className="zones-note">{t("ap.gymSoon")}</p>;
   }
 
   if (!rows.length) {
-    return <p>No zones for this sport yet</p>;
+    return <p className="zones-note">{t("ap.zonesEmpty")}</p>;
   }
 
   return (
@@ -83,18 +81,14 @@ export default function ZonesTable({ zones, sport }: Props) {
         {rows.map((z, i) => (
           <tr key={i}>
             {/* RPE */}
-            <td>
-              {rpe[i]?.emoji} {rpe[i]?.label}
-            </td>
+            <td>{rpe[i]}</td>
 
             {/* RUN */}
             {sport === "run" && (
               <>
-                <td>
-                  {formatPace(z.min)}-{formatPace(z.max)}
-                </td>
+                <td dir="ltr">{paceRange(z)}</td>
 
-                <td>
+                <td dir="ltr">
                   {hrRanges[i] ? `${hrRanges[i].min}-${hrRanges[i].max}` : "-"}
                 </td>
               </>
@@ -103,11 +97,11 @@ export default function ZonesTable({ zones, sport }: Props) {
             {/* BIKE */}
             {sport === "bike" && (
               <>
-                <td>
+                <td dir="ltr">
                   {Math.round(z.min)}-{Math.round(z.max)}
                 </td>
 
-                <td>
+                <td dir="ltr">
                   {hrRanges[i] ? `${hrRanges[i].min}-${hrRanges[i].max}` : "-"}
                 </td>
               </>
@@ -115,9 +109,7 @@ export default function ZonesTable({ zones, sport }: Props) {
 
             {/* SWIM */}
             {sport === "swim" && (
-              <td>
-                {formatPace(z.min)}-{formatPace(z.max)}
-              </td>
+              <td dir="ltr">{paceRange(z)}</td>
             )}
 
             {/* ZONE */}

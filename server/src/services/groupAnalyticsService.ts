@@ -25,7 +25,7 @@ function dateFromGeneratedId(eventId: string, groupId: string): Date | null {
   return null;
 }
 
-function startOfWeek(d: Date): Date {
+export function startOfWeek(d: Date): Date {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
   x.setDate(x.getDate() - x.getDay()); // Sunday
@@ -33,7 +33,7 @@ function startOfWeek(d: Date): Date {
 }
 
 /** Planned meters of a workout: sets x reps x distance of every distance step. */
-function workoutMeters(training: any): number {
+export function workoutMeters(training: any): number {
   let total = 0;
   for (const step of training?.steps ?? []) {
     if (step.mode !== "distance" || !step.distance) continue;
@@ -44,7 +44,7 @@ function workoutMeters(training: any): number {
 }
 
 /** Planned minutes: the workout's own duration, else the sum of its timed steps. */
-function workoutMinutes(training: any): number {
+export function workoutMinutes(training: any): number {
   if (training?.duration) return Number(training.duration) || 0;
   let total = 0;
   for (const step of training?.steps ?? []) {
@@ -55,13 +55,48 @@ function workoutMinutes(training: any): number {
   return Math.round(total);
 }
 
+/**
+ * Planned weekly volume of the given assignments (already filtered to one group / athlete).
+ * Per-athlete assignments of the same session share a start time: a session counts once.
+ */
+export function weeklyVolume(assignments: any[], trainings: any[], weeks: number, now: Date): GroupWeekVolume[] {
+  const firstWeek = startOfWeek(new Date(now.getTime() - (weeks - 1) * 7 * DAY_MS));
+  const volume: GroupWeekVolume[] = Array.from({ length: weeks }, (_, i) => ({
+    weekStart: new Date(firstWeek.getTime() + i * 7 * DAY_MS).toISOString(),
+    sessions: 0,
+    meters: 0,
+    minutes: 0,
+  }));
+
+  const seen = new Set<string>();
+  for (const a of assignments) {
+    if (!a.startTime) continue;
+    const start = new Date(a.startTime);
+    if (start < firstWeek || start > new Date(now.getTime() + 7 * DAY_MS)) continue;
+    const key = String(Math.floor(start.getTime() / 60_000));
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const week = volume.find((w) => {
+      const ws = new Date(w.weekStart).getTime();
+      return start.getTime() >= ws && start.getTime() < ws + 7 * DAY_MS;
+    });
+    if (!week) continue;
+    const training = a.trainingSnapshot ?? trainings.find((t: any) => t.id === a.trainingId);
+    week.sessions++;
+    week.meters += workoutMeters(training);
+    week.minutes += workoutMinutes(training);
+  }
+  return volume;
+}
+
 export async function getGroupAnalytics(groupId: string, windowDays = 60, weeks = 12): Promise<GroupAnalytics> {
   const tenantId = await getTenantId();
   const now = new Date();
   const since = new Date(now.getTime() - windowDays * DAY_MS);
 
   const memberRows = await query<{ athlete_id: string }>(
-    `SELECT athlete_id FROM athlete_groups WHERE tenant_id = $1 AND group_id = $2`,
+    `SELECT athlete_id FROM athlete_groups WHERE tenant_id = $1 AND group_id = $2 AND left_at IS NULL`,
     [tenantId, groupId]
   );
   const memberIds = memberRows.map((r) => r.athlete_id);
@@ -101,34 +136,12 @@ export async function getGroupAnalytics(groupId: string, windowDays = 60, weeks 
 
   // ---- planned volume per week ----
   const [assignments, trainings] = await Promise.all([listDocs("training_assignments"), listDocs("trainings")]);
-  const firstWeek = startOfWeek(new Date(now.getTime() - (weeks - 1) * 7 * DAY_MS));
-  const volume: GroupWeekVolume[] = Array.from({ length: weeks }, (_, i) => ({
-    weekStart: new Date(firstWeek.getTime() + i * 7 * DAY_MS).toISOString(),
-    sessions: 0,
-    meters: 0,
-    minutes: 0,
-  }));
-
-  // per-athlete assignments of the same session share a start time: count the session once
-  const seen = new Set<string>();
-  for (const a of assignments) {
-    if (a.groupId !== groupId || !a.startTime) continue;
-    const start = new Date(a.startTime);
-    if (start < firstWeek || start > new Date(now.getTime() + 7 * DAY_MS)) continue;
-    const key = String(Math.floor(start.getTime() / 60_000));
-    if (seen.has(key)) continue;
-    seen.add(key);
-
-    const week = volume.find((w) => {
-      const ws = new Date(w.weekStart).getTime();
-      return start.getTime() >= ws && start.getTime() < ws + 7 * DAY_MS;
-    });
-    if (!week) continue;
-    const training = a.trainingSnapshot ?? trainings.find((t: any) => t.id === a.trainingId);
-    week.sessions++;
-    week.meters += workoutMeters(training);
-    week.minutes += workoutMinutes(training);
-  }
+  const volume = weeklyVolume(
+    assignments.filter((a: any) => a.groupId === groupId),
+    trainings,
+    weeks,
+    now
+  );
 
   return {
     windowDays,

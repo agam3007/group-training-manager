@@ -3,6 +3,7 @@ import { listDocs, getDoc, upsertDoc, deleteDoc } from "../db";
 import { validate } from "../validation/middleware";
 import { athleteCreateSchema, athleteUpdateSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
+import { getAthleteAnalytics } from "../services/athleteAnalyticsService";
 
 const router = Router();
 
@@ -13,6 +14,15 @@ router.get("/", async (_req, res) => {
 });
 
 // GET athlete by ID
+// GET athlete analytics (attendance + planned weekly volume)
+router.get("/:id/analytics", async (req, res) => {
+  const { id } = req.params as { id: string };
+  if (!(await getDoc("athletes", id))) {
+    return res.status(404).json({ message: "Athlete not found", error: { code: "NOT_FOUND" } });
+  }
+  res.json(await getAthleteAnalytics(id));
+});
+
 router.get("/:id", async (req, res) => {
   const { id } = req.params as { id: string };
   logger.info(`GET athlete ${id}`);

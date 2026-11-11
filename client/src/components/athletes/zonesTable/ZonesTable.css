@@ -1,21 +1,27 @@
 .zones-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 10px;
 }
 
 .zones-table th {
-  text-align: left;
+  text-align: start;
   padding: 8px;
-  font-size: 14px;
-  color: #64748b;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .zones-table td {
   padding: 8px;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .zones-table tr:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover);
+}
+
+.zones-note {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }

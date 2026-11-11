@@ -21,6 +21,7 @@ import folderRoutes from "./routes/Folders";
 import authRoutes from "./routes/Auth";
 import { requireAuth } from "./auth/middleware";
 import { query } from "./db";
+import { ensureSchema } from "./db/ensureSchema";
 
 const app = express();
 app.use(cors());
@@ -59,6 +60,8 @@ app.use("/notes", notesRoutes);
 app.use("/folders", folderRoutes);
 
 const PORT = 3001;
-app.listen(PORT, () => {
-  console.log(`Backend running on http://localhost:${PORT}`);
+ensureSchema().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Backend running on http://localhost:${PORT}`);
+  });
 });

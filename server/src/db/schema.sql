@@ -70,9 +70,14 @@ CREATE TABLE IF NOT EXISTS athlete_groups (
   tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   athlete_id text NOT NULL REFERENCES athletes(id) ON DELETE CASCADE,
   group_id   text NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- membership history (F1.12): leaving a group sets left_at; active = left_at IS NULL
+  joined_at  timestamptz NOT NULL DEFAULT now(),
+  left_at    timestamptz,
+  end_reason text
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_athlete_group ON athlete_groups(athlete_id, group_id);
+-- uniqueness only for ACTIVE memberships, so an athlete can rejoin a group later
+CREATE UNIQUE INDEX IF NOT EXISTS uq_athlete_group_active ON athlete_groups(athlete_id, group_id) WHERE left_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_athlete_groups_tenant ON athlete_groups(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_athlete_groups_group ON athlete_groups(group_id);
 

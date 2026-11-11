@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import type { Athlete, GroupAnalytics } from "@/shared/types";
+import type { Athlete, AthleteAnalytics, GroupAnalytics, GroupWeekVolume } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
+import "./panels.css";
 
 const pct = (n: number) => Math.round(n * 100);
 
@@ -84,6 +85,49 @@ export function AttendancePanel({ analytics }: { analytics: GroupAnalytics | nul
   );
 }
 
+export function AthleteAttendancePanel({ analytics }: { analytics: AthleteAnalytics | null }) {
+  const { t, lang } = useLang();
+  const recent = analytics?.attendance.recent ?? [];
+  const rate = analytics?.attendance.rate ?? null;
+
+  return (
+    <section className="gd-card">
+      <div className="gd-card-head">
+        <h3>{t("gd.attendance")}</h3>
+        {rate !== null && <span className={`gd-pill ${rateTone(rate)}`}>{pct(rate)}%</span>}
+      </div>
+
+      {recent.length === 0 ? (
+        <div className="gd-empty">{t("ap.attendanceEmpty")}</div>
+      ) : (
+        <>
+          <div className="gd-bars short">
+            {recent.map((r) => (
+              <div className="gd-bar" key={r.eventId} title={r.status === "ATTENDED" ? t("ap.attended") : t("ap.missed")}>
+                <div className="gd-bar-track">
+                  <div className={`gd-bar-fill ${r.status === "ATTENDED" ? "ok" : "bad"}`} style={{ height: "100%" }} />
+                </div>
+                <div className="gd-bar-label">{dayMonth(r.date, lang)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="gd-caption">
+            <span className="gd-legend">
+              <i className="solid ok" />
+              {t("ap.attended")} {analytics?.attendance.attended}
+            </span>
+            <span className="gd-legend">
+              <i className="solid bad" />
+              {t("ap.missed")} {analytics?.attendance.missed}
+            </span>
+            <span className="gd-caption-note">{t("gd.attendanceCaption").replace("{n}", String(analytics?.windowDays ?? 0))}</span>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------- load
 
 type Metric = "distance" | "time" | "sessions";
@@ -95,12 +139,12 @@ const fmtMetric = (metric: Metric, v: number) => {
   return String(Math.round(v));
 };
 
-export function LoadPanel({ analytics }: { analytics: GroupAnalytics | null }) {
+export function LoadPanel({ volume, scope = "group" }: { volume: GroupWeekVolume[] | undefined; scope?: "group" | "athlete" }) {
   const { t, lang } = useLang();
   const [metric, setMetric] = useState<Metric>("distance");
   const [range, setRange] = useState<Range>(8);
 
-  const all = analytics?.volume ?? [];
+  const all = volume ?? [];
   const weeks = all.slice(-range);
   const value = (w: (typeof all)[number]) => (metric === "distance" ? w.meters : metric === "time" ? w.minutes : w.sessions);
 
@@ -145,7 +189,7 @@ export function LoadPanel({ analytics }: { analytics: GroupAnalytics | null }) {
       </div>
 
       {!hasData ? (
-        <div className="gd-empty">{metric === "sessions" || !all.some((w) => w.sessions) ? t("gd.volumeEmpty") : t("gd.metricEmpty")}</div>
+        <div className="gd-empty">{metric === "sessions" || !all.some((w) => w.sessions) ? (scope === "athlete" ? t("ap.volumeEmpty") : t("gd.volumeEmpty")) : t("gd.metricEmpty")}</div>
       ) : (
         <>
           <div className="gd-stats">
@@ -202,7 +246,7 @@ export function LoadPanel({ analytics }: { analytics: GroupAnalytics | null }) {
               <i className="dash" />
               {t("gd.legendAvg")}
             </span>
-            <span className="gd-caption-note">{t("gd.volumeCaption")}</span>
+            <span className="gd-caption-note">{scope === "athlete" ? t("ap.volumeCaption") : t("gd.volumeCaption")}</span>
           </div>
         </>
       )}
@@ -267,7 +311,7 @@ const W = 600;
 const H = 150;
 const PAD = 24;
 
-export function ProgressPanel({ athletes }: { athletes: Athlete[] }) {
+export function ProgressPanel({ athletes, scope = "group" }: { athletes: Athlete[]; scope?: "group" | "athlete" }) {
   const { t, lang } = useLang();
   const rtl = lang === "he";
 
@@ -316,7 +360,7 @@ export function ProgressPanel({ athletes }: { athletes: Athlete[] }) {
   return (
     <section className="gd-card">
       <div className="gd-card-head wrap">
-        <h3>{t("gd.progress")}</h3>
+        <h3>{scope === "athlete" ? t("ap.progress") : t("gd.progress")}</h3>
         {available.length > 1 && (
           <select className="gd-select" value={key} onChange={(e) => setPicked(e.target.value)}>
             {available.map(([k, v]) => (
@@ -334,7 +378,7 @@ export function ProgressPanel({ athletes }: { athletes: Athlete[] }) {
         <>
           <div className="gd-stats">
             <div>
-              <span>{t("gd.groupAvg")}</span>
+              <span>{scope === "athlete" ? t("ap.lastResult") : t("gd.groupAvg")}</span>
               <b>{fmt(progress.lastAvg)}</b>
             </div>
             <div>
@@ -342,8 +386,17 @@ export function ProgressPanel({ athletes }: { athletes: Athlete[] }) {
               {progress.change === null ? <b>—</b> : <Delta value={progress.change} />}
             </div>
             <div>
-              <span>{t("gd.improved")}</span>
-              <b>{progress.measured ? `${progress.improved}/${progress.measured}` : "—"}</b>
+              {scope === "athlete" ? (
+                <>
+                  <span>{t("ap.personalBest")}</span>
+                  <b>{fmt(lowerIsBetter ? Math.min(...series.map((p) => p.avg)) : Math.max(...series.map((p) => p.avg)))}</b>
+                </>
+              ) : (
+                <>
+                  <span>{t("gd.improved")}</span>
+                  <b>{progress.measured ? `${progress.improved}/${progress.measured}` : "—"}</b>
+                </>
+              )}
             </div>
           </div>
 
@@ -375,7 +428,9 @@ export function ProgressPanel({ athletes }: { athletes: Athlete[] }) {
 
           <div className="gd-caption">
             <span className="gd-caption-note">
-              {t("gd.progressCaption").replace("{n}", String(progress.tested)).replace("{total}", String(athletes.length))}
+              {scope === "athlete"
+                ? t("ap.progressCaption")
+                : t("gd.progressCaption").replace("{n}", String(progress.tested)).replace("{total}", String(athletes.length))}
             </span>
           </div>
         </>
