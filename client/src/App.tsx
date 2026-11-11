@@ -8,6 +8,7 @@ import type { Training } from "../../shared/types/training"
 import AppLayout from "./components/layout/appLayout/AppLayout"
 import AthletesPage from "./pages/Athletes/Athlete"
 import GroupsPage from "./pages/Groups/Group"
+import GroupDetails from "./pages/GroupDetails/GroupDetails"
 import AthleteDetails from "./pages/AthleteDetails/AthleteDetails"
 import TrainingPlan from "./pages/TrainingPlan/TrainingPlan"
 import ProgramCalendarPage from "./pages/TrainingPlan/ProgramCalendarPage"
@@ -46,7 +47,7 @@ function App(){
           <Route path="/athletes" element={<AthletesPage/>} />
           <Route path="/athletes/:id" element={<AthleteDetails />} />
           <Route path="/groups" element={<GroupsPage/>} />
-          <Route path="/groups/:id" element={<GroupsPage/>} />
+          <Route path="/groups/:id" element={<GroupDetails/>} />
           <Route path="/training-plans" element={<TrainingPlan/>} />
           <Route path="/training-plans/calendar" element={<ProgramCalendarPage/>} />
           <Route path="/admin" element={<Admin/>} />

@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
+import { ChevronDown, ChevronUp, Plus, Trash2, X } from "lucide-react";
 import type { Note, NoteTargetType, NoteCategory } from "@/shared/types/note";
 import {
   getNotesByTarget,
   createNote as apiCreateNote,
   deleteNote as apiDeleteNote,
 } from "@/api/notes";
+import { useLang } from "@/i18n/LanguageContext";
 import "./NotesPanel.css";
 
 interface NotesPanelProps {
@@ -16,6 +18,29 @@ interface NotesPanelProps {
   onNoteDeleted?: (noteId: string) => void;
 }
 
+const CATEGORIES: NoteCategory[] = [
+  "Technical",
+  "Injury",
+  "Next-Session-Focus",
+  "General",
+  "Athlete",
+  "Group",
+  "Check-In",
+  "Other",
+];
+
+// category -> design token tone
+const TONE: Record<NoteCategory, string> = {
+  Technical: "accent",
+  Injury: "bad",
+  "Next-Session-Focus": "warn",
+  General: "dim",
+  Athlete: "accent",
+  Group: "ok",
+  "Check-In": "warn",
+  Other: "dim",
+};
+
 export default function NotesPanel({
   targetType,
   targetId,
@@ -24,14 +49,14 @@ export default function NotesPanel({
   onNoteAdded,
   onNoteDeleted,
 }: NotesPanelProps) {
+  const { t, lang } = useLang();
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(!collapsible);
   const [showForm, setShowForm] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
-  // Form state
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -39,18 +64,6 @@ export default function NotesPanel({
     flagForWorkoutSelection: false,
   });
 
-  const categories: NoteCategory[] = [
-    "Technical",
-    "Injury",
-    "Next-Session-Focus",
-    "General",
-    "Athlete",
-    "Group",
-    "Check-In",
-    "Other",
-  ];
-
-  // Fetch notes on mount or when target changes
   useEffect(() => {
     const loadNotes = async () => {
       setIsLoading(true);
@@ -59,7 +72,7 @@ export default function NotesPanel({
         const fetchedNotes = await getNotesByTarget(targetType, targetId);
         setNotes(fetchedNotes.slice(0, maxNotes));
       } catch (err) {
-        setError("Failed to load notes");
+        setError(t("notes.loadFailed"));
         console.error(err);
       } finally {
         setIsLoading(false);
@@ -67,6 +80,7 @@ export default function NotesPanel({
     };
 
     loadNotes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetType, targetId, maxNotes]);
 
   const handleAddNote = useCallback(
@@ -74,7 +88,7 @@ export default function NotesPanel({
       e.preventDefault();
 
       if (!formData.title.trim() || !formData.description.trim()) {
-        setError("Title and description are required");
+        setError(t("notes.required"));
         return;
       }
 
@@ -91,38 +105,23 @@ export default function NotesPanel({
           flagForWorkoutSelection: formData.flagForWorkoutSelection,
         });
 
-        // Add to the beginning of the list
         setNotes((prev) => [newNote, ...prev].slice(0, maxNotes));
-        setSuccess("Note added successfully");
-
-        // Reset form
-        setFormData({
-          title: "",
-          description: "",
-          category: "General",
-          flagForWorkoutSelection: false,
-        });
+        setFormData({ title: "", description: "", category: "General", flagForWorkoutSelection: false });
         setShowForm(false);
-
-        // Notify parent
         onNoteAdded?.(newNote);
-
-        // Clear success message after 2 seconds
-        setTimeout(() => setSuccess(null), 2000);
       } catch (err) {
-        setError("Failed to add note");
+        setError(t("notes.addFailed"));
         console.error(err);
       } finally {
         setIsLoading(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [formData, targetType, targetId, maxNotes, onNoteAdded]
   );
 
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
-      if (!confirm("Delete this note?")) return;
-
       setIsLoading(true);
       setError(null);
 
@@ -130,182 +129,157 @@ export default function NotesPanel({
         await apiDeleteNote(noteId);
         setNotes((prev) => prev.filter((n) => n.id !== noteId));
         onNoteDeleted?.(noteId);
-        setSuccess("Note deleted successfully");
-        setTimeout(() => setSuccess(null), 2000);
       } catch (err) {
-        setError("Failed to delete note");
+        setError(t("notes.deleteFailed"));
         console.error(err);
       } finally {
         setIsLoading(false);
+        setConfirmId(null);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [onNoteDeleted]
   );
 
-  const getCategoryColor = (category: NoteCategory): string => {
-    const colors: Record<NoteCategory, string> = {
-      Technical: "#3b82f6",
-      Injury: "#ef4444",
-      "Next-Session-Focus": "#f59e0b",
-      General: "#8b5cf6",
-      Athlete: "#06b6d4",
-      Group: "#10b981",
-      "Check-In": "#ec4899",
-      Other: "#6b7280",
-    };
-    return colors[category] || "#6b7280";
-  };
-
   return (
-    <div className="notes-panel">
-      <div className="notes-header">
-        <div className="notes-title-section">
-          {collapsible && (
+    <section className="np">
+      <div className="np-head">
+        <div className="np-title">
+          <h3>{t("notes.title")}</h3>
+          <span className="np-count">{notes.length}</span>
+        </div>
+
+        <div className="np-head-actions">
+          {isExpanded && (
             <button
-              className="expand-button"
-              onClick={() => setIsExpanded(!isExpanded)}
-              aria-label={isExpanded ? "Collapse" : "Expand"}
+              className="np-icon-btn accent"
+              onClick={() => setShowForm(true)}
+              disabled={isLoading}
+              title={t("notes.add")}
+              aria-label={t("notes.add")}
             >
-              {isExpanded ? "▼" : "▶"}
+              <Plus size={18} />
             </button>
           )}
-          <h3>Notes ({notes.length})</h3>
+          {collapsible && (
+            <button
+              className="np-icon-btn"
+              onClick={() => setIsExpanded(!isExpanded)}
+              aria-label={isExpanded ? t("notes.collapse") : t("notes.expand")}
+            >
+              {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+          )}
         </div>
-        {isExpanded && (
-          <button
-            className="add-note-button"
-            onClick={() => setShowForm(!showForm)}
-            disabled={isLoading}
-          >
-            {showForm ? "Cancel" : "+ Add Note"}
-          </button>
-        )}
       </div>
 
       {isExpanded && (
-        <div className="notes-content">
-          {/* Add Note Form */}
-          {showForm && (
-            <form className="add-note-form" onSubmit={handleAddNote}>
-              <input
-                type="text"
-                placeholder="Note title"
-                value={formData.title}
-                onChange={(e) =>
-                  setFormData({ ...formData, title: e.target.value })
-                }
-                disabled={isLoading}
-                required
-              />
+        <div className="np-body">
+          {error && <div className="np-error">{error}</div>}
 
-              <select
-                value={formData.category}
-                onChange={(e) =>
-                  setFormData({ ...formData, category: e.target.value as NoteCategory })
-                }
-                disabled={isLoading}
-              >
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-
-              <textarea
-                placeholder="Note details..."
-                value={formData.description}
-                onChange={(e) =>
-                  setFormData({ ...formData, description: e.target.value })
-                }
-                disabled={isLoading}
-                rows={3}
-                required
-              />
-
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={formData.flagForWorkoutSelection}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      flagForWorkoutSelection: e.target.checked,
-                    })
-                  }
-                  disabled={isLoading}
-                />
-                Flag for workout selection
-              </label>
-
-              <button
-                type="submit"
-                className="submit-button"
-                disabled={isLoading}
-              >
-                {isLoading ? "Saving..." : "Save Note"}
-              </button>
-            </form>
-          )}
-
-          {/* Success/Error Messages */}
-          {error && <div className="error-message">{error}</div>}
-          {success && <div className="success-message">{success}</div>}
-
-          {/* Notes List */}
           {isLoading && !notes.length ? (
-            <div className="loading">Loading notes...</div>
+            <div className="np-empty">{t("notes.loading")}</div>
           ) : notes.length === 0 ? (
-            <div className="empty-state">
-              <p>No notes yet</p>
-              <p className="hint">Add one to get started</p>
-            </div>
+            <div className="np-empty">{t("notes.empty")}</div>
           ) : (
-            <div className="notes-list">
+            <div className="np-list">
               {notes.map((note) => (
-                <div key={note.id} className="note-card">
-                  <div className="note-header">
-                    <div className="note-meta">
-                      <span
-                        className="category-badge"
-                        style={{
-                          backgroundColor: getCategoryColor(note.category),
-                        }}
+                <div key={note.id} className="np-note">
+                  <div className="np-note-head">
+                    <span className={`np-badge ${TONE[note.category] ?? "dim"}`}>{t(`notes.cat.${note.category}`)}</span>
+                    <span className="np-date">
+                      {new Date(note.createdAt).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" })}
+                    </span>
+
+                    {confirmId === note.id ? (
+                      <span className="np-confirm">
+                        <button className="np-confirm-yes" onClick={() => handleDeleteNote(note.id)} disabled={isLoading}>
+                          {t("notes.confirmDelete")}
+                        </button>
+                        <button className="np-confirm-no" onClick={() => setConfirmId(null)}>
+                          {t("groups.cancel")}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        className="np-icon-btn np-delete"
+                        onClick={() => setConfirmId(note.id)}
+                        title={t("notes.delete")}
+                        aria-label={t("notes.delete")}
                       >
-                        {note.category}
-                      </span>
-                      <span className="note-date">
-                        {new Date(note.createdAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </div>
-                    <button
-                      className="delete-button"
-                      onClick={() => handleDeleteNote(note.id)}
-                      disabled={isLoading}
-                      title="Delete note"
-                    >
-                      ×
-                    </button>
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
 
-                  <h4 className="note-title">{note.title}</h4>
-                  <p className="note-description">{note.description}</p>
+                  <div className="np-note-title">{note.title}</div>
+                  <p className="np-note-text">{note.description}</p>
 
-                  {note.flagForWorkoutSelection && (
-                    <div className="workout-selection-flag">
-                      📋 Flagged for workout selection
-                    </div>
-                  )}
+                  {note.flagForWorkoutSelection && <div className="np-flagged">{t("notes.flagged")}</div>}
                 </div>
               ))}
             </div>
           )}
         </div>
       )}
-    </div>
+
+      {showForm && (
+        <div className="np-modal-bg" onClick={() => setShowForm(false)}>
+          <div className="np-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="np-modal-head">
+              <h3>{t("notes.add")}</h3>
+              <button className="np-icon-btn" onClick={() => setShowForm(false)} aria-label={t("groups.cancel")}>
+                <X size={18} />
+              </button>
+            </div>
+              <form className="np-form" onSubmit={handleAddNote}>
+                <input
+                  type="text"
+                  placeholder={t("notes.titlePlaceholder")}
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  disabled={isLoading}
+                  required
+                />
+
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value as NoteCategory })}
+                  disabled={isLoading}
+                >
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {t(`notes.cat.${cat}`)}
+                    </option>
+                  ))}
+                </select>
+
+                <textarea
+                  placeholder={t("notes.detailsPlaceholder")}
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  disabled={isLoading}
+                  rows={3}
+                  required
+                />
+
+                <label className="np-check">
+                  <input
+                    type="checkbox"
+                    checked={formData.flagForWorkoutSelection}
+                    onChange={(e) => setFormData({ ...formData, flagForWorkoutSelection: e.target.checked })}
+                    disabled={isLoading}
+                  />
+                  {t("notes.flag")}
+                </label>
+
+                <button type="submit" className="np-submit" disabled={isLoading}>
+                  {isLoading ? t("notes.saving") : t("notes.save")}
+                </button>
+              </form>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

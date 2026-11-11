@@ -1,720 +1,251 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import {StatsChart} from "@/components/athletes";
-import { NotesPanel } from "@/components/shared";
-import "./GroupDetails.css";
-import type { Goal, Group } from "@/shared/types";
-import { getGroup, updateGroup } from "@/api/group";
-import type { Athlete } from "@/shared/types";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowRight, Calendar, Pencil, Plus, Target, TrendingUp, UserMinus, Users } from "lucide-react";
+import type { Athlete, Goal, Group, GroupAnalytics } from "@/shared/types";
+import { getGroup, getGroupAnalytics, updateGroup } from "@/api/group";
 import { getAthlete, getAthletes } from "@/api/athlete";
-import {
-  createAthleteGroup,
-  deleteAthleteGroup,
-  getAthleteGroupsByGroupId,
-} from "@/api/athleteGroup";
-const timeToString = (t: { hour: number; min: number }) => {
-  return t
-    ? `${t.hour.toString().padStart(2, "0")}:${t.min
-        .toString()
-        .padStart(2, "0")}`
-    : "";
-};
+import { createAthleteGroup, deleteAthleteGroup, getAthleteGroupsByGroupId } from "@/api/athleteGroup";
+import { NotesPanel } from "@/components/shared";
+import { groupLabel } from "@/components/groups/labels";
+import { useLang } from "@/i18n/LanguageContext";
+import { AttendancePanel, LoadPanel, ProgressPanel, rateTone } from "./panels";
+import { AddAthletesDialog, AddGoalDialog, EditGroupDialog } from "./dialogs";
+import "./GroupDetails.css";
 
-const stringToTime = (value: string) => {
-  const [hour, min] = value.split(":").map(Number);
-  return { hour, min };
-};
+const DEFAULT_COLOR = "#2563EB";
+const DAY_MS = 86_400_000;
+const pad = (n: number) => n.toString().padStart(2, "0");
+
 export default function GroupDetails() {
-  const days = ["Sun","Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const { id } = useParams();
   const navigate = useNavigate();
+  const { t, lang } = useLang();
 
-  const [group, setGroup] = useState<Group>(null as any);
+  const [group, setGroup] = useState<Group | null>(null);
   const [athletes, setAthletes] = useState<Athlete[]>([]);
+  const [analytics, setAnalytics] = useState<GroupAnalytics | null>(null);
+  const [everyone, setEveryone] = useState<Athlete[]>([]);
+  const [failed, setFailed] = useState(false);
 
-  const [showModal, setShowModal] = useState(false);
-  const [search, setSearch] = useState("");
-  const [allAthletes, setAllAthletes] = useState<Athlete[]>([]);
-  const [selectedAthletes, setSelectedAthletes] = useState<string[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addingGoal, setAddingGoal] = useState(false);
 
-  const [editMode, setEditMode] = useState(false);
-  const [editData, setEditData] = useState<any>(null);
-
-  const [showGoalModal, setShowGoalModal] = useState(false);
-
-  const [newGoal, setNewGoal] = useState<Goal>({
-    id: "",
-    createdAt: "",
-    title: "",
-    location: "",
-    date: "",
-    type: "general",
-  });
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const g = await getGroup(id);
+      setGroup(g);
+      const relations: { athleteId: string }[] = await getAthleteGroupsByGroupId(g.id);
+      setAthletes(await Promise.all(relations.map((r) => getAthlete(r.athleteId))));
+      // analytics are secondary: the page still works without them
+      getGroupAnalytics(g.id).then(setAnalytics).catch((err) => console.error("Failed to load analytics:", err));
+    } catch (err) {
+      console.error("Failed to load group:", err);
+      setFailed(true);
+    }
+  }, [id]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
-  useEffect(() => {
-    if (showModal) {
-      fetchAllAthletes();
-      setSelectedAthletes([]);
-    }
-  }, [showModal]);
+  if (failed) return <div className="gd-message">{t("gd.loadFailed")}</div>;
+  if (!group) return <div className="gd-message">{t("groups.loading")}</div>;
 
-  const fetchAllAthletes = async () => {
-    const data = await getAthletes();
-    setAllAthletes(data);
+  const rateByAthlete = new Map((analytics?.attendance.perAthlete ?? []).map((a) => [a.athleteId, a.rate]));
+
+  const saveGroup = async (data: Group) => {
+    setGroup(await updateGroup(group.id, data));
+    setEditing(false);
   };
 
-  const filteredAthletes = allAthletes.filter((a) => {
-    const matchesSearch = a.name.toLowerCase().includes(search.toLowerCase());
-
-    const alreadyInGroup = athletes.some((at) => at.id === a.id);
-
-    return matchesSearch && !alreadyInGroup;
-  });
-
-  const load = async () => {
-    const data = await getGroup(id!);
-    setGroup(data);
-    setEditData(data);
-
-    // 🔥 מביאים קשרים
-    const relations = await getAthleteGroupsByGroupId(data.id);
-
-    // 🔥 מביאים אתלטים לפי קשרים
-    const athletesData = await Promise.all(
-      relations.map((r: any) => getAthlete(r.athleteId)),
-    );
-
-    setAthletes(athletesData);
+  const openAdd = async () => {
+    setEveryone(await getAthletes());
+    setAdding(true);
   };
 
-  const saveEdit = async () => {
-    const updated = await updateGroup(group.id, editData);
-
-    setGroup(updated);
-    setEditData(updated);
-
-    setEditMode(false);
+  const addAthletes = async (ids: string[]) => {
+    await Promise.all(ids.map((athleteId) => createAthleteGroup({ athleteId, groupId: group.id })));
+    setAdding(false);
+    await load();
   };
 
-  const sports = ["run", "bike", "swim", "triathlon", "gym"];
-  const levels = ["beginner", "intermediate", "advanced", "elite"];
-
-  const isDirty = JSON.stringify(editData) !== JSON.stringify(group);
-  if (!group) return <div>Loading...</div>;
-
-  const toggleAthlete = (athleteId: string) => {
-    setSelectedAthletes((prev) =>
-      prev.includes(athleteId)
-        ? prev.filter((id) => id !== athleteId)
-        : [...prev, athleteId],
-    );
+  const removeAthlete = async (athleteId: string) => {
+    const relations: { id: string; athleteId: string }[] = await getAthleteGroupsByGroupId(group.id);
+    const relation = relations.find((r) => r.athleteId === athleteId);
+    if (relation) await deleteAthleteGroup(relation.id);
+    await load();
   };
 
-  const handleAddSelected = async () => {
-    try {
-      await Promise.all(
-        selectedAthletes.map(async (athleteId) => {
-          await createAthleteGroup({
-            athleteId,
-            groupId: group.id,
-          });
-        }),
-      );
-
-      setSelectedAthletes([]);
-      setShowModal(false);
-      await load();
-    } catch (err) {
-      console.error(err);
-    }
+  const addGoal = async (goal: Goal) => {
+    setGroup(await updateGroup(group.id, { ...group, goals: [...(group.goals ?? []), goal] }));
+    setAddingGoal(false);
   };
 
-  const handleRemoveAthlete = async (athleteId: string) => {
-    try {
-      const relations = await getAthleteGroupsByGroupId(group.id);
+  // ---- derived numbers ----
+  const goals = [...(group.goals ?? [])].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  const daysLeft = (date?: string) => (date ? Math.ceil((new Date(date).getTime() - Date.now()) / DAY_MS) : null);
+  const nextGoal = goals.find((g) => (daysLeft(g.date) ?? -1) >= 0);
+  const thisWeek = analytics?.volume[analytics.volume.length - 1];
+  const rate = analytics?.attendance.rate ?? null;
+  const initials = (name: string) =>
+    name.trim().split(/\s+/).map((p) => p[0]).join("").slice(0, 2);
 
-      const relation = relations.find((r: any) => r.athleteId === athleteId);
-
-      if (relation) {
-        await deleteAthleteGroup(relation.id);
-      }
-
-      await load();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-  const getTestValue = (athlete: Athlete, type: string) => {
-    return athlete.tests?.find((t) => t.type === type)?.value;
-  };
-
-  const getPerformanceRanges = (athletes: Athlete[], testKey: string) => {
-    const results = athletes
-      .map((a) => getTestValue(a, testKey))
-      .filter((v): v is number => typeof v === "number");
-
-    if (results.length === 0) return null;
-
-    const min = Math.min(...results);
-    const max = Math.max(...results);
-    const avg = +(results.reduce((a, b) => a + b, 0) / results.length).toFixed(
-      2,
-    );
-    const spread = +(max - min).toFixed(2);
-
-    return { min, max, avg, spread };
-  };
-
-  const formatValue = (value: number, type: string) => {
-    // זמנים (ריצה / שחייה)
-    if (type.includes("K") || type.includes("m")) {
-      const m = Math.floor(value / 60);
-      const s = Math.round(value % 60);
-      return `${m}:${s.toString().padStart(2, "0")}`;
-    }
-
-    // אופניים (FTP / וואטים)
-    if (type.toLowerCase().includes("ftp")) {
-      return `${value}w`;
-    }
-
-    return value;
-  };
-
-  const getMostRelevantTest = (athletes: Athlete[], sport: string) => {
-    const counter: Record<string, number> = {};
-
-    athletes.forEach((a) => {
-      a.tests?.forEach((t) => {
-        if (t.sport !== sport) return;
-
-        if (!counter[t.type]) counter[t.type] = 0;
-        counter[t.type]++;
-      });
-    });
-
-    const entries = Object.entries(counter);
-
-    if (!entries.length) return null;
-
-    const [bestTest] = entries.sort((a, b) => b[1] - a[1])[0];
-
-    return bestTest;
-  };
-
-  const handleSaveGoal = async () => {
-    if (!newGoal.title.trim()) return;
-
-    const goalToAdd: Goal = {
-      id: Date.now().toString(),
-      title: newGoal.title,
-      location: newGoal.location,
-      createdAt: new Date().toISOString(),
-      date: newGoal.date,
-      type: newGoal.type,
-    };
-
-    const updated = await updateGroup(group.id, {
-      ...group,
-      goals: [...(group.goals || []), goalToAdd],
-    });
-
-    setGroup(updated);
-
-    setNewGoal({
-      id: "",
-      createdAt: "",
-      title: "",
-      location: "",
-      date: "",
-      type: "general",
-    });
-
-    setShowGoalModal(false);
-  };
-  const bestTest = getMostRelevantTest(athletes, group.sport);
+  const schedule = [...group.schedule].sort((a, b) => a.day - b.day);
 
   return (
-    <div className="group-details">
-      {/* LEFT */}
-      <div className="left">
-        <div className="card">
-          {/* HEADER */}
-          <div className="card-header">
-            <div className="group-title">
-              <div
-                className="color-dot"
-                style={{ background: group.color || "#ccc" }}
-              />
-              {editMode ? (
-                <input
-                  className="input-modern"
-                  value={editData.name || ""}
-                  onChange={(e) =>
-                    setEditData({ ...editData, name: e.target.value })
-                  }
-                />
-              ) : (
-                <h2>{group.name}</h2>
-              )}
-            </div>
+    <div className="gd-page">
+      {/* ---------- header ---------- */}
+      <Link to="/groups" className="gd-back">
+        <ArrowRight size={16} />
+        {t("nav.groups")}
+      </Link>
 
-            {!editMode ? (
-              <button className="icon-btn" onClick={() => setEditMode(true)}>
-                ✏️
-              </button>
-            ) : (
-              <button
-                className="icon-btn save"
-                onClick={saveEdit}
-                disabled={!isDirty}
-              >
-                💾
-              </button>
-            )}
-          </div>
+      <header className="gd-header">
+        <div className="gd-title">
+          <span className="gd-dot" style={{ background: group.color || DEFAULT_COLOR }} />
+          <h1>{group.name}</h1>
+          {group.level && <span className="gd-chip teal">{groupLabel(t, "group.level", group.level)}</span>}
+          {group.sport && <span className="gd-chip dim">{groupLabel(t, "group.sport", group.sport)}</span>}
+        </div>
 
-          {/* COACH */}
-          <div className="field">
-            <span>Coach:</span>
-
-            {editMode ? (
-              <input
-                className="input-modern"
-                value={editData.coach || ""}
-                onChange={(e) =>
-                  setEditData({ ...editData, coach: e.target.value })
-                }
-              />
-            ) : (
-              <b>{group.coach || "You"}</b>
-            )}
-          </div>
-
-          {/* SPORT */}
-          <div className="field">
-            <span>Sport:</span>
-
-            {editMode ? (
-              <select
-                className="input-modern"
-                value={editData.sport || ""}
-                onChange={(e) =>
-                  setEditData({ ...editData, sport: e.target.value })
-                }
-              >
-                <option value="">Select</option>
-                {sports.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <b>{group.sport || "-"}</b>
-            )}
-          </div>
-
-          {/* LEVEL */}
-          <div className="field">
-            <span>Level:</span>
-
-            {editMode ? (
-              <select
-                className="input-modern"
-                value={editData.level || ""}
-                onChange={(e) =>
-                  setEditData({ ...editData, level: e.target.value })
-                }
-              >
-                <option value="">Select</option>
-                {levels.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <b>{group.level || "-"}</b>
-            )}
-          </div>
-
-          {/* MAX ATHLETES */}
-          <div className="field">
-            <span>Max Athletes:</span>
-
-            {editMode ? (
-              <input
-                className="input-modern"
-                type="number"
-                value={editData.maxAthletes || ""}
-                onChange={(e) =>
-                  setEditData({
-                    ...editData,
-                    maxAthletes: Number(e.target.value),
-                  })
-                }
-              />
-            ) : (
-              <b>{group.maxAthletes || "-"}</b>
-            )}
-          </div>
-          {/* SCHEDULE */}
-          <div className="field">
-            <span>Training Schedule:</span>
-
-            {editMode ? (
-              <div className="schedule-edit">
-                {(editData.schedule || []).map((s: any, index: number) => (
-                  <div key={index} className="schedule-row">
-                    <select
-                      value={s.day}
-                      onChange={(e) => {
-                        const updated = [...editData.schedule];
-                        updated[index].day = e.target.value;
-                        setEditData({ ...editData, schedule: updated });
-                      }}
-                    >
-                      <option value="">Day</option>
-                      {days.map((d, i) => (
-                        <option key={i} value={i}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-
-                    <input
-                      type="time"
-                      value={timeToString(s.start)}
-                      onChange={(e) => {
-                        const updated = [...editData.schedule];
-                        updated[index] = {
-                          ...updated[index],
-                          start: stringToTime(e.target.value),
-                        };
-                        setEditData({ ...editData, schedule: updated });
-                      }}
-                    />
-
-                    <input
-                      type="time"
-                      value={timeToString(s.end)}
-                      onChange={(e) => {
-                        const updated = [...editData.schedule];
-                        updated[index] = {
-                          ...updated[index],
-                          end: stringToTime(e.target.value),
-                        };
-                        setEditData({ ...editData, schedule: updated });
-                      }}
-                    />
-
-                    <button
-                      onClick={() => {
-                        const updated = editData.schedule.filter(
-                          (_: any, i: number) => i !== index,
-                        );
-                        setEditData({ ...editData, schedule: updated });
-                      }}
-                    >
-                      ❌
-                    </button>
-                  </div>
-                ))}
-
-                <button
-                  onClick={() => {
-                    setEditData({
-                      ...editData,
-                      schedule: [
-                        ...(editData.schedule || []),
-                        { day: "", start: "" },
-                      ],
-                    });
-                  }}
-                >
-                  + Add Time
-                </button>
-              </div>
-            ) : (
-              <div>
-                {(group.schedule || []).length === 0 ? (
-                  <div>-</div>
-                ) : (
-                  (group.schedule || []).map((s: any, i: number) => (
-                    <div key={i}>
-                      {days[s.day]} • {s.start.hour}:00
-                      {s.end && ` - ${s.end.hour}:00`}
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-          {/* COLOR */}
-          <div className="field">
-            <span>Color:</span>
-
-            {editMode ? (
-              <input
-                type="color"
-                value={editData.color || "#000000"}
-                onChange={(e) =>
-                  setEditData({ ...editData, color: e.target.value })
-                }
-              />
-            ) : (
-              <div
-                style={{
-                  width: 20,
-                  height: 20,
-                  borderRadius: 4,
-                  background: group.color || "#ccc",
-                }}
-              />
-            )}
-          </div>
-
-          {/* CALENDAR */}
-          <button
-            className="calendar-btn"
-            onClick={() => navigate(`/calendar/group/${group.id}`)}
-          >
-            Open Group Calendar
+        <div className="gd-header-actions">
+          <button className="gd-btn" onClick={() => navigate(`/schedule/group/${group.id}`)}>
+            <Calendar size={16} />
+            {t("groups.calendar")}
+          </button>
+          <button className="gd-btn" onClick={() => setEditing(true)}>
+            <Pencil size={16} />
+            {t("gd.editDetails")}
           </button>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3>Goals</h3>
-            <button className="add-btn" onClick={() => setShowGoalModal(true)}>
-              +
-            </button>
-          </div>
-          <div className="goals-list">
-            {(group.goals || []).map((g: any) => {
-              const daysLeft = g.date
-                ? Math.ceil(
-                    (new Date(g.date).getTime() - Date.now()) /
-                      (1000 * 60 * 60 * 24),
-                  )
-                : null;
-
-              return (
-                <div key={g.id} className="goal-row">
-                  <div className="goal-main">
-                    <div className="goal-title">{g.title}</div>
-
-                    {g.location && (
-                      <div className="goal-sub">📍 {g.location}</div>
-                    )}
-
-                    {g.date && (
-                      <div className="goal-date">
-                        📅 {new Date(g.date).toLocaleDateString()}
-                      </div>
-                    )}
-
-                    {daysLeft !== null && (
-                      <div className="goal-countdown">
-                        ⏳ {daysLeft > 0 ? `${daysLeft} days` : "Passed"}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        {showGoalModal && (
-          <div
-            className="modal-overlay"
-            onClick={() => setShowGoalModal(false)}
-          >
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <h3>Add Goal</h3>
-
-              <input
-                className="input-modern"
-                placeholder="Competition name"
-                value={newGoal.title}
-                onChange={(e) =>
-                  setNewGoal({ ...newGoal, title: e.target.value })
-                }
-              />
-
-              <input
-                className="input-modern"
-                placeholder="Location"
-                value={newGoal.location}
-                onChange={(e) =>
-                  setNewGoal({ ...newGoal, location: e.target.value })
-                }
-              />
-
-              <input
-                className="input-modern"
-                type="date"
-                value={newGoal.date}
-                onChange={(e) =>
-                  setNewGoal({ ...newGoal, date: e.target.value })
-                }
-              />
-
-              <button onClick={handleSaveGoal}>Add Goal</button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* CENTER */}
-      <div className="center">
-        <div className="card">
-          <h3>Group Load</h3>
-          <StatsChart data={[20, 40, 60, 30, 80, 50, 70]} />
-          <div className="stats-row">
-            <div>
-              Weekly Load: <b>320</b>
-            </div>
-            <div>
-              ACWR: <b>1.1</b>
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <h3>Attendance</h3>
-          <div className="big-stat">82%</div>
-          <div className="sub">Avg per athlete</div>
-        </div>
-
-        <div className="card">
-          <h3>Performance Ranges</h3>
-
-          {bestTest &&
-            (() => {
-              const range = getPerformanceRanges(athletes, bestTest);
-              if (!range) return null;
-
-              const spreadPercent = (range.spread / range.avg) * 100;
-              const spreadClass =
-                spreadPercent > 25
-                  ? "high"
-                  : spreadPercent > 15
-                    ? "medium"
-                    : "low";
-
-              return (
-                <div className="perf-card">
-                  <div className="perf-header">
-                    <span className="perf-title">{bestTest}</span>
-                    <span className={`perf-spread ${spreadClass}`}>
-                      Spread {spreadPercent.toFixed(1)}%
-                    </span>
-                  </div>
-
-                  <div className="perf-values">
-                    <div>
-                      <span>Min</span>
-                      <b>{formatValue(range.min, bestTest)}</b>
-                    </div>
-
-                    <div>
-                      <span>Avg</span>
-                      <b>{formatValue(range.avg, bestTest)}</b>
-                    </div>
-
-                    <div>
-                      <span>Max</span>
-                      <b>{formatValue(range.max, bestTest)}</b>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-        </div>
-      </div>
-
-      {/* RIGHT */}
-      <div className="right">
-        <div className="card">
-          <div className="card-header">
-            <h3>Athletes</h3>
-
-            <button className="add-btn" onClick={() => setShowModal(true)}>
-              +
-            </button>
-          </div>
-
-          {athletes.map((a) => (
-            <div key={a.id} className="athlete-row">
-              <span>{a.name}</span>
-
-              <button
-                className="remove-btn"
-                onClick={() => handleRemoveAthlete(a.id)}
-              >
-                ✕
-              </button>
-            </div>
+        <div className="gd-meta">
+          <span>{group.coach || t("groups.noCoach")}</span>
+          {schedule.map((s, i) => (
+            <span className="gd-slot" key={i}>
+              {t(`day.full.${s.day}`)} {pad(s.start.hour)}:{pad(s.start.min)}
+              {s.end && `–${pad(s.end.hour)}:${pad(s.end.min)}`}
+            </span>
           ))}
         </div>
+      </header>
 
-        <NotesPanel
-          targetType="GROUP"
-          targetId={group.id}
-        />
+      {/* ---------- key numbers ---------- */}
+      <div className="gd-kpis">
+        <div className="gd-kpi">
+          <div className="gd-kpi-icon">
+            <Users size={20} />
+          </div>
+          <div>
+            <div className="gd-kpi-value">{group.maxAthletes ? `${athletes.length}/${group.maxAthletes}` : athletes.length}</div>
+            <div className="gd-kpi-label">{t("groups.athletes")}</div>
+          </div>
+        </div>
+
+        <div className="gd-kpi">
+          <div className="gd-kpi-icon">
+            <TrendingUp size={20} />
+          </div>
+          <div>
+            <div className={`gd-kpi-value ${rateTone(rate)}`}>{rate === null ? "—" : `${Math.round(rate * 100)}%`}</div>
+            <div className="gd-kpi-label">{t("gd.kpiAttendance").replace("{n}", String(analytics?.windowDays ?? 60))}</div>
+          </div>
+        </div>
+
+        <div className="gd-kpi">
+          <div className="gd-kpi-icon">
+            <Calendar size={20} />
+          </div>
+          <div>
+            <div className="gd-kpi-value">{thisWeek ? thisWeek.sessions : "—"}</div>
+            <div className="gd-kpi-label">{t("gd.kpiWeek")}</div>
+          </div>
+        </div>
+
+        <div className="gd-kpi">
+          <div className="gd-kpi-icon">
+            <Target size={20} />
+          </div>
+          <div>
+            <div className="gd-kpi-value">{nextGoal ? t("gd.inDays").replace("{n}", String(daysLeft(nextGoal.date))) : "—"}</div>
+            <div className="gd-kpi-label">{nextGoal ? nextGoal.title : t("gd.noGoal")}</div>
+          </div>
+        </div>
       </div>
 
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Add Athlete</h3>
+      {/* ---------- analysis + people ---------- */}
+      <div className="gd-grid">
+        <div className="gd-col">
+          <AttendancePanel analytics={analytics} />
+          <LoadPanel analytics={analytics} />
+          <ProgressPanel athletes={athletes} />
+        </div>
 
-            <input
-              type="text"
-              placeholder="Search athlete..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+        <div className="gd-col">
+          <section className="gd-card">
+            <div className="gd-card-head">
+              <h3>{t("gd.athletes")}</h3>
+              <button className="gd-icon-btn accent" onClick={openAdd} title={t("gd.addAthletes")} aria-label={t("gd.addAthletes")}>
+                <Plus size={18} />
+              </button>
+            </div>
 
-            <div className="athlete-list">
-              {filteredAthletes.map((a) => {
-                const isInGroup = athletes.some((at) => at.id === a.id);
-                const isSelected = selectedAthletes.includes(a.id);
-
+            {athletes.length === 0 && <div className="gd-empty">{t("gd.noAthletes")}</div>}
+            <div className="gd-people">
+              {athletes.map((a) => {
+                const r = rateByAthlete.get(a.id) ?? null;
                 return (
-                  <div
-                    key={a.id}
-                    className={`athlete-item 
-                      ${isInGroup ? "disabled" : ""} 
-                      ${isSelected ? "selected" : ""}`}
-                    onClick={() => {
-                      if (isInGroup) return;
-                      toggleAthlete(a.id);
-                    }}
-                  >
-                    {a.name}
+                  <div className="gd-person" key={a.id}>
+                    <div className="gd-avatar">{initials(a.name)}</div>
+                    <Link to={`/athletes/${a.id}`} className="gd-person-name">
+                      {a.name}
+                    </Link>
+                    <span className={`gd-pill ${rateTone(r)}`} title={t("gd.athleteRate")}>
+                      {r === null ? "—" : `${Math.round(r * 100)}%`}
+                    </span>
+                    <button className="gd-icon-btn gd-remove" onClick={() => removeAthlete(a.id)} title={t("gd.remove")} aria-label={t("gd.remove")}>
+                      <UserMinus size={16} />
+                    </button>
                   </div>
                 );
               })}
             </div>
+          </section>
 
-            <button
-              onClick={handleAddSelected}
-              disabled={selectedAthletes.length === 0}
-            >
-              Add Selected ({selectedAthletes.length})
-            </button>
+          <section className="gd-card">
+            <div className="gd-card-head">
+              <h3>{t("gd.goals")}</h3>
+              <button className="gd-icon-btn accent" onClick={() => setAddingGoal(true)} title={t("gd.addGoal")} aria-label={t("gd.addGoal")}>
+                <Plus size={18} />
+              </button>
+            </div>
 
-            <button onClick={() => setShowModal(false)}>Close</button>
-          </div>
+            {goals.length === 0 && <div className="gd-empty">{t("gd.goalsEmpty")}</div>}
+            {goals.map((g) => {
+              const left = daysLeft(g.date);
+              return (
+                <div className="gd-goal" key={g.id}>
+                  <div className="gd-goal-main">
+                    <div className="gd-goal-title">{g.title}</div>
+                    <div className="gd-goal-sub">
+                      {[g.location, g.date && new Date(g.date).toLocaleDateString(lang)].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  {left !== null && <span className={`gd-pill ${left < 0 ? "none" : left <= 14 ? "warn" : "ok"}`}>{left < 0 ? t("gd.passed") : t("gd.inDays").replace("{n}", String(left))}</span>}
+                </div>
+              );
+            })}
+          </section>
+
+          <NotesPanel targetType="GROUP" targetId={group.id} collapsible={false} />
         </div>
-      )}
+      </div>
+
+      {editing && <EditGroupDialog group={group} onSave={saveGroup} onClose={() => setEditing(false)} />}
+      {adding && <AddAthletesDialog all={everyone} members={athletes} onAdd={addAthletes} onClose={() => setAdding(false)} />}
+      {addingGoal && <AddGoalDialog onSave={addGoal} onClose={() => setAddingGoal(false)} />}
     </div>
   );
 }

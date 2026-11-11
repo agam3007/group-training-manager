@@ -1,5 +1,6 @@
 import { env } from "@/env/env";
 import type { Group } from "@/shared/types/group";
+import type { GroupAnalytics } from "@/shared/types/groupAnalytics";
 
 const API = `${env.apiUrl}/groups`;
 
@@ -47,4 +48,10 @@ export async function deleteGroup(id: string) {
   await fetch(`${API}/${id}`, {
     method: "DELETE",
   });
+}
+
+export async function getGroupAnalytics(id: string): Promise<GroupAnalytics> {
+  const res = await fetch(`${API}/${id}/analytics`);
+  if (!res.ok) throw new Error("Failed to fetch group analytics");
+  return res.json();
 }

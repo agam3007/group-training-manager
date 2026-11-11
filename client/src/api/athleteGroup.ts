@@ -2,6 +2,11 @@ import { env } from "@/env/env";
 
 const API = `${env.apiUrl}/athlete-groups`;
 
+export const getAllAthleteGroups = async () => {
+  const res = await fetch(API);
+  return res.json();
+};
+
 export const getAthleteGroupsByAthleteId = async (athleteId: string) => {
   const res = await fetch(`${API}?athleteId=${athleteId}`);
   return res.json();
