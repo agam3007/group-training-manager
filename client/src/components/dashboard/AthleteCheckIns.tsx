@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { AlertTriangle, Heart, XCircle, PhoneOff } from "lucide-react";
 import type { AthleteCheckInStatus } from "@/shared/types";
 import type { Note } from "@/shared/types/note";
 import CheckInResolveModal from "./CheckInResolveModal";
@@ -20,6 +21,11 @@ export default function AthleteCheckins({
   const [selectedAthlete, setSelectedAthlete] = useState<AthleteCheckInStatus | null>(null);
   const [recentNotes, setRecentNotes] = useState<Note[]>([]);
   const { t } = useLang();
+
+  // the list is re-fetched by the dashboard after attendance is saved
+  useEffect(() => {
+    setAthletes(initialAthletes);
+  }, [initialAthletes]);
 
   const handleAthleteClick = useCallback(
     async (athlete: AthleteCheckInStatus) => {
@@ -64,73 +70,73 @@ export default function AthleteCheckins({
 
     if (athlete.reasons.missedSessions) {
       reasons.push(
-        `missed ${athlete.reasons.missedSessions.count} workout${athlete.reasons.missedSessions.count > 1 ? "s" : ""}`
+        t("dash.reason.missed").replace("{n}", String(athlete.reasons.missedSessions.count))
       );
     }
 
     if (athlete.reasons.recentInjury) {
-      reasons.push("injured");
+      reasons.push(t("dash.reason.injured"));
     }
 
     if (athlete.reasons.noContact) {
       reasons.push(
-        `no contact for ${athlete.reasons.noContact.daysSinceContact} days`
+        t("dash.reason.noContact").replace("{n}", String(athlete.reasons.noContact.daysSinceContact))
       );
     }
 
-    return reasons.join(", ");
+    return reasons.join(" · ");
   };
 
-  const getRiskColor = (risk: string): string => {
-    switch (risk) {
-      case "danger":
-        return "#ef4444";
-      case "warning":
-        return "#f59e0b";
-      case "safe":
-        return "#22c55e";
-      default:
-        return "#94a3b8";
-    }
+  const daysSince = (d?: Date | string) =>
+    d ? Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000)) : null;
+
+  // "when" line under the reason, like the wireframe
+  const getWhenText = (athlete: AthleteCheckInStatus): string | null => {
+    const r = athlete.reasons;
+    const n = daysSince(r.recentInjury?.reportedAt ?? r.missedSessions?.lastSessionDate ?? r.noContact?.lastContactDate);
+    if (n === null) return null;
+    return n === 0 ? t("dash.today") : t("dash.daysAgo").replace("{n}", String(n));
   };
 
-  if (athletes.length === 0) {
-    return (
-      <div className="athlete-checkins-card">
-        <h3>{t("dash.atRisk")}</h3>
-        <div className="empty-state">
-          <p>No athletes at risk</p>
-        </div>
-      </div>
-    );
-  }
+  // The leading reason decides the icon, mirroring the wireframe's red/yellow items
+  const ReasonIcon = ({ athlete }: { athlete: AthleteCheckInStatus }) => {
+    const Icon = athlete.reasons.recentInjury
+      ? Heart
+      : athlete.reasons.missedSessions
+        ? XCircle
+        : PhoneOff;
+    return <Icon size={16} />;
+  };
 
   return (
     <>
-      <div className="athlete-checkins-card">
-        <h3>{t("dash.atRisk")} ({athletes.length})</h3>
-        <div className="athlete-list">
-          {athletes.map((athlete) => (
-            <div
-              key={athlete.athleteId}
-              className={`athlete-item risk-${athlete.risk}`}
-              onClick={() => handleAthleteClick(athlete)}
-              style={{ cursor: "pointer" }}
-            >
-              <div
-                className="athlete-risk-indicator"
-                style={{ backgroundColor: getRiskColor(athlete.risk) }}
-              />
-              <div className="athlete-info">
-                <div className="athlete-name">{athlete.athleteName}</div>
-                <div className="athlete-reason">{getReasonsText(athlete)}</div>
-              </div>
-              <div className="athlete-action">
-                <span className="arrow">→</span>
-              </div>
-            </div>
-          ))}
+      <div className="attn">
+        <div className="attn-head">
+          <h3>
+            <AlertTriangle size={16} className="attn-head-icon" />
+            {t("dash.attention")}
+          </h3>
+          {athletes.length > 0 && <span className="attn-count">{athletes.length}</span>}
         </div>
+
+        {athletes.length === 0 && <div className="attn-empty">{t("dash.noAttention")}</div>}
+
+        {athletes.map((athlete) => (
+          <div
+            key={athlete.athleteId}
+            className="attn-item"
+            onClick={() => handleAthleteClick(athlete)}
+          >
+            <div className={`attn-icon ${athlete.risk === "danger" ? "red" : "yellow"}`}>
+              <ReasonIcon athlete={athlete} />
+            </div>
+            <div className="attn-body">
+              <div className="attn-title">{athlete.athleteName}</div>
+              <div className="attn-desc">{getReasonsText(athlete)}</div>
+              {getWhenText(athlete) && <div className="attn-when">{getWhenText(athlete)}</div>}
+            </div>
+          </div>
+        ))}
       </div>
 
       {selectedAthlete && (

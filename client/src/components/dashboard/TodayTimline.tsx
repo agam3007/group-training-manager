@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Calendar, Clock, Users, Check, Pencil, Trash2, Plus } from "lucide-react";
 import type { CalendarEvent } from "@/shared/types";
 import AddEventModal from "./AddEventModal";
 import { useLang } from "@/i18n/LanguageContext";
@@ -18,6 +20,8 @@ interface Props {
   ghostedEvents?: CalendarEvent[];
 }
 
+const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
+
 export default function TodayTimelineSchedule({
   events,
   onAdd,
@@ -26,65 +30,100 @@ export default function TodayTimelineSchedule({
   onToggleDone,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const { t } = useLang();
-
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const { t } = useLang();
+  const navigate = useNavigate();
+
+  // keep the "live now" state fresh without a reload
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   // Convert string dates to Date objects
-  const normalizeEvents = (evts: CalendarEvent[]) => {
-    return evts.map((e) => ({
+  const sorted = events
+    .map((e) => ({
       ...e,
-      startTime: typeof e.startTime === 'string' ? new Date(e.startTime) : e.startTime,
-      endTime: typeof e.endTime === 'string' ? new Date(e.endTime) : e.endTime,
-    }));
+      startTime: new Date(e.startTime),
+      endTime: new Date(e.endTime),
+    }))
+    .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+
+  const typeLabel = (type: string) => {
+    const key = `dash.type.${type}`;
+    const label = t(key);
+    return label === key ? type : label;
   };
 
-  const sorted = [...normalizeEvents(events)].sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
-  const color = (type: string) => {
-    if (type === "training") return "#22c55e";
-    if (type === "task") return "#f59e0b";
-    if (type === "call") return "#3b82f6";
-
-    return "#94a3b8";
-  };
   return (
-    <div className="timeline-card">
-      <div className="timeline-header">
-        <h3>{t("dash.todaySchedule")}</h3>
-
-        <button className="add-btn" onClick={() => setOpen(true)}>
-          +
+    <section>
+      <div className="dash-section-label">
+        <Calendar size={16} />
+        {t("dash.todaySchedule")}
+        <button className="dash-add-btn" onClick={() => setOpen(true)}>
+          <Plus size={14} />
+          {t("dash.addEvent")}
         </button>
       </div>
 
-      <div className="timeline">
-        {sorted.map((e) => (
-          <div key={e.id} className="timeline-item">
-            <div className="timeline-time">{e.startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+      {sorted.length === 0 && <div className="timeline-empty">{t("dash.noEvents")}</div>}
 
-            <div className="timeline-dot" />
+      {sorted.map((e) => {
+        const isLive = !e.done && e.startTime <= now && now < e.endTime;
+        const isGroup = e.type === "groupSchedule";
+        const isEnded = !e.done && e.endTime <= now;
+        const isUpcoming = !e.done && !isLive && !isEnded;
+        const dot = e.done ? "done" : isLive ? "now" : "later";
 
-            <div
-              className={`timeline-event ${e.done ? "done" : ""}`}
-              style={{
-                borderLeft: `4px solid ${color(e.type)}`,
-              }}
-            >
-              <div className="event-title">{e.title}</div>
+        return (
+          <div key={e.id} className={`dash-event-card${isLive ? " live" : ""}${e.done ? " done" : ""}`}>
+            <div className={`dash-status-dot ${dot}`} />
 
-              <div className="event-type">{e.type}</div>
+            <div className="dash-event-body">
+              <div className="dash-event-title">{e.title}</div>
+              <div className="dash-event-meta">
+                <span>
+                  <Clock size={14} />
+                  {e.startTime.toLocaleTimeString([], timeFmt)}–{e.endTime.toLocaleTimeString([], timeFmt)}
+                </span>
+                <span>
+                  {isGroup && <Users size={14} />}
+                  {typeLabel(e.type)}
+                </span>
+              </div>
+            </div>
 
-              <div className="event-actions">
-                <button onClick={() => onToggleDone(e.id)}>✓</button>
-
-                <button onClick={() => setEditing(e)}>Edit</button>
-
-                <button onClick={() => onDelete(e.id)}>🗑</button>
+            <div className="dash-event-actions">
+              {e.done ? (
+                <span className="dash-event-done-badge">
+                  <Check size={14} />
+                  {t("dash.done")}
+                </span>
+              ) : (
+                isGroup && isUpcoming ? (
+                  <button className="dash-btn-quiet" onClick={() => navigate(`/schedule/group/${e.groupId}`)}>
+                    {t("dash.prepare")}
+                  </button>
+                ) : (
+                  <button className={isLive ? "dash-btn-go" : "dash-btn-quiet"} onClick={() => onToggleDone(e.id)}>
+                    {isGroup ? <Users size={16} /> : <Check size={16} />}
+                    {isGroup ? t("dash.markAttendance") : t("dash.markDone")}
+                  </button>
+                )
+              )}
+              <div className="dash-row-tools">
+              <button className="dash-icon-btn" onClick={() => setEditing(e)} title={t("dash.edit")} aria-label={t("dash.edit")}>
+                <Pencil size={16} />
+              </button>
+              <button className="dash-icon-btn" onClick={() => onDelete(e.id)} title={t("dash.delete")} aria-label={t("dash.delete")}>
+                <Trash2 size={16} />
+              </button>
               </div>
             </div>
           </div>
-        ))}
-      </div>
+        );
+      })}
 
       {open && (
         <AddEventModal
@@ -108,6 +147,6 @@ export default function TodayTimelineSchedule({
           }}
         />
       )}
-    </div>
+    </section>
   );
 }

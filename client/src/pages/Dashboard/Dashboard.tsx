@@ -15,8 +15,10 @@ import AttendancePopup from "../../components/dashboard/AttendancePopup";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { getAthlete } from "@/api/athlete";
 import { recordBulkAttendance } from "@/api/attendance";
+import { useLang } from "@/i18n/LanguageContext";
 
 export default function Dashboard() {
+  const { t } = useLang();
   const [dashboardData, setDashboardData] = useState<TodayTimeline | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedGroupId] = useState<string | null>(null);
@@ -146,11 +148,11 @@ const handleAttendanceClose = async (records: (AttendanceRecord & { athleteId: s
 };
 
   if (loading) {
-    return <div className="dashboard-loading">Loading dashboard...</div>;
+    return <div className="dashboard-loading">{t("dash.loading")}</div>;
   }
 
   if (!dashboardData) {
-    return <div className="dashboard-error">Failed to load dashboard data</div>;
+    return <div className="dashboard-error">{t("dash.loadFailed")}</div>;
   }
 
   // Filter events based on selection (ghosting logic)
@@ -169,17 +171,8 @@ const handleAttendanceClose = async (records: (AttendanceRecord & { athleteId: s
   const ghostedEvents = selectedGroupId || selectedAthleteId ? dashboardData.events.filter((e) => !filteredEvents.includes(e)) : [];
   return (
     <div className="dashboard-container">
-      {/* TOP STATS BAR */}
-      <div className="dashboard-stats-bar">
-        <Stats
-          athletes={dashboardData.stats.totalAthletes}
-          groups={dashboardData.stats.totalGroups}
-          trainingsToday={dashboardData.stats.trainingsToday}
-          callsPending={dashboardData.stats.atRiskAthletes}
-        />
-      </div>
+      <h1 className="dashboard-title">{t("nav.dashboard")}</h1>
 
-      {/* MAIN CONTENT */}
       <div className="dashboard-grid">
         <div className="dashboard-main">
           <TodayTimelineSchedule
@@ -190,9 +183,15 @@ const handleAttendanceClose = async (records: (AttendanceRecord & { athleteId: s
             onDelete={handleDeleteEvent}
             onToggleDone={handleToggleDone}
           />
+
+          <Stats
+            athletes={dashboardData.stats.totalAthletes}
+            groups={dashboardData.stats.totalGroups}
+            trainingsToday={dashboardData.stats.trainingsToday}
+            callsPending={dashboardData.stats.atRiskAthletes}
+          />
         </div>
 
-        {/* SIDEBAR - RIGHT COLUMN */}
         <aside className="dashboard-sidebar">
           <AthleteCheckins athletes={dashboardData.atRiskAthletes} />
         </aside>

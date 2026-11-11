@@ -1,3 +1,4 @@
+import { Activity, Users, BarChart3, AlertTriangle } from "lucide-react";
 import "./Stats.css";
 import { useLang } from "@/i18n/LanguageContext";
 
@@ -16,24 +17,26 @@ export default function Stats({
 }: Props) {
   const { t } = useLang();
 
+  const items = [
+    { icon: Activity, value: athletes, label: t("dash.stats.athletes") },
+    { icon: Users, value: groups, label: t("dash.stats.groups") },
+    { icon: BarChart3, value: trainingsToday, label: t("dash.stats.trainingsToday") },
+    { icon: AlertTriangle, value: callsPending, label: t("dash.stats.atRisk") },
+  ];
+
   return (
-    <div className="stats-container">
-      <div className="stat-item">
-        <span className="stat-label">{t("dash.stats.athletes")}:</span>
-        <span className="stat-value">{athletes}</span>
-      </div>
-      <div className="stat-item">
-        <span className="stat-label">{t("dash.stats.groups")}:</span>
-        <span className="stat-value">{groups}</span>
-      </div>
-      <div className="stat-item">
-        <span className="stat-label">{t("dash.stats.trainingsToday")}:</span>
-        <span className="stat-value">{trainingsToday}</span>
-      </div>
-      <div className="stat-item">
-        <span className="stat-label">{t("dash.stats.atRisk")}:</span>
-        <span className="stat-value">{callsPending}</span>
-      </div>
+    <div className="dash-stats-container">
+      {items.map(({ icon: Icon, value, label }) => (
+        <div className="dash-stat-item" key={label}>
+          <div className="dash-stat-icon">
+            <Icon size={20} />
+          </div>
+          <div>
+            <div className="dash-stat-value">{value}</div>
+            <div className="dash-stat-label">{label}</div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

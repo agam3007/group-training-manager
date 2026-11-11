@@ -1,57 +1,25 @@
 .dashboard-container {
-  padding: 20px;
-  background: #f5f5f5;
-  min-height: 100vh;
+  max-width: 1200px;
+  margin: 0 auto;
 }
 
-.dashboard-stats-bar {
-  background: white;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid #e0e0e0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  margin-bottom: 20px;
-  max-width: 1400px;
-  margin-left: auto;
-  margin-right: auto;
+.dashboard-title {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  margin: 0 0 var(--space-6);
 }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) 380px;
-  gap: 20px;
-  max-width: 1400px;
-  margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space-6);
   align-items: start;
 }
 
-.dashboard-main {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  min-width: 0;
-}
-
+.dashboard-main,
 .dashboard-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
   min-width: 0;
-}
-
-.dashboard-section {
-  background: white;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid #e0e0e0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.dashboard-section h2 {
-  margin: 0 0 16px 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: #333;
 }
 
 .dashboard-loading,
@@ -60,31 +28,16 @@
   align-items: center;
   justify-content: center;
   min-height: 400px;
-  font-size: 16px;
-  color: #999;
+  font-size: var(--text-md);
+  color: var(--text-faint);
 }
 
 .dashboard-error {
-  color: #e74c3c;
+  color: var(--danger);
 }
 
-/* Ghosting/Filtering effect */
-.dashboard-event.ghosted {
-  opacity: 0.3;
-  pointer-events: none;
-}
-
-
-@media (max-width: 640px) {
-  .dashboard-container {
-    padding: 12px;
-  }
-
-  .dashboard-section {
-    padding: 16px;
-  }
-
-  .dashboard-section h2 {
-    font-size: 16px;
+@media (max-width: 900px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
   }
 }
