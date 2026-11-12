@@ -1,0 +1,521 @@
+/* Training board (doc 18) — every class is prefixed `bd-` (CSS is global). */
+
+.bd-page {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.bd-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-1);
+}
+.bd-title h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+}
+.bd-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 700;
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- chips / buttons ---------- */
+.bd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.bd-chip-info { background: var(--surface-subtle); color: var(--accent); }
+.bd-chip-ok { background: var(--success-bg); color: var(--success); }
+.bd-chip-bad { background: var(--danger-bg); color: var(--danger); }
+.bd-chip-warn { background: var(--warning-bg); color: var(--warning); }
+.bd-chip-dim { background: var(--surface-hover); color: var(--text-muted); }
+
+.bd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.bd-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.bd-btn:disabled { opacity: 0.55; cursor: default; }
+.bd-btn-icon { padding: 9px 10px; }
+.bd-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.bd-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.bd-btn-danger { color: var(--danger); border-color: var(--danger); }
+.bd-icon-btn {
+  display: inline-flex;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* ---------- toolbar ---------- */
+.bd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.bd-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+.bd-select select {
+  border: none;
+  background: transparent;
+  padding: 9px 0;
+  font: inherit;
+  font-weight: 800;
+  color: var(--accent);
+  max-width: 220px;
+  outline: none;
+  cursor: pointer;
+}
+.bd-weeknav {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bd-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  margin-bottom: var(--space-3);
+}
+.bd-banner-bad { background: var(--danger-bg); color: var(--danger); }
+.bd-banner-info { background: var(--surface-subtle); color: var(--accent); }
+
+/* ---------- grid + library side by side ---------- */
+.bd-body { display: flex; align-items: flex-start; gap: var(--space-3); }
+.bd-main { flex: 1; min-width: 0; }
+.bd-library {
+  flex: 0 0 270px;
+  height: calc(100vh - 230px);
+  min-height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+/* the legacy Library component is sized for the old calendar page */
+.bd-library .calendar-library {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+}
+.bd-btn-on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+
+/* library handle: a quiet arrow strip on the panel edge, not a button */
+.bd-libdock {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  height: calc(100vh - 230px);
+  min-height: 360px;
+}
+.bd-libtab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.bd-libtab:hover { background: var(--surface-hover); color: var(--accent); }
+
+/* filter button + popover + active chips */
+.bd-filter { position: relative; }
+.bd-filter-btn { position: relative; padding: 8px 9px; }
+.bd-badge {
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -6px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  text-align: center;
+}
+.bd-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 260px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.bd-popover .bd-field select { width: 100%; }
+.bd-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 16px;
+  background: var(--surface-subtle);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+.bd-fchip button {
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.bd-fchip button:hover { background: var(--accent-dim); }
+
+/* ---------- week grid ---------- */
+.bd-grid-wrap {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 0 14px 14px;
+  box-shadow: var(--shadow-md);
+  overflow: auto;
+  /* the whole day scrolls inside the card; the day headers stay visible */
+  max-height: calc(100vh - 230px);
+  min-height: 360px;
+}
+.bd-grid {
+  display: grid;
+  grid-template-columns: 52px repeat(7, minmax(120px, 1fr));
+  gap: 4px;
+  min-width: 900px;
+  padding-top: 14px;
+}
+.bd-corner,
+.bd-dhead {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  /* cover the gap between header cells so scrolled cards do not show through */
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.bd-corner { background: var(--surface); height: 38px; }
+.bd-dhead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--surface-hover);
+}
+.bd-dhead small { font-size: 10px; color: var(--text-faint); font-weight: 800; }
+.bd-dhead b { font-size: 12.5px; font-weight: 800; }
+.bd-dhead.today { background: var(--accent); color: var(--accent-text); }
+.bd-dhead.today small { color: rgba(255, 255, 255, 0.8); }
+
+.bd-ruler { display: flex; flex-direction: column; }
+.bd-ruler span {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-faint);
+  transform: translateY(-6px);
+}
+
+.bd-col { position: relative; border-radius: 6px; cursor: cell; }
+.bd-col:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.bd-col.drop { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.bd-ghost {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  padding: 4px 8px;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.bd-slotline {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed var(--surface-hover);
+  pointer-events: none;
+}
+
+/* ---------- session card ---------- */
+.bd-ev {
+  --bd-c: var(--accent);
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  border: none;
+  border-inline-start: 3px solid var(--bd-c);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bd-c) 14%, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: start;
+  overflow: hidden;
+  cursor: grab;
+}
+.bd-ev:active { cursor: grabbing; }
+.bd-ev:hover { box-shadow: 0 0 0 1.5px var(--bd-c); z-index: 2; }
+.bd-ev-time {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.bd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--bd-c); flex-shrink: 0; }
+.bd-ev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-ev-plan { font-size: 10px; color: var(--text-muted); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+/* 3+ overlapping sessions: keep just the group name (full details in the dialog / tooltip) */
+.bd-ev-tight { padding: 4px 5px; }
+.bd-ev-tight .bd-ev-time,
+.bd-ev-tight .bd-ev-plan,
+.bd-ev-tight .bd-tag { display: none; }
+.bd-ev-tight .bd-ev-name { white-space: normal; font-size: 10.5px; }
+.bd-ev-empty { font-weight: 600; color: var(--text-faint); font-style: italic; }
+.bd-ev.lib-over { box-shadow: 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.bd-ev-cancelled {
+  background: var(--danger-bg);
+  border: 1.5px dashed var(--danger);
+  border-inline-start: 3px solid var(--danger);
+  opacity: 0.85;
+}
+.bd-ev-cancelled .bd-ev-name { text-decoration: line-through; opacity: 0.7; }
+.bd-ev-moved { background: var(--warning-bg); border-inline-start-color: var(--warning); }
+.bd-ev-extra { outline: 1.5px dashed var(--bd-c); outline-offset: -2px; }
+.bd-ev.done::after {
+  content: "✓";
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 6px;
+  color: var(--success);
+  font-size: 11px;
+}
+
+.bd-overlay-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 800;
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+/* ---------- dialogs ---------- */
+.bd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay);
+}
+.bd-dialog {
+  width: 500px;
+  max-width: 94vw;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.bd-dlg-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.bd-dlg-icon { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
+.bd-dlg-title { flex: 1; font-size: 15px; font-weight: 800; }
+.bd-dlg-sub { font-size: 11px; color: var(--text-muted); font-weight: 700; margin: 12px 0 10px; }
+.bd-dlg-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.bd-planned {
+  display: flex;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface-hover);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.bd-planned { flex-wrap: wrap; align-items: center; }
+.bd-planned b { color: var(--text); }
+.bd-planned-title { flex: 1; min-width: 0; }
+.bd-planned-actions { display: flex; gap: 12px; width: 100%; }
+.bd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.bd-link-danger { color: var(--danger); }
+.bd-note { margin-top: 8px; font-size: 12px; color: var(--text-muted); font-weight: 700; }
+
+.bd-opt {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.bd-opt input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+.bd-opt.sel { border-color: var(--accent); background: var(--accent-dim); }
+.bd-opt b { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.bd-opt p { margin: 2px 0 0; font-size: 11px; color: var(--text-muted); font-weight: 700; }
+.bd-opt-body { flex: 1; }
+.bd-rad {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bd-opt.sel .bd-rad { border-color: var(--accent); }
+.bd-opt.sel .bd-rad::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+.bd-fields { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.bd-fields-row { margin: 10px 0; }
+.bd-fields input,
+.bd-field select,
+.bd-text {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.bd-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
+.bd-text { width: 100%; box-sizing: border-box; margin-top: 4px; }
+.bd-error { margin-top: 10px; color: var(--danger); font-size: 12px; font-weight: 800; }
+.bd-dlg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+.bd-toast {
+  position: fixed;
+  bottom: 24px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: var(--shadow-lg);
+}
+.bd-toast button {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@media (max-width: 1000px) {
+  .bd-body { flex-direction: column; }
+  .bd-libdock { flex-direction: column; width: 100%; height: auto; min-height: 0; }
+  .bd-libtab { width: 100%; height: 22px; }
+  .bd-libtab svg { transform: rotate(90deg); }
+  .bd-library { flex-basis: auto; width: 100%; height: 360px; }
+}
+
+@media (max-width: 720px) {
+  .bd-weeknav { margin-inline-start: 0; }
+}

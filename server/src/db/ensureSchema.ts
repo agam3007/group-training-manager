@@ -26,6 +26,20 @@ const PATCHES = [
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_staff_tenant ON staff(tenant_id)`,
+  // doc 18 — one-time deviations from a group's recurring schedule
+  `CREATE TABLE IF NOT EXISTS session_exceptions (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    group_id   text,
+    kind       text,
+    start_time timestamptz,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_session_exceptions_tenant ON session_exceptions(tenant_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_session_exceptions_group ON session_exceptions(group_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_session_exceptions_start ON session_exceptions(start_time)`,
 ];
 
 export async function ensureSchema(): Promise<void> {

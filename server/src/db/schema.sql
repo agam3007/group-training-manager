@@ -283,3 +283,17 @@ CREATE INDEX IF NOT EXISTS idx_notes_tenant ON notes(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_notes_target ON notes(target_type, target_id);
 CREATE INDEX IF NOT EXISTS idx_notes_athlete ON notes(athlete_id);
 CREATE INDEX IF NOT EXISTS idx_notes_created ON notes(created_at DESC);
+-- ---------- SESSION EXCEPTIONS (doc 18: cancel / move / extra one-off for a group session) ----------
+CREATE TABLE IF NOT EXISTS session_exceptions (
+  id         text PRIMARY KEY,
+  tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  group_id   text,
+  kind       text,
+  start_time timestamptz,
+  data       jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_session_exceptions_tenant ON session_exceptions(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_session_exceptions_group ON session_exceptions(group_id);
+CREATE INDEX IF NOT EXISTS idx_session_exceptions_start ON session_exceptions(start_time);

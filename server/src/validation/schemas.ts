@@ -161,3 +161,32 @@ export const assignmentCreateSchema = z.object({
 export const assignmentUpdateSchema = assignmentCreateSchema.partial().extend({
   status: z.enum(["ATTENDED", "MISSED", "SICK", "INJURED", "PENDING", "LATE"]).optional(),
 });
+
+// ---------- Session exceptions (doc 18) ----------
+
+export const sessionMoveSchema = z.object({
+  startTime: isoDate,
+  endTime: isoDate,
+  note: z.string().optional(),
+});
+
+export const sessionCancelSchema = z.object({
+  note: z.string().optional(),
+});
+
+export const sessionWorkoutSchema = z.object({
+  training: z.looseObject({ id: z.string().min(1, "training.id is required") }),
+});
+
+export const sessionExtraTimeSchema = z.object({
+  startTime: isoDate,
+  endTime: isoDate,
+});
+
+export const sessionExtraSchema = z.object({
+  groupId: z.string().min(1, "groupId is required"),
+  startTime: isoDate,
+  endTime: isoDate,
+  title: z.string().optional(),
+  note: z.string().optional(),
+});

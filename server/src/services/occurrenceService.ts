@@ -1,0 +1,197 @@
+/**
+ * Group session occurrences (doc 18 — single source for the board).
+ *
+ * Expands each group's recurring schedule into dated occurrences with a STABLE id
+ * (`group-<groupId>-<YYYYMMDD>-<slotIndex>`, the same id the dashboard and attendance use),
+ * then applies one-time exceptions (cancel / move) and adds extra one-off sessions.
+ * Weekday convention: `TrainingTime.day` = Date.getDay() (0 = Sunday).
+ */
+import { listDocs } from "../db";
+import type { SessionOccurrence, SessionException } from "@shared/types";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// a move can pull an occurrence in from outside the requested range
+const MOVE_PADDING_DAYS = 14;
+
+export function dateKey(d: Date): string {
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function occurrenceId(groupId: string, d: Date, slotIndex: number): string {
+  return `group-${groupId}-${dateKey(d)}-${slotIndex}`;
+}
+
+/** Inverse of occurrenceId; null if the id is not a group occurrence id. */
+export function parseOccurrenceId(id: string): { groupId: string; date: Date; slotIndex: number } | null {
+  const m = /^group-(.+)-(\d{4})(\d{2})(\d{2})-(\d+)$/.exec(id);
+  if (!m) return null;
+  return {
+    groupId: m[1],
+    date: new Date(Number(m[2]), Number(m[3]) - 1, Number(m[4])),
+    slotIndex: Number(m[5]),
+  };
+}
+
+function atTime(day: Date, hour: number, min: number): Date {
+  const d = new Date(day);
+  d.setHours(hour, min, 0, 0);
+  return d;
+}
+
+/** The slot a stable id points to, with its start/end on that date — or null if the schedule no longer has it. */
+export async function resolveOccurrence(id: string) {
+  const parsed = parseOccurrenceId(id);
+  if (!parsed) return null;
+  const group = (await listDocs("groups")).find((g: any) => g.id === parsed.groupId);
+  const slot = group?.schedule?.[parsed.slotIndex];
+  if (!group || !slot || slot.day !== parsed.date.getDay()) return null;
+  return {
+    group,
+    start: atTime(parsed.date, slot.start.hour, slot.start.min),
+    end: atTime(parsed.date, slot.end.hour, slot.end.min),
+  };
+}
+
+export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?: string): Promise<SessionOccurrence[]> {
+  const [groups, exceptions, assignments, trainings, attendances, staffDocs] = await Promise.all([
+    listDocs("groups"),
+    listDocs("session_exceptions") as Promise<SessionException[]>,
+    listDocs("training_assignments"),
+    listDocs("trainings"),
+    listDocs("attendances"),
+    listDocs("staff"),
+  ]);
+
+  // staff whose group assignment covers a session (same rule as the staff hours summary)
+  const localDay = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const staffFor = (gid: string, day: Date, slotIndex: number | null): SessionOccurrence["staff"] => {
+    const key = localDay(day);
+    const out: NonNullable<SessionOccurrence["staff"]> = [];
+    for (const s of staffDocs as any[]) {
+      if (s.active === false) continue;
+      const a = (s.assignments ?? []).find(
+        (x: any) =>
+          x.groupId === gid &&
+          key >= x.from &&
+          (!x.to || key <= x.to) &&
+          (!x.slots || slotIndex === null || x.slots.includes(slotIndex))
+      );
+      if (a) out.push({ id: s.id, name: s.name, role: a.role });
+    }
+    return out;
+  };
+
+  const scoped = groupId ? groups.filter((g: any) => g.id === groupId) : groups;
+  const excById = new Map(exceptions.map((e) => [e.id, e]));
+  const attended = new Set(attendances.map((a: any) => a.eventId));
+  const groupById = new Map(groups.map((g: any) => [g.id, g]));
+
+  // a workout written for this exact session wins over the day-based guess below
+  const assignedTo = new Map<string, any>();
+  for (const a of assignments as any[]) if (a.occurrenceId) assignedTo.set(a.occurrenceId, a);
+
+  const plannedFor = (occId: string, gid: string, dayStart: Date, slotStart: Date, fallbackTrainingId?: string) => {
+    const exact = assignedTo.get(occId);
+    if (exact) return exact.trainingSnapshot ?? trainings.find((t: any) => t.id === exact.trainingId);
+    const dayEnd = new Date(dayStart.getTime() + DAY_MS);
+    const planned = assignments
+      .filter((a: any) => {
+        if (a.groupId !== gid || !a.startTime) return false;
+        const s = new Date(a.startTime);
+        return s >= dayStart && s < dayEnd;
+      })
+      .sort(
+        (a: any, b: any) =>
+          Math.abs(new Date(a.startTime).getTime() - slotStart.getTime()) -
+          Math.abs(new Date(b.startTime).getTime() - slotStart.getTime())
+      )[0];
+    return (
+      planned?.trainingSnapshot ??
+      trainings.find((t: any) => t.id === (planned?.trainingId ?? fallbackTrainingId))
+    );
+  };
+
+  const out: SessionOccurrence[] = [];
+
+  // ---- recurring occurrences (+ cancel / move) ----
+  const first = new Date(rangeStart.getTime() - MOVE_PADDING_DAYS * DAY_MS);
+  first.setHours(0, 0, 0, 0);
+  const last = new Date(rangeEnd.getTime() + MOVE_PADDING_DAYS * DAY_MS);
+
+  for (const group of scoped as any[]) {
+    const slots: any[] = Array.isArray(group.schedule) ? group.schedule : [];
+    if (!slots.length) continue;
+    // step by calendar date, not by 24h: a DST change would otherwise repeat a day forever
+    for (let day = new Date(first); day <= last; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
+      slots.forEach((slot, slotIndex) => {
+        if (slot.day !== day.getDay()) return;
+        const id = occurrenceId(group.id, day, slotIndex);
+        const origStart = atTime(day, slot.start.hour, slot.start.min);
+        const origEnd = atTime(day, slot.end.hour, slot.end.min);
+        const exc = excById.get(id);
+
+        let start = origStart;
+        let end = origEnd;
+        let status: SessionOccurrence["status"] = "regular";
+        if (exc?.kind === "cancel") status = "cancelled";
+        if (exc?.kind === "move" && exc.startTime && exc.endTime) {
+          start = new Date(exc.startTime);
+          end = new Date(exc.endTime);
+          status = "moved";
+        }
+        if (!(start < rangeEnd && end > rangeStart)) return;
+
+        out.push({
+          id,
+          groupId: group.id,
+          groupName: group.name,
+          groupColor: group.color,
+          sport: group.sport,
+          coach: group.coach,
+          staff: staffFor(group.id, day, slotIndex),
+          startTime: start.toISOString(),
+          endTime: end.toISOString(),
+          originalStartTime: status === "moved" ? origStart.toISOString() : undefined,
+          status,
+          plannedTraining: plannedFor(id, group.id, day, origStart, slot.trainingId),
+          done: attended.has(id) || undefined,
+          exceptionId: exc?.id,
+          note: exc?.note,
+        });
+      });
+    }
+  }
+
+  // ---- extra one-off sessions ----
+  for (const exc of exceptions) {
+    if (exc.kind !== "extra" || !exc.startTime || !exc.endTime) continue;
+    if (groupId && exc.groupId !== groupId) continue;
+    const group: any = groupById.get(exc.groupId);
+    if (!group) continue;
+    const start = new Date(exc.startTime);
+    const end = new Date(exc.endTime);
+    if (!(start < rangeEnd && end > rangeStart)) continue;
+    const dayStart = new Date(start);
+    dayStart.setHours(0, 0, 0, 0);
+    out.push({
+      id: exc.id,
+      groupId: group.id,
+      groupName: group.name,
+      groupColor: group.color,
+      sport: group.sport,
+      coach: group.coach,
+      staff: staffFor(group.id, dayStart, null),
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      status: "extra",
+      title: exc.title,
+      plannedTraining: plannedFor(exc.id, group.id, dayStart, start),
+      done: attended.has(exc.id) || undefined,
+      exceptionId: exc.id,
+      note: exc.note,
+    });
+  }
+
+  return out.sort((a, b) => a.startTime.localeCompare(b.startTime));
+}

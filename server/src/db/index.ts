@@ -26,7 +26,7 @@ export const TABLES = new Set([
   "programs", "program_templates", "meso_blocks", "planned_weeks",
   "scheduled_workouts", "plans", "blocks", "training_assignments",
   "events", "event_overrides", "attendances", "notes",
-  "app_users", "user_roles", "staff",
+  "app_users", "user_roles", "staff", "session_exceptions",
 ]);
 
 export async function query<T = any>(text: string, params: any[] = []): Promise<T[]> {
@@ -123,6 +123,11 @@ const EXTRA: Record<string, (d: any) => Record<string, any>> = {
     source_id: d.sourceId ?? null,
     start_time: ts(d.startTime),
     end_time: ts(d.endTime),
+  }),
+  session_exceptions: (d) => ({
+    group_id: d.groupId ?? null,
+    kind: d.kind ?? null,
+    start_time: ts(d.startTime ?? d.originalStartTime),
   }),
   event_overrides: (d) => ({
     source_id: d.sourceId ?? null,

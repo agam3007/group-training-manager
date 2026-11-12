@@ -1,0 +1,710 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
+import type { CalendarEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
+import { getGroups } from "@/api/group";
+import { createExtraSession, getSessionsRange, moveSession, removeSessionException, removeSessionWorkout, setSessionWorkout, updateExtraSession } from "@/api/sessions";
+import { createTraining, getTrainings, updateTraining } from "@/api/training";
+import { getStaffList } from "@/api/staff";
+import Library from "@/components/calendar/components/library/Library";
+import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
+import AttendanceSession from "@/components/attendance/AttendanceSession";
+import { useLang } from "@/i18n/LanguageContext";
+import { ExtraDialog, SessionDialog } from "./BoardDialogs";
+import {
+  DEFAULT_GROUP_COLOR,
+  addDays,
+  fmtTime,
+  isoWeek,
+  placeDay,
+  sameDay,
+  startOfWeek,
+} from "./boardUtils";
+import "./Board.css";
+
+const ROW_H = 56; // px per hour
+const SNAP_MIN = 15; // click / drop position snaps to 15 minutes
+const DEFAULT_SESSION_MIN = 60; // length of a session created by a click or a library drop
+
+const isLibraryDrag = (e: React.DragEvent) => e.dataTransfer.types.includes("trainingid");
+const FROM_HOUR = 0; // the grid covers the whole day and scrolls
+const TO_HOUR = 24;
+const DEFAULT_SCROLL_HOUR = 15; // where the view opens when the week has no sessions
+
+export default function Board() {
+  const { t, dir } = useLang();
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [groupId, setGroupId] = useState("");
+  const [allSessions, setAllSessions] = useState<SessionOccurrence[]>([]);
+  const [staffList, setStaffList] = useState<StaffListItem[]>([]);
+  const [staffId, setStaffId] = useState("");
+  const [sport, setSport] = useState("");
+
+  // filters apply on the client so every dropdown can be built from the loaded data
+  const sessions = useMemo(
+    () =>
+      allSessions.filter(
+        (s) =>
+          (!groupId || s.groupId === groupId) &&
+          (!sport || s.sport === sport) &&
+          (!staffId || s.staff?.some((x) => x.id === staffId))
+      ),
+    [allSessions, groupId, sport, staffId]
+  );
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  const [selected, setSelected] = useState<SessionOccurrence | null>(null);
+  const [attendance, setAttendance] = useState<CalendarEvent | null>(null);
+  const [adding, setAdding] = useState<{ start: Date; training?: Training } | null>(null);
+  const [hint, setHint] = useState<{ di: number; top: number; height: number; label: string } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null);
+  const dragRef = useRef<{ occ: SessionOccurrence; grabY: number } | null>(null);
+
+  // workout library (side panel) + workout editing
+  // the library panel is open on wide screens by default; the choice is remembered
+  const [libraryOpen, setLibraryOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem("bd_library");
+      if (saved !== null) return saved === "1";
+    } catch {
+      /* storage unavailable: use the default */
+    }
+    return window.innerWidth >= 1000;
+  });
+  const toggleLibrary = () =>
+    setLibraryOpen((open) => {
+      try {
+        localStorage.setItem("bd_library", open ? "0" : "1");
+      } catch {
+        /* remembering is optional */
+      }
+      return !open;
+    });
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [filterOpen]);
+  const [trainings, setTrainings] = useState<Training[]>([]);
+  const [libOver, setLibOver] = useState<string | null>(null);
+  const [workoutFor, setWorkoutFor] = useState<{ occ: SessionOccurrence; training: Training } | null>(null);
+  const [libraryEdit, setLibraryEdit] = useState<{ training: Training; isNew: boolean } | null>(null);
+
+  const weekEnd = useMemo(() => addDays(weekStart, 7), [weekStart]);
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+  const today = new Date();
+
+  useEffect(() => {
+    getGroups()
+      .then(setGroups)
+      .catch(() => setFailed(true));
+    getStaffList()
+      .then((list) => setStaffList(list.filter((s) => s.active)))
+      .catch(() => {}); // staff filter is optional: the board works without it
+    getTrainings()
+      .then(setTrainings)
+      .catch(() => setFailed(true));
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      setAllSessions(await getSessionsRange(weekStart, weekEnd));
+      setFailed(false);
+    } catch (err) {
+      console.error("Failed to load sessions:", err);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [weekStart, weekEnd]);
+
+  useEffect(() => {
+    setLoading(true);
+    load();
+  }, [load]);
+
+  const fromHour = FROM_HOUR;
+  const hours = Array.from({ length: TO_HOUR - FROM_HOUR }, (_, i) => FROM_HOUR + i);
+
+  // open the scrolling grid at the week's earliest session (once per week / group filter,
+  // not after every edit, so the view does not jump while the coach works)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrolledKey = useRef("");
+  useEffect(() => {
+    if (loading) return;
+    const key = `${weekStart.getTime()}|${groupId}`;
+    if (scrolledKey.current === key) return;
+    scrolledKey.current = key;
+    const first = sessions.length
+      ? Math.min(...sessions.map((s) => new Date(s.startTime).getHours() + new Date(s.startTime).getMinutes() / 60))
+      : DEFAULT_SCROLL_HOUR;
+    if (scrollRef.current) scrollRef.current.scrollTop = Math.max(0, (first - 0.5 - FROM_HOUR) * ROW_H);
+  }, [loading, sessions, weekStart, groupId]);
+
+  const byDay = useMemo(
+    () =>
+      days.map((d) =>
+        placeDay(sessions.filter((s) => sameDay(new Date(s.startTime), d)))
+      ),
+    [days, sessions]
+  );
+
+  const openAttendance = (occ: SessionOccurrence) => {
+    setSelected(null);
+    setAttendance({
+      id: occ.id,
+      type: "groupSchedule",
+      title: occ.groupName,
+      startTime: new Date(occ.startTime),
+      endTime: new Date(occ.endTime),
+      groupId: occ.groupId,
+      plannedTraining: occ.plannedTraining,
+      createdAt: new Date(),
+    });
+  };
+
+  // the group a new session / dropped workout belongs to: the group filter, else the only
+  // group of the filtered person; "" = ambiguous (the dialog asks)
+  const targetGroupId = useMemo(() => {
+    if (groupId) return groupId;
+    const person = staffList.find((s) => s.id === staffId);
+    const ids = new Set((person?.assignments ?? []).filter((a) => !a.to).map((a) => a.groupId));
+    return ids.size === 1 ? [...ids][0] : "";
+  }, [groupId, staffId, staffList]);
+
+  const sports = useMemo(() => [...new Set(groups.map((g) => g.sport).filter(Boolean))].sort(), [groups]);
+  // active filters as removable chips next to the filter button
+  const activeFilters = [
+    groupId && { key: "g", label: groups.find((g) => g.id === groupId)?.name ?? groupId, clear: () => setGroupId("") },
+    staffId && { key: "s", label: staffList.find((s) => s.id === staffId)?.name ?? staffId, clear: () => setStaffId("") },
+    sport && { key: "p", label: sport, clear: () => setSport("") },
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+
+  const blankTraining = (): Training => ({
+    id: crypto.randomUUID(),
+    title: "",
+    description: "",
+    type: "swim",
+    equipment: [],
+    steps: [],
+    notes: "",
+    creationDate: new Date(),
+  });
+
+  /** Put a COPY of the workout on one session (the library item is not linked). */
+  const assignWorkout = async (occ: SessionOccurrence, training: Training) => {
+    try {
+      await setSessionWorkout(occ.id, training);
+      setToast({ text: t("board.workoutAdded") });
+      await load();
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const removeWorkout = async (occ: SessionOccurrence) => {
+    try {
+      await removeSessionWorkout(occ.id);
+      setSelected(null);
+      setToast({ text: t("board.workoutRemoved") });
+      await load();
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const editWorkout = (occ: SessionOccurrence) => {
+    setSelected(null);
+    setWorkoutFor({ occ, training: (occ.plannedTraining as Training | undefined) ?? blankTraining() });
+  };
+
+  const saveToLibrary = async (training: Training): Promise<Training> => {
+    const created = await createTraining({ ...training, creationDate: undefined });
+    setTrainings((prev) => [...prev, created]);
+    return created;
+  };
+
+  const changed = () => {
+    setSelected(null);
+    setAdding(null);
+    load();
+  };
+
+  // toast with "undo" disappears by itself
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 8000);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  /** Minutes-from-midnight for a pixel offset inside a day column, snapped. */
+  const minutesAt = (px: number) => {
+    const raw = fromHour * 60 + (px / ROW_H) * 60;
+    return Math.max(0, Math.round(raw / SNAP_MIN) * SNAP_MIN);
+  };
+  const atMinutes = (day: Date, minutes: number) => {
+    const d = new Date(day);
+    d.setHours(0, minutes, 0, 0);
+    return d;
+  };
+
+  // click on an empty spot of a day = new one-time session starting there
+  const onColClick = (e: React.MouseEvent<HTMLDivElement>, day: Date) => {
+    if (e.target !== e.currentTarget) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setAdding({ start: atMinutes(day, minutesAt(e.clientY - rect.top)) });
+  };
+
+  // ---- drag a session to another day / time ----
+  const dropTarget = (e: React.DragEvent<HTMLDivElement>, di: number) => {
+    const drag = dragRef.current;
+    if (!drag && !isLibraryDrag(e)) return null;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const durMin = drag
+      ? (new Date(drag.occ.endTime).getTime() - new Date(drag.occ.startTime).getTime()) / 60000
+      : DEFAULT_SESSION_MIN;
+    const minutes = Math.min(minutesAt(e.clientY - rect.top - (drag?.grabY ?? 0)), 24 * 60 - durMin);
+    const start = atMinutes(days[di], minutes);
+    return { start, end: new Date(start.getTime() + durMin * 60000), durMin, minutes };
+  };
+
+  const onDragOver = (e: React.DragEvent<HTMLDivElement>, di: number) => {
+    if (!dragRef.current && !isLibraryDrag(e)) return;
+    e.preventDefault();
+    const target = dropTarget(e, di);
+    if (!target) return;
+    const top = (target.minutes / 60 - fromHour) * ROW_H;
+    setHint((h) =>
+      h && h.di === di && h.top === top
+        ? h
+        : { di, top, height: Math.max(26, (target.durMin / 60) * ROW_H - 2), label: `${fmtTime(target.start.toISOString())}–${fmtTime(target.end.toISOString())}` }
+    );
+  };
+
+  /**
+   * A library workout dropped where the group has no session = a one-time session
+   * for the group we are writing for (the filtered group, or the filtered person's
+   * only group). With no single group to pick, the dialog asks.
+   */
+  const dropLibraryWorkout = async (e: React.DragEvent, start: Date) => {
+    let training: Training;
+    try {
+      training = JSON.parse(e.dataTransfer.getData("training")) as Training;
+    } catch {
+      setFailed(true);
+      return;
+    }
+    if (!targetGroupId) {
+      setAdding({ start, training });
+      return;
+    }
+    const minutes = training.duration && training.duration > 0 ? training.duration : DEFAULT_SESSION_MIN;
+    try {
+      const created = await createExtraSession({
+        groupId: targetGroupId,
+        startTime: start,
+        endTime: new Date(start.getTime() + minutes * 60000),
+      });
+      await setSessionWorkout(created.id, training);
+      setToast({ text: t("board.createdWithWorkout") });
+      await load();
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const onDrop = async (e: React.DragEvent<HTMLDivElement>, di: number) => {
+    e.preventDefault();
+    const drag = dragRef.current;
+    const target = dropTarget(e, di);
+    dragRef.current = null;
+    setHint(null);
+    if (!target) return;
+    if (!drag) {
+      dropLibraryWorkout(e, target.start);
+      return;
+    }
+    const { occ } = drag;
+    const prevStart = new Date(occ.startTime);
+    const prevEnd = new Date(occ.endTime);
+    if (target.start.getTime() === prevStart.getTime()) return;
+    try {
+      if (occ.status === "extra") await updateExtraSession(occ.id, target.start, target.end);
+      else await moveSession(occ.id, target.start, target.end);
+      const undo = () =>
+        (occ.status === "regular"
+          ? removeSessionException(occ.id)
+          : occ.status === "extra"
+            ? updateExtraSession(occ.id, prevStart, prevEnd)
+            : moveSession(occ.id, prevStart, prevEnd)
+        ).then(load);
+      setToast({ text: t("board.movedToast"), undo });
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const rangeLabel = `${weekStart.getDate()}.${weekStart.getMonth() + 1} – ${addDays(weekStart, 6).getDate()}.${addDays(weekStart, 6).getMonth() + 1}`;
+  const empty = !loading && !failed && sessions.length === 0;
+
+  return (
+    <div className="bd-page">
+      <div className="bd-title">
+        <h1>{t("board.title")}</h1>
+        <span className="bd-chip bd-chip-info">
+          <bdi dir="ltr">{rangeLabel}</bdi> · {t("board.week")} {isoWeek(addDays(weekStart, 3))}
+        </span>
+
+        <div className="bd-filter" ref={filterRef}>
+          <button
+            className={`bd-btn bd-btn-icon bd-filter-btn ${activeFilters.length ? "bd-btn-on" : ""}`}
+            onClick={() => setFilterOpen((o) => !o)}
+            aria-expanded={filterOpen}
+            aria-label={t("board.filter")}
+            title={t("board.filter")}
+          >
+            <SlidersHorizontal size={16} />
+            {activeFilters.length > 0 && <span className="bd-badge">{activeFilters.length}</span>}
+          </button>
+          {filterOpen && (
+            <div className="bd-popover">
+              <label className="bd-field">
+                <span>{t("board.group")}</span>
+                <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  <option value="">{t("board.allGroups")}</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="bd-field">
+                <span>{t("board.staff")}</span>
+                <select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+                  <option value="">{t("board.allStaff")}</option>
+                  {staffList.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {t(`st.role.${s.role}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {sports.length > 1 && (
+                <label className="bd-field">
+                  <span>{t("board.sport")}</span>
+                  <select value={sport} onChange={(e) => setSport(e.target.value)}>
+                    <option value="">{t("board.allSports")}</option>
+                    {sports.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+        </div>
+
+        {activeFilters.map((f) => (
+          <span key={f.key} className="bd-fchip">
+            {f.label}
+            <button onClick={f.clear} aria-label={t("board.clearFilters")}>
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+
+        <div className="bd-weeknav">
+          <button className="bd-btn bd-btn-icon" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label={t("board.prevWeek")}>
+            <ChevronRight size={16} />
+          </button>
+          <button className="bd-btn" onClick={() => setWeekStart(startOfWeek(new Date()))}>
+            {t("board.thisWeek")}
+          </button>
+          <button className="bd-btn bd-btn-icon" onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label={t("board.nextWeek")}>
+            <ChevronLeft size={16} />
+          </button>
+        </div>
+      </div>
+      <div className="bd-sub">{t("board.subtitle")}</div>
+
+      {failed && <div className="bd-banner bd-banner-bad">{t("board.loadFailed")}</div>}
+      {empty && <div className="bd-banner bd-banner-info">{t("board.empty")}</div>}
+
+      <div className="bd-body">
+        <div className="bd-main">
+      <div className="bd-grid-wrap" ref={scrollRef}>
+        <div className="bd-grid" style={{ ["--bd-hours" as string]: hours.length, ["--bd-row" as string]: `${ROW_H}px` }}>
+          <div className="bd-corner" />
+          {days.map((d) => (
+            <div key={d.toISOString()} className={`bd-dhead ${sameDay(d, today) ? "today" : ""}`}>
+              <small>
+                <bdi dir="ltr">
+                  {d.getDate()}.{d.getMonth() + 1}
+                </bdi>
+                {sameDay(d, today) ? ` · ${t("board.today")}` : ""}
+              </small>
+              <b>{t(`day.full.${d.getDay()}`)}</b>
+            </div>
+          ))}
+
+          <div className="bd-ruler">
+            {hours.map((h) => (
+              <span key={h} style={{ height: ROW_H }}>
+                {String(h).padStart(2, "0")}:00
+              </span>
+            ))}
+          </div>
+
+          {days.map((d, di) => (
+            <div
+              key={d.toISOString()}
+              className={`bd-col ${hint?.di === di ? "drop" : ""}`}
+              style={{ height: hours.length * ROW_H }}
+              onClick={(e) => onColClick(e, d)}
+              onDragOver={(e) => onDragOver(e, di)}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setHint((h) => (h?.di === di ? null : h));
+              }}
+              onDrop={(e) => onDrop(e, di)}
+            >
+              {hours.map((h) => (
+                <span key={h} className="bd-slotline" style={{ top: (h - fromHour) * ROW_H }} />
+              ))}
+              {hint?.di === di && (
+                <div className="bd-ghost" style={{ top: hint.top, height: hint.height }}>
+                  <bdi dir="ltr">{hint.label}</bdi>
+                </div>
+              )}
+              {byDay[di].map(({ occ, lane, lanes }) => {
+                const s = new Date(occ.startTime);
+                const e = new Date(occ.endTime);
+                const top = ((s.getHours() * 60 + s.getMinutes()) / 60 - fromHour) * ROW_H;
+                const height = Math.max(26, ((e.getTime() - s.getTime()) / 3_600_000) * ROW_H - 2);
+                const color = occ.groupColor || DEFAULT_GROUP_COLOR;
+                return (
+                  <div
+                    key={occ.id}
+                    role="button"
+                    tabIndex={0}
+                    draggable={occ.status !== "cancelled"}
+                    onDragStart={(e) => {
+                      dragRef.current = { occ, grabY: e.clientY - e.currentTarget.getBoundingClientRect().top };
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", occ.id);
+                    }}
+                    onDragEnd={() => {
+                      dragRef.current = null;
+                      setHint(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") setSelected(occ);
+                    }}
+                    onDragOver={(e) => {
+                      // a library workout dragged over a session
+                      if (occ.status === "cancelled" || !e.dataTransfer.types.includes("trainingid")) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setLibOver(occ.id);
+                    }}
+                    onDragLeave={() => setLibOver((o) => (o === occ.id ? null : o))}
+                    onDrop={(e) => {
+                      if (!e.dataTransfer.types.includes("trainingid")) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setLibOver(null);
+                      try {
+                        const tr = JSON.parse(e.dataTransfer.getData("training")) as Training;
+                        assignWorkout(occ, tr);
+                      } catch {
+                        setFailed(true);
+                      }
+                    }}
+                    className={`bd-ev bd-ev-${occ.status} ${occ.done ? "done" : ""} ${lanes >= 3 ? "bd-ev-tight" : ""} ${libOver === occ.id ? "lib-over" : ""}`}
+                    style={{
+                      top,
+                      height,
+                      insetInlineStart: `${(lane / lanes) * 100}%`,
+                      width: `calc(${100 / lanes}% - 2px)`,
+                      ["--bd-c" as string]: color,
+                    }}
+                    onClick={() => setSelected(occ)}
+                    title={`${occ.groupName} ${fmtTime(occ.startTime)}–${fmtTime(occ.endTime)}`}
+                  >
+                    <span className="bd-ev-time">
+                      <i className="bd-dot" />
+                      <bdi dir="ltr">
+                        {fmtTime(occ.startTime)}–{fmtTime(occ.endTime)}
+                      </bdi>
+                    </span>
+                    <span className="bd-ev-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
+                    {occ.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
+                    {occ.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}
+                    {occ.status === "extra" && <span className="bd-tag">{t("board.extra")}</span>}
+                    {occ.status !== "cancelled" &&
+                      (occ.plannedTraining ? (
+                        <span className="bd-ev-plan">{occ.plannedTraining.title || t("board.untitled")}</span>
+                      ) : (
+                        <span className="bd-ev-plan bd-ev-empty">{t("board.noPlan")}</span>
+                      ))}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        {loading && <div className="bd-overlay-msg">{t("common.loading")}</div>}
+      </div>
+        </div>
+        <div className="bd-libdock">
+          <button
+            className="bd-libtab"
+            onClick={toggleLibrary}
+            aria-expanded={libraryOpen}
+            aria-label={t("board.library")}
+            title={t("board.library")}
+          >
+            {/* panel sits on the end side: open = arrow toward the edge (collapse), closed = back toward the grid */}
+            {(dir === "rtl") === libraryOpen ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+          </button>
+          {libraryOpen && (
+          <aside className="bd-library">
+            <Library
+              trainings={trainings}
+              onAdd={() => setLibraryEdit({ training: blankTraining(), isNew: true })}
+              onSelect={(tr) => setLibraryEdit({ training: tr, isNew: false })}
+              onUpdateTraining={async (tr) => {
+                try {
+                  await updateTraining(tr.id, tr);
+                  setTrainings((prev) => prev.map((x) => (x.id === tr.id ? tr : x)));
+                } catch {
+                  setFailed(true);
+                }
+              }}
+            />
+          </aside>
+          )}
+        </div>
+      </div>
+
+      {selected && (
+        <SessionDialog
+          occ={selected}
+          onClose={() => setSelected(null)}
+          onChanged={changed}
+          onOpenAttendance={openAttendance}
+          onEditWorkout={editWorkout}
+          onRemoveWorkout={removeWorkout}
+        />
+      )}
+      {toast && (
+        <div className="bd-toast" role="status">
+          <span>{toast.text}</span>
+          {toast.undo && (
+            <button
+              onClick={() => {
+                const undo = toast.undo!;
+                setToast(null);
+                undo().catch(() => setFailed(true));
+              }}
+            >
+              {t("board.undo")}
+            </button>
+          )}
+        </div>
+      )}
+      {adding && (
+        <ExtraDialog
+          groups={groups}
+          defaultGroupId={targetGroupId || undefined}
+          defaultStart={adding.start}
+          training={adding.training}
+          onClose={() => setAdding(null)}
+          onSaved={changed}
+        />
+      )}
+      {workoutFor && (
+        <TrainingPopup
+          training={workoutFor.training}
+          mode="calendarSchedule"
+          onSave={() => {}}
+          onClose={() => setWorkoutFor(null)}
+          onSaveOneTime={async (tr) => {
+            const occ = workoutFor.occ;
+            setWorkoutFor(null);
+            await assignWorkout(occ, tr);
+          }}
+          onSaveLibrary={async (tr) => {
+            const occ = workoutFor.occ;
+            setWorkoutFor(null);
+            try {
+              await assignWorkout(occ, await saveToLibrary(tr));
+            } catch {
+              setFailed(true);
+            }
+          }}
+          onDeleteTraining={
+            workoutFor.occ.plannedTraining
+              ? async () => {
+                  const occ = workoutFor.occ;
+                  setWorkoutFor(null);
+                  await removeWorkout(occ);
+                }
+              : undefined
+          }
+        />
+      )}
+      {libraryEdit && (
+        <TrainingPopup
+          training={libraryEdit.training}
+          mode={libraryEdit.isNew ? "libraryNew" : "libraryEdit"}
+          onClose={() => setLibraryEdit(null)}
+          onSave={async (tr) => {
+            setLibraryEdit(null);
+            try {
+              await saveToLibrary(tr);
+            } catch {
+              setFailed(true);
+            }
+          }}
+          onSaveAsNew={async (tr) => {
+            setLibraryEdit(null);
+            try {
+              await saveToLibrary({ ...tr, id: crypto.randomUUID() });
+            } catch {
+              setFailed(true);
+            }
+          }}
+          onUpdateExisting={async (tr) => {
+            setLibraryEdit(null);
+            try {
+              await updateTraining(tr.id, tr);
+              setTrainings((prev) => prev.map((x) => (x.id === tr.id ? tr : x)));
+            } catch {
+              setFailed(true);
+            }
+          }}
+        />
+      )}
+      {attendance && (
+        <AttendanceSession
+          event={attendance}
+          onClose={(saved) => {
+            setAttendance(null);
+            if (saved) load();
+          }}
+        />
+      )}
+    </div>
+  );
+}

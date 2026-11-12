@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom"
 
 import Dashboard from "./pages/Dashboard/Dashboard"
 import Schedule from "./pages/Schedule/Schedule"
+import Board from "./pages/Board/Board"
 
 import { useEffect, useState } from "react"
 import type { Training } from "../../shared/types/training"
@@ -43,6 +44,7 @@ function App(){
         <Route path="/login" element={<Login/>} />
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route path="/" element={<Dashboard/>} />
+          <Route path="/board" element={<Board/>} />
           <Route path="/schedule" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />
           <Route path="/schedule/group/:groupId" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />
           <Route path="/schedule/athlete/:athleteId" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />
