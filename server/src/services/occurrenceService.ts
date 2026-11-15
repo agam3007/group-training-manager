@@ -7,7 +7,7 @@
  * Weekday convention: `TrainingTime.day` = Date.getDay() (0 = Sunday).
  */
 import { listDocs, query, getTenantId } from "../db";
-import type { SessionOccurrence, SessionException, SessionAthletePlan } from "@shared/types";
+import type { SessionOccurrence, SessionException, SessionAthletePlan, CalendarEvent } from "@shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a move can pull an occurrence in from outside the requested range
@@ -265,4 +265,27 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
   }
 
   return out.sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
+
+/**
+ * A (non-cancelled) occurrence as a CalendarEvent, for the dashboard and the legacy /events endpoints.
+ * Keeps the stable id; `sourceId` keeps the legacy `groupSchedule-<gid>-<original start ms>` form so
+ * old event_overrides still match.
+ */
+export function occurrenceToEvent(o: SessionOccurrence, title?: string): CalendarEvent {
+  const origStart = new Date(o.originalStartTime ?? o.startTime);
+  return {
+    id: o.id,
+    type: "groupSchedule",
+    title: title ?? (o.title ? `${o.groupName} - ${o.title}` : o.groupName),
+    startTime: new Date(o.startTime),
+    endTime: new Date(o.endTime),
+    groupId: o.groupId || undefined,
+    athleteId: o.athleteId,
+    plannedTraining: o.plannedTraining,
+    done: o.done,
+    sourceId: o.status === "extra" ? `extra-${o.id}` : `groupSchedule-${o.groupId}-${origStart.getTime()}`,
+    createdAt: new Date(),
+  };
 }

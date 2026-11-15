@@ -6,6 +6,7 @@
 import type { CalendarEvent, EventOverride, AthleteCheckInStatus, TodayTimeline, DashboardStats } from "@shared/types";
 import { listDocs } from "../db";
 import { getRedListAthletes } from "./attendanceService";
+import { getOccurrences, occurrenceToEvent } from "./occurrenceService";
 
 /**
  * Merges calendar events with their overrides for a specific date
@@ -69,8 +70,6 @@ export async function getUnifiedDashboard(date: Date): Promise<TodayTimeline> {
   const overrides = await listDocs("event_overrides");
   const athletes = await listDocs("athletes");
   const groups = await listDocs("groups");
-  const trainings = await listDocs("trainings");
-  const assignments = await listDocs("training_assignments");
   const attendances = await listDocs("attendances");
 
   // Merge calendar events with overrides for the specified date
@@ -82,56 +81,14 @@ export async function getUnifiedDashboard(date: Date): Promise<TodayTimeline> {
   const dayEnd = new Date(date);
   dayEnd.setHours(23, 59, 59, 999);
 
-  // Stable per group + day + slot (NOT time of request) so attendance recorded
   // against the id can be found again. Full stable instances come with F1.2.
   const dateKey = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}`;
 
-  // Generate group training events for this date
-  groups.forEach((group: any) => {
-    if (group.schedule && Array.isArray(group.schedule)) {
-      group.schedule.forEach((trainingTime: any, slotIndex: number) => {
-        // Check if this training day matches the target date
-        const targetDay = date.getDay();
-        const trainingDay = trainingTime.day + 1; // 0=Sunday in JS, but API might use different convention
-
-        if (trainingDay === targetDay || trainingDay - 1 === targetDay) {
-          const eventStart = new Date(date);
-          eventStart.setHours(trainingTime.start.hour, trainingTime.start.min, 0, 0);
-
-          const eventEnd = new Date(date);
-          eventEnd.setHours(trainingTime.end.hour, trainingTime.end.min, 0, 0);
-
-          // Planned workout: the group's assignment for this day, closest to the slot start
-          const planned = assignments
-            .filter((a: any) => {
-              if (a.groupId !== group.id || !a.startTime) return false;
-              const s = new Date(a.startTime);
-              return s >= dayStart && s <= dayEnd;
-            })
-            .sort(
-              (a: any, b: any) =>
-                Math.abs(new Date(a.startTime).getTime() - eventStart.getTime()) -
-                Math.abs(new Date(b.startTime).getTime() - eventStart.getTime())
-            )[0];
-          const training =
-            planned?.trainingSnapshot ??
-            trainings.find((t: any) => t.id === (planned?.trainingId ?? trainingTime.trainingId));
-
-          mergedEvents.push({
-            id: `group-${group.id}-${dateKey}-${slotIndex}`,
-            plannedTraining: training,
-            type: "groupSchedule",
-            title: `${group.name} - Training`,
-            startTime: eventStart,
-            endTime: eventEnd,
-            groupId: group.id,
-            sourceId: `groupSchedule-${group.id}-${date.getTime()}`,
-            createdAt: new Date(),
-          } as any);
-        }
-      });
-    }
-  });
+  // Group sessions come from the shared occurrence source (stable ids, cancel / move / one-off, correct weekday)
+  const occurrences = await getOccurrences(dayStart, new Date(dayEnd.getTime() + 1));
+  occurrences
+    .filter((o) => o.status !== "cancelled" && !o.personal)
+    .forEach((o) => mergedEvents.push(occurrenceToEvent(o, `${o.groupName} - Training`)));
 
   // Group sessions are generated (no row to hold a done flag): a session is done once attendance exists
   const attendedEventIds = new Set(attendances.map((a: any) => a.eventId));

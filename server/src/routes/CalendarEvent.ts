@@ -3,6 +3,8 @@ import { listDocs, getDoc, upsertDoc, deleteDoc, query, getTenantId } from "../d
 import { validate } from "../validation/middleware";
 import { eventCreateSchema, eventOverrideSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
+import { getOccurrences, occurrenceToEvent } from "../services/occurrenceService";
+import type { SessionOccurrence } from "@shared/types";
 import { TrainingAssignment, EventOverride, TrainingTime, Group, Training, CalendarEvent } from "@shared/types";
 
 const router = Router();
@@ -10,64 +12,6 @@ const router = Router();
 // =========================
 // UTILITY FUNCTIONS (unchanged merge engine)
 // =========================
-
-/**
- * Generate recurring calendar events for a group schedule
- * Group schedules repeat every week
- */
-function generateGroupScheduleEvents(
-  groupId: string,
-  trainingTime: TrainingTime,
-  startRange: Date,
-  endRange: Date,
-  trainingTitle: string
-): CalendarEvent[] {
-  const events: CalendarEvent[] = [];
-
-  const currentDate = new Date(startRange);
-  // normalize hour to avoid timezone drift
-  currentDate.setHours(0, 0, 0, 0);
-
-  // 0=Monday -> JS 1=Monday
-  const targetDay = trainingTime.day;
-  const currentDay = currentDate.getDay();
-
-  const daysUntilTarget =
-    (targetDay - currentDay + 7) % 7;
-
-  currentDate.setDate(currentDate.getDate() + daysUntilTarget);
-  while (currentDate <= endRange) {
-    const eventStart = new Date(currentDate);
-    eventStart.setHours(
-      trainingTime.start.hour,
-      trainingTime.start.min,
-      0,
-      0
-    );
-
-    const eventEnd = new Date(currentDate);
-    eventEnd.setHours(
-      trainingTime.end.hour,
-      trainingTime.end.min,
-      0,
-      0
-    );
-    events.push({
-      id: crypto.randomUUID(),
-      type: "groupSchedule",
-      title: trainingTitle,
-      startTime: eventStart,
-      endTime: eventEnd,
-      groupId,
-      sourceId: `groupSchedule-${groupId}-${eventStart.getTime()}`,
-      createdAt: new Date(),
-    });
-
-    currentDate.setDate(currentDate.getDate() + 7);
-  }
-
-  return events;
-}
 
 /**
  * Apply event overrides to calendar events
@@ -113,7 +57,7 @@ function applyEventOverrides(
  */
 function mergeCalendarEvents(
   trainingAssignments: TrainingAssignment[],
-  groups: Group[],
+  sessions: SessionOccurrence[],
   overrides: EventOverride[],
   trainings: Training[],
   startRange: Date,
@@ -144,21 +88,13 @@ function mergeCalendarEvents(
     });
   });
 
-  // Add group schedule events (recurring weekly)
-  groups.forEach((group) => {
-    group.schedule.forEach((trainingTime) => {
-      const groupEvents = generateGroupScheduleEvents(
-        group.id,
-        trainingTime,
-        startRange,
-        endRange,
-        `${group.name} - ${group.sport}`
-      );
-      groupEvents.forEach((event) => {
-        eventMap.set(event.sourceId!, event);
-      });
+  // Group sessions: shared occurrence source (stable ids, cancel / move / one-off already applied)
+  sessions
+    .filter((o) => o.status !== "cancelled")
+    .forEach((o) => {
+      const ev = occurrenceToEvent(o, o.title ? `${o.groupName} - ${o.title}` : `${o.groupName} - ${o.sport ?? ""}`);
+      eventMap.set(ev.sourceId!, ev);
     });
-  });
 
   // Apply overrides to group schedule events
   const eventsArray = Array.from(eventMap.values());
@@ -192,14 +128,14 @@ router.get("/range", async (req, res) => {
   const endDate = new Date(end as string);
 
   const trainingAssignments = await listDocs("training_assignments");
-  const groups = await listDocs("groups");
+  const sessions = await getOccurrences(startDate, endDate);
   const overrides = await listDocs("event_overrides");
   const trainings = await listDocs("trainings");
 
   // Generate merged calendar events
   const mergedEvents = mergeCalendarEvents(
     trainingAssignments,
-    groups,
+    sessions,
     overrides,
     trainings,
     startDate,
@@ -240,6 +176,7 @@ router.get("/group/:groupId", async (req, res) => {
     (a: TrainingAssignment) => a.groupId === groupId
   );
   const group = (await listDocs("groups")).find((g: Group) => g.id === groupId);
+  const sessions = group ? await getOccurrences(startDate, endDate, { groupId }) : [];
   const overrides = await listDocs("event_overrides");
   const trainings = await listDocs("trainings");
 
@@ -249,7 +186,7 @@ router.get("/group/:groupId", async (req, res) => {
 
   const mergedEvents = mergeCalendarEvents(
     trainingAssignments,
-    [group],
+    sessions,
     overrides,
     trainings,
     startDate,
