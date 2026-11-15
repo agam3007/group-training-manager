@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Bandage, Check, ClipboardList, Clock, FileCheck, MessageSquare, Save, Timer, X } from "lucide-react";
-import type { Athlete, AttendanceReason, AttendanceStatus } from "@/shared/types";
+import type { Athlete, AttendanceReason, AttendanceStatus, ExecutionStatus } from "@/shared/types";
 import type { CalendarEvent } from "@/shared/types/calendarEvent";
 import type { Note } from "@/shared/types/note";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { getAthlete } from "@/api/athlete";
 import { getEventAttendance, recordBulkAttendance } from "@/api/attendance";
+import { getSessionReport, removeSessionReport, setSessionReport } from "@/api/sessions";
 import { createNote, getNotesByTarget, updateNote } from "@/api/notes";
 import { useLang } from "@/i18n/LanguageContext";
 import "./AttendanceSession.css";
@@ -16,6 +17,7 @@ type Mark = AttendanceStatus | null;
 const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
 const LONG_PRESS_MS = 400;
 const REASONS: AttendanceReason[] = ["sick", "injured", "travel", "other"];
+const EXECUTION: ExecutionStatus[] = ["done", "modified", "not_done"];
 
 // Session-level notes are stored as notes on the EVENT, told apart by title.
 const ACTUAL_TITLE = "actual-workout";
@@ -33,6 +35,8 @@ export default function AttendanceSession({ event, onClose }: Props) {
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [reasons, setReasons] = useState<Record<string, AttendanceReason | undefined>>({});
+  const [execution, setExecution] = useState<ExecutionStatus | null>(null);
+  const [hadReport, setHadReport] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -58,7 +62,13 @@ export default function AttendanceSession({ event, onClose }: Props) {
         setAthletes(await Promise.all(links.map((l) => getAthlete(l.athleteId))));
 
         // Re-opening a saved session: show what was already recorded
-        const [existing, notes] = await Promise.all([getEventAttendance(event.id), getNotesByTarget("EVENT", event.id)]);
+        const [existing, notes, report] = await Promise.all([
+          getEventAttendance(event.id),
+          getNotesByTarget("EVENT", event.id),
+          getSessionReport(event.id).catch(() => null),
+        ]);
+        setExecution(report?.status ?? null);
+        setHadReport(!!report);
         setMarks(Object.fromEntries(existing.map((a) => [a.athleteId, a.status])));
         setReasons(Object.fromEntries(existing.filter((a) => a.reason).map((a) => [a.athleteId, a.reason])));
 
@@ -135,6 +145,8 @@ export default function AttendanceSession({ event, onClose }: Props) {
           return { athleteId: a.id, status, reason: status === "EXCUSED" ? reasons[a.id] : undefined, isVerified: true };
         });
       await recordBulkAttendance(event.id, records);
+      if (execution) await setSessionReport(event.id, { status: execution });
+      else if (hadReport) await removeSessionReport(event.id);
       await upsertSessionNote(savedNotes.current.actual, ACTUAL_TITLE, "Technical", actualText);
       await upsertSessionNote(savedNotes.current.session, SESSION_NOTE_TITLE, "General", sessionText);
       onClose(true);
@@ -293,6 +305,23 @@ export default function AttendanceSession({ event, onClose }: Props) {
                 ) : (
                   <div className="as-muted">{t("poolside.noPlan")}</div>
                 )}
+              </div>
+
+              <div className="as-field">
+                <div className="as-field-head">
+                  <label>{t("poolside.execution")}</label>
+                </div>
+                <div className="as-exec">
+                  {EXECUTION.map((x) => (
+                    <button
+                      key={x}
+                      className={`as-chip as-chip-lg${execution === x ? " active" : ""}`}
+                      onClick={() => setExecution((prev) => (prev === x ? null : x))}
+                    >
+                      {t(`poolside.exec.${x}`)}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="as-field">

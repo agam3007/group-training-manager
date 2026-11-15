@@ -291,6 +291,16 @@
   color: var(--accent);
 }
 
+.as-exec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.as-chip-lg {
+  padding: 5px 12px;
+  font-size: var(--text-sm, 12px);
+}
 /* ---------- session (planned / actual / notes) ---------- */
 .as-card {
   background: var(--surface-subtle);

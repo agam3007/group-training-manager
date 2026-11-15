@@ -7,7 +7,7 @@
  * Weekday convention: `TrainingTime.day` = Date.getDay() (0 = Sunday).
  */
 import { listDocs, query, getTenantId } from "../db";
-import type { SessionOccurrence, SessionException, SessionAthletePlan, CalendarEvent } from "@shared/types";
+import type { SessionOccurrence, SessionException, SessionAthletePlan, SessionReport, CalendarEvent } from "@shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a move can pull an occurrence in from outside the requested range
@@ -60,7 +60,7 @@ export interface OccurrenceFilter {
 
 export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: OccurrenceFilter = {}): Promise<SessionOccurrence[]> {
   const { groupId, athleteId } = filter;
-  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs] = await Promise.all([
+  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs] = await Promise.all([
     listDocs("groups"),
     listDocs("session_exceptions") as Promise<SessionException[]>,
     listDocs("training_assignments"),
@@ -69,7 +69,9 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     listDocs("staff"),
     listDocs("session_athlete_plans") as Promise<SessionAthletePlan[]>,
     listDocs("athletes"),
+    listDocs("session_reports") as Promise<SessionReport[]>,
   ]);
+  const reportById = new Map<string, SessionReport>(reportDocs.map((r) => [r.id, r]));
 
   const athleteName = new Map<string, string>(athleteDocs.map((a: any) => [a.id, a.name]));
   const plansByOcc = new Map<string, SessionAthletePlan[]>();
@@ -199,6 +201,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           status,
           plannedTraining: plannedFor(id, group.id, day, origStart, slot.trainingId),
           done: attended.has(id) || undefined,
+          report: reportById.get(id),
           exceptionId: exc?.id,
           note: exc?.note,
           adaptations: adaptationsOf(id),
@@ -257,6 +260,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       title: exc.title,
       plannedTraining: plannedFor(exc.id, group.id, dayStart, start),
       done: attended.has(exc.id) || undefined,
+      report: reportById.get(exc.id),
       exceptionId: exc.id,
       note: exc.note,
       adaptations: adaptationsOf(exc.id),

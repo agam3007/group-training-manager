@@ -34,6 +34,8 @@ export interface SessionOccurrence {
   done?: boolean; // attendance recorded
   exceptionId?: string;
   note?: string;
+  /** manual execution report (done / modified / not done) */
+  report?: SessionReport;
 }
 
 /**
@@ -73,4 +75,14 @@ export interface SessionException {
   title?: string; // extra
   note?: string;
   createdAt: string;
+}
+
+/** Manual execution report of one session (doc 18). `source` leaves room for device data later. */
+export type ExecutionStatus = "done" | "modified" | "not_done";
+
+export interface SessionReport {
+  id: string; // = occurrence id
+  status: ExecutionStatus;
+  source: "manual" | "device";
+  updatedAt: string;
 }

@@ -311,3 +311,13 @@ CREATE TABLE IF NOT EXISTS session_athlete_plans (
 CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_tenant ON session_athlete_plans(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_occ ON session_athlete_plans(occurrence_id);
 CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_athlete ON session_athlete_plans(athlete_id);
+
+-- ---------- SESSION REPORTS (doc 18: manual execution report of one session; id = occurrence id) ----------
+CREATE TABLE IF NOT EXISTS session_reports (
+  id            text PRIMARY KEY,
+  tenant_id     uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  data          jsonb NOT NULL DEFAULT '{}',
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_session_reports_tenant ON session_reports(tenant_id);

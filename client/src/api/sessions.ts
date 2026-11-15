@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { SessionOccurrence, SessionException, SessionAthletePlan, Training } from "@/shared/types";
+import type { SessionOccurrence, SessionException, SessionAthletePlan, SessionReport, ExecutionStatus, Training } from "@/shared/types";
 
 const API = `${env.apiUrl}/sessions`;
 
@@ -75,3 +75,14 @@ export const removeAthletePlan = (occId: string, athleteId: string) =>
 /** Undo a cancel/move, or delete an extra session. */
 export const removeSessionException = (id: string) =>
   send<{ message: string }>(`${API}/${encodeURIComponent(id)}/exception`, "DELETE");
+
+export async function getSessionReport(id: string): Promise<SessionReport | null> {
+  const res = await fetch(`${API}/${encodeURIComponent(id)}/report`);
+  if (!res.ok) throw new Error("Failed to load report");
+  return res.json();
+}
+
+export const setSessionReport = (id: string, body: { status: ExecutionStatus }) =>
+  send<SessionReport>(`${API}/${encodeURIComponent(id)}/report`, "PUT", body);
+
+export const removeSessionReport = (id: string) => send<{ message: string }>(`${API}/${encodeURIComponent(id)}/report`, "DELETE");

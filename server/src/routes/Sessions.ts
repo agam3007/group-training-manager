@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { getDoc, upsertDoc, deleteDoc, listDocs } from "../db";
 import { validate } from "../validation/middleware";
-import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema } from "../validation/schemas";
+import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema } from "../validation/schemas";
 import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
-import type { SessionException, SessionAthletePlan } from "@shared/types";
+import type { SessionException, SessionAthletePlan, SessionReport } from "@shared/types";
 
 const router = Router();
 
@@ -235,6 +235,37 @@ router.delete("/:id/athletes/:athleteId", async (req, res) => {
   }
   await deleteDoc("session_athlete_plans", planId);
   res.json({ message: "Personal plan removed" });
+});
+
+// GET /sessions/:id/report — null when none
+router.get("/:id/report", async (req, res) => {
+  res.json((await getDoc("session_reports", String(req.params.id))) ?? null);
+});
+
+// PUT /sessions/:id/report — manual execution report (done / modified / not done)
+router.put("/:id/report", validate(sessionReportSchema), async (req, res) => {
+  const id = String(req.params.id);
+  const exc = await getDoc("session_exceptions", id);
+  const known = exc ? true : !!(await resolveOccurrence(id));
+  if (!known) return res.status(404).json({ message: "Session not found", error: { code: "NOT_FOUND" } });
+  const report: SessionReport = {
+    id,
+    status: req.body.status,
+    source: "manual",
+    updatedAt: new Date().toISOString(),
+  };
+  await upsertDoc("session_reports", id, report);
+  res.json(report);
+});
+
+// DELETE /sessions/:id/report
+router.delete("/:id/report", async (req, res) => {
+  const id = String(req.params.id);
+  if (!(await getDoc("session_reports", id))) {
+    return res.status(404).json({ message: "No report", error: { code: "NOT_FOUND" } });
+  }
+  await deleteDoc("session_reports", id);
+  res.json({ message: "Report removed" });
 });
 
 // DELETE /sessions/:id/exception — undo a cancel/move, or delete an extra session

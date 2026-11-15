@@ -609,6 +609,9 @@ export default function Board() {
                       </bdi>
                     </span>
                     <span className="bd-ev-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
+                    {occ.report && (
+                      <span className="bd-tag bd-tag-accent">{t(`board.exec.${occ.report.status}`)}</span>
+                    )}
                     {occ.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
                     {occ.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}
                     {occ.personal && <span className="bd-tag">{t("board.personalSession")}</span>}

@@ -200,3 +200,7 @@ export const sessionAthletePlanSchema = z.object({
   note: z.string().optional(),
   training: z.looseObject({ id: z.string().min(1) }).optional(),
 });
+
+export const sessionReportSchema = z.object({
+  status: z.enum(["done", "modified", "not_done"]),
+});
