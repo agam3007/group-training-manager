@@ -565,7 +565,7 @@ export default function Board() {
                     key={occ.id}
                     role="button"
                     tabIndex={0}
-                    draggable={occ.status !== "cancelled"}
+                    draggable={occ.status !== "cancelled" && !occ.source}
                     onDragStart={(e) => {
                       dragRef.current = { occ, grabY: e.clientY - e.currentTarget.getBoundingClientRect().top };
                       e.dataTransfer.effectAllowed = "move";
@@ -580,14 +580,14 @@ export default function Board() {
                     }}
                     onDragOver={(e) => {
                       // a library workout dragged over a session
-                      if (occ.status === "cancelled" || !e.dataTransfer.types.includes("trainingid")) return;
+                      if (occ.status === "cancelled" || occ.source || !e.dataTransfer.types.includes("trainingid")) return;
                       e.preventDefault();
                       e.stopPropagation();
                       setLibOver(occ.id);
                     }}
                     onDragLeave={() => setLibOver((o) => (o === occ.id ? null : o))}
                     onDrop={(e) => {
-                      if (!e.dataTransfer.types.includes("trainingid")) return;
+                      if (occ.source || !e.dataTransfer.types.includes("trainingid")) return;
                       e.preventDefault();
                       e.stopPropagation();
                       setLibOver(null);

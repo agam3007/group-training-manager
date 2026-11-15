@@ -38,7 +38,7 @@ export function SessionDialog({
   const { t } = useLang();
   const start = new Date(occ.startTime);
   const end = new Date(occ.endTime);
-  const canChange = occ.status === "regular" || occ.status === "moved";
+  const canChange = (occ.status === "regular" || occ.status === "moved") && !occ.source;
 
   const [choice, setChoice] = useState<"" | "cancel" | "move">(""); // nothing preselected: a stray click must not cancel the session
   const [date, setDate] = useState(toDateInput(start));
@@ -134,6 +134,7 @@ export function SessionDialog({
           )}
           {occ.status === "cancelled" && <span className="bd-chip bd-chip-bad">{t("board.cancelled")}</span>}
           {occ.personal && <span className="bd-chip bd-chip-info">{t("board.personalSession")}</span>}
+          {occ.source && <span className="bd-chip bd-chip-dim">{t("board.legacyAssignment")}</span>}
           {occ.status === "extra" && !occ.personal && <span className="bd-chip bd-chip-info">{t("board.extra")}</span>}
           {occ.done && <span className="bd-chip bd-chip-ok">{t("board.attendanceDone")}</span>}
           {occ.staff?.length ? (
@@ -150,7 +151,7 @@ export function SessionDialog({
         <div className="bd-planned">
           <b>{t("board.workout")}</b>
           <span className="bd-planned-title">{occ.plannedTraining ? occ.plannedTraining.title || t("board.untitled") : t("board.noPlan")}</span>
-          {occ.status !== "cancelled" && (
+          {occ.status !== "cancelled" && !occ.source && (
             <span className="bd-planned-actions">
               <button className="bd-link" onClick={() => onEditWorkout(occ)}>
                 <Pencil size={13} /> {occ.plannedTraining ? t("board.editWorkout") : t("board.writeWorkout")}

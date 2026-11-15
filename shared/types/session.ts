@@ -36,6 +36,8 @@ export interface SessionOccurrence {
   note?: string;
   /** manual execution report (done / modified / not done) */
   report?: SessionReport;
+  /** "assignment": a personal workout from the old calendar (training_assignments) — shown read-only in the athlete view */
+  source?: "assignment";
 }
 
 /**

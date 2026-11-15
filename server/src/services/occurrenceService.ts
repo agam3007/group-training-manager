@@ -268,6 +268,32 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     });
   }
 
+  // ---- merged athlete view: the athlete's own workouts from the old calendar (training_assignments) ----
+  if (athleteId) {
+    for (const a of assignments as any[]) {
+      if (a.athleteId !== athleteId || a.groupId || a.occurrenceId || !a.startTime) continue;
+      const start = new Date(a.startTime);
+      const end = a.endTime ? new Date(a.endTime) : new Date(start.getTime() + 60 * 60 * 1000);
+      if (!(start < rangeEnd && end > rangeStart)) continue;
+      const training = a.trainingSnapshot ?? trainings.find((t: any) => t.id === a.trainingId);
+      out.push({
+        id: `assignment-${a.id}`,
+        groupId: "",
+        groupName: athleteName.get(athleteId) ?? "",
+        personal: true,
+        source: "assignment",
+        athleteId,
+        athleteName: athleteName.get(athleteId) ?? "",
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+        status: "regular",
+        title: training?.title,
+        plannedTraining: training,
+        note: a.notes || undefined,
+      });
+    }
+  }
+
   return out.sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
