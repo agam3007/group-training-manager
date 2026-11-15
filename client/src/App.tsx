@@ -1,11 +1,8 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom"
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom"
 
 import Dashboard from "./pages/Dashboard/Dashboard"
-import Schedule from "./pages/Schedule/Schedule"
 import Board from "./pages/Board/Board"
 
-import { useEffect, useState } from "react"
-import type { Training } from "../../shared/types/training"
 import AppLayout from "./components/layout/appLayout/AppLayout"
 import AthletesPage from "./pages/Athletes/Athlete"
 import GroupsPage from "./pages/Groups/Group"
@@ -19,23 +16,13 @@ import StaffPage from "./pages/Staff/Staff"
 import StaffDetails from "./pages/StaffDetails/StaffDetails"
 import { RequireAuth } from "./auth/AuthContext"
 
+// The old weekly calendar was replaced by the training board; old links keep working.
+function ToBoard({ by }: { by: "group" | "athlete" }) {
+  const { groupId, athleteId } = useParams()
+  return <Navigate to={`/board?${by}=${encodeURIComponent((by === "group" ? groupId : athleteId) ?? "")}`} replace />
+}
+
 function App(){
-
-  const [trainings,setTrainings] =
-    useState<Training[]>([])
-
-  useEffect(()=>{
-    async function load(){
-      try{
-        const res = await fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:3001"}/trainings`)
-        const data = await res.json()
-        setTrainings(data)
-      }catch(err){
-        console.error("Failed to load trainings",err)
-      }
-    }
-    load()
-  },[])
 
   return(
 
@@ -45,9 +32,9 @@ function App(){
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route path="/" element={<Dashboard/>} />
           <Route path="/board" element={<Board/>} />
-          <Route path="/schedule" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />
-          <Route path="/schedule/group/:groupId" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />
-          <Route path="/schedule/athlete/:athleteId" element={<Schedule trainings={trainings} setTrainings={setTrainings}/>} />
+          <Route path="/schedule" element={<Navigate to="/board" replace />} />
+          <Route path="/schedule/group/:groupId" element={<ToBoard by="group" />} />
+          <Route path="/schedule/athlete/:athleteId" element={<ToBoard by="athlete" />} />
           <Route path="/athletes" element={<AthletesPage/>} />
           <Route path="/athletes/:id" element={<AthleteDetails />} />
           <Route path="/groups" element={<GroupsPage/>} />

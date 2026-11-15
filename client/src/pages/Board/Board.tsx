@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
 import type { CalendarEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
@@ -36,14 +37,20 @@ export default function Board() {
   const { t, dir } = useLang();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [groups, setGroups] = useState<Group[]>([]);
-  const [groupId, setGroupId] = useState("");
+  // deep links from the old calendar: /board?group=<id> and /board?athlete=<id>
+  const [params] = useSearchParams();
+  const [groupId, setGroupId] = useState(params.get("group") ?? "");
   const [allSessions, setAllSessions] = useState<SessionOccurrence[]>([]);
   const [staffList, setStaffList] = useState<StaffListItem[]>([]);
   const [staffId, setStaffId] = useState("");
   const [sport, setSport] = useState("");
   const [athletes, setAthletes] = useState<{ id: string; name: string }[]>([]);
-  const [athleteId, setAthleteId] = useState("");
+  const [athleteId, setAthleteId] = useState(params.get("athlete") ?? "");
   const [athleteText, setAthleteText] = useState("");
+  useEffect(() => {
+    // a linked athlete: show their name in the filter box once the list is loaded
+    if (athleteId && !athleteText) setAthleteText(athletes.find((a) => a.id === athleteId)?.name ?? "");
+  }, [athletes, athleteId, athleteText]);
 
   // filters apply on the client so every dropdown can be built from the loaded data
   const sessions = useMemo(

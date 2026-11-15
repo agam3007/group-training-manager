@@ -1,4 +1,4 @@
-import { Home, Calendar, CalendarDays, Users, Dumbbell, User, UserCog, Folder, LogOut, Shield } from "lucide-react";
+import { Home, CalendarDays, Users, Dumbbell, User, UserCog, Folder, LogOut, Shield } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import "./SideBar.css";
 import { useAuth } from "@/auth/AuthContext";
@@ -16,7 +16,6 @@ export default function Sidebar() {
 
   const items = [
     { to: "/", icon: Home, label: t("nav.dashboard") },
-    { to: "/schedule", icon: Calendar, label: t("nav.schedule") },
     { to: "/board", icon: CalendarDays, label: t("nav.board") },
     { to: "/groups", icon: Users, label: t("nav.groups") },
     { to: "/athletes", icon: User, label: t("nav.athletes") },
