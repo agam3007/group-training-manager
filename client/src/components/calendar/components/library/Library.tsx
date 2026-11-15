@@ -28,6 +28,8 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
         return "🚴";
       case "run":
         return "🏃";
+      case "multi":
+        return "🏅";
       case "strength":
         return "🏋️";
       default:
@@ -268,7 +270,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
                       onDragEnd={() => setDragOverTarget(null)}
                       onClick={() => onSelect(t)}
                     >
-                      <span className="library-icon">{getIcon(t.type)}</span>
+                      <span className="library-icon">{getIcon(new Set((t.steps ?? []).map((s) => s.sport ?? t.type)).size > 1 ? "multi" : t.type)}</span>
 
                       <span>{t.title || "Untitled"}</span>
                     </div>

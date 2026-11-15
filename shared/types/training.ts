@@ -22,6 +22,9 @@ export interface EnduranceSet {
   sets?: number; // 🎯 תוקן: נוסף כדי לתמוך במכפיל הראשי (למשל 5 *)
   reps?: number; // תומך במכפיל המשני (למשל 5 * 4 *)
 
+  /** multi-sport: the segment this step belongs to; unset = the training's own sport */
+  sport?: TrainingType;
+
   mode: "distance" | "time" | "reps" | "rest" | "text"; 
   distance?: number;
   duration?: number;

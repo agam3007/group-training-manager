@@ -1,4 +1,4 @@
-import type { Training, WorkoutStep, SetType, EnduranceSet } from "@/shared/types";
+import type { Training, TrainingType, WorkoutStep, SetType, EnduranceSet } from "@/shared/types";
 import { useState, useMemo } from "react";
 
 import {
@@ -7,6 +7,24 @@ import {
   SportMetricSelector,
 } from "./components";
 import "./TrainingPopup.css";
+
+/** A multi-sport workout is a sequence of segments; each has its own sport and its own steps. */
+interface Segment {
+  id: string;
+  sport: TrainingType;
+  steps: WorkoutStep[];
+}
+
+function toSegments(training: Training): Segment[] {
+  const out: Segment[] = [];
+  for (const step of training.steps ?? []) {
+    const sport = step.sport ?? training.type;
+    const last = out[out.length - 1];
+    if (last && last.sport === sport) last.steps.push(step);
+    else out.push({ id: crypto.randomUUID(), sport, steps: [step] });
+  }
+  return out.length ? out : [{ id: crypto.randomUUID(), sport: training.type, steps: [] }];
+}
 
 type PopupMode = "normal" | "libraryNew" | "libraryEdit" | "calendarSchedule";
 
@@ -38,8 +56,25 @@ export default function TrainingPopup({
 }: Props) {
   const [title, setTitle] = useState(training.title || "");
   const [description, setDescription] = useState(training.description || "");
-  const [type, setType] = useState(training.type);
-  const [steps, setSteps] = useState<WorkoutStep[]>(training.steps || []);
+  const [segments, setSegments] = useState<Segment[]>(() => toSegments(training));
+  const [activeSeg, setActiveSeg] = useState(0);
+  const seg = segments[Math.min(activeSeg, segments.length - 1)];
+  const type = segments[0].sport; // the workout's primary sport (first segment)
+  const steps = useMemo(() => segments.flatMap((s) => s.steps), [segments]);
+  const setSegSteps = (id: string, next: WorkoutStep[] | ((prev: WorkoutStep[]) => WorkoutStep[])) =>
+    setSegments((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, steps: typeof next === "function" ? next(s.steps) : next } : s))
+    );
+  const setSegSport = (id: string, sport: TrainingType) =>
+    setSegments((prev) => prev.map((s) => (s.id === id ? { ...s, sport } : s)));
+  const addSegment = (sport: TrainingType) => {
+    setSegments((prev) => [...prev, { id: crypto.randomUUID(), sport, steps: [] }]);
+    setActiveSeg(segments.length);
+  };
+  const removeSegment = (id: string) => {
+    setSegments((prev) => (prev.length > 1 ? prev.filter((s) => s.id !== id) : prev));
+    setActiveSeg(0);
+  };
   const [notes, setNotes] = useState(training.notes || "");
   const [editingTitle, setEditingTitle] = useState(false);
   const [metrics, setMetrics] = useState({
@@ -157,7 +192,7 @@ export default function TrainingPopup({
 
   function addPreset(presetType: SetType) {
     const newSets = getDefaultSet(presetType);
-    setSteps((prev) => [...prev, ...newSets]);
+    setSegSteps(seg.id, (prev) => [...prev, ...newSets]);
   }
 
   function handleDragOver(e: React.DragEvent) {
@@ -173,9 +208,9 @@ export default function TrainingPopup({
     }
   }
 
-  function insertPresetAt(type: SetType, index: number) {
+  function insertPresetAt(segId: string, type: SetType, index: number) {
     const newSets = getDefaultSet(type);
-    setSteps((prev) => {
+    setSegSteps(segId, (prev) => {
       const updated = [...prev];
       updated.splice(index, 0, ...newSets);
       return updated;
@@ -204,7 +239,8 @@ export default function TrainingPopup({
     title,
     description,
     type,
-    steps,
+    // one segment: plain workout (no per-step sport); several: every step carries its segment's sport
+    steps: segments.length > 1 ? segments.flatMap((s) => s.steps.map((st) => ({ ...st, sport: s.sport }))) : steps.map(({ sport: _s, ...st }) => st as WorkoutStep),
     notes,
     creationDate: training.creationDate,
     id: training.id,
@@ -245,12 +281,6 @@ export default function TrainingPopup({
         </div>
 
         {/* SPORT TYPE & METRICS */}
-        <SportMetricSelector 
-          sport={type} 
-          onSportChange={setType}
-          metrics={metrics} 
-          onMetricsChange={setMetrics}
-        />
 
         {/* WORKOUT INTERFACE WORKSPACE */}
         <div className="training-workspace">
@@ -260,11 +290,27 @@ export default function TrainingPopup({
             
             {/* LEFT: TEXT EDITOR PANEL */}
             <div className="training-left" style={{ flex: 1 }} onDragOver={handleDragOver} onDrop={handleDrop}>
-              <WorkoutTextEditor 
-                steps={steps} 
-                setSteps={setSteps} 
-                sport={type}
-              />
+              {segments.map((s, i) => (
+                <div key={s.id} className={`tp-segment${i === activeSeg ? " active" : ""}`} onClick={() => setActiveSeg(i)}>
+                  <div className="tp-segment-head">
+                    <SportMetricSelector sport={s.sport} onSportChange={(sp) => setSegSport(s.id, sp)} metrics={metrics} onMetricsChange={setMetrics} />
+                    {segments.length > 1 && (
+                      <button className="tp-segment-remove" onClick={() => removeSegment(s.id)} title="Remove segment">
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                  <WorkoutTextEditor steps={s.steps} setSteps={(next: any) => setSegSteps(s.id, next)} sport={s.sport} />
+                </div>
+              ))}
+              <div className="tp-add-segment">
+                <span>Add segment:</span>
+                {(["swim", "bike", "run"] as TrainingType[]).map((sp) => (
+                  <button key={sp} onClick={() => addSegment(sp)}>
+                    {sp === "swim" ? "🏊" : sp === "bike" ? "🚴" : "🏃"}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* RIGHT: REAL-TIME DATA STATS PANEL */}
@@ -328,12 +374,15 @@ export default function TrainingPopup({
 
           {/* BOTTOM: DATA VISUALIZATION GRAPHICS ACCORDION */}
           <div className="training-visualization" style={{ marginTop: "20px", width: "100%" }}>
-            <WorkoutVisualizer 
-              steps={steps} 
-              sport={type}
-              totalDuration={summary.totalDuration}
-              onDropPreset={insertPresetAt}
-            />
+            {segments.map((s) => (
+              <WorkoutVisualizer
+                key={s.id}
+                steps={s.steps}
+                sport={s.sport}
+                totalDuration={summary.totalDuration}
+                onDropPreset={(t: SetType, idx: number) => insertPresetAt(s.id, t, idx)}
+              />
+            ))}
           </div>
 
         </div>

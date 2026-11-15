@@ -335,3 +335,41 @@
   border-top: 1px solid #e5e7eb;
 }
 
+
+/* ---- multi-sport segments ---- */
+.tp-segment {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  padding: 8px;
+  margin-bottom: 10px;
+}
+.tp-segment.active {
+  border-color: var(--accent, #2563eb);
+}
+.tp-segment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tp-segment-remove {
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #6b7280);
+  cursor: pointer;
+  font-size: 14px;
+}
+.tp-add-segment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted, #6b7280);
+}
+.tp-add-segment button {
+  border: 1px dashed var(--border, #d1d5db);
+  background: transparent;
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
