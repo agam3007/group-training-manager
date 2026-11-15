@@ -33,6 +33,7 @@ export async function recordBulkAttendance(
         eventId,
         athleteId: record.athleteId,
         status: record.status,
+        reason: record.status === "EXCUSED" ? record.reason : undefined,
         note: record.note || "",
         isVerified: record.isVerified || true, // preserved as-is (AS-IS bug 4.19; fixed in F1.6)
         createdAt: existing ? existing.data.createdAt : now,
@@ -78,10 +79,15 @@ export async function getAthleteCompliance(
   relevantAttendances.forEach((a) => {
     switch (a.status) {
       case "ATTENDED":
+      case "LATE":
         statusCounts.attended++;
         break;
       case "MISSED":
         statusCounts.missed++;
+        break;
+      case "EXCUSED":
+        if (a.reason === "sick") statusCounts.sick++;
+        else if (a.reason === "injured") statusCounts.injured++;
         break;
     }
   });
@@ -89,7 +95,8 @@ export async function getAthleteCompliance(
   const athletes = await listDocs("athletes");
   const athlete = athletes.find((a: any) => a.id === athleteId);
 
-  const sessionsAssigned = relevantAttendances.length;
+  // excused sessions are not counted against the athlete
+  const sessionsAssigned = relevantAttendances.filter((a) => a.status !== "EXCUSED").length;
   const sessionsAttended = statusCounts.attended;
   const compliancePercentage = sessionsAssigned > 0 ? (sessionsAttended / sessionsAssigned) * 100 : 0;
 
@@ -129,6 +136,7 @@ function hasMissedTwoSessionsSinceCheckIn(
       break;
     }
 
+    if (attendance.status === "EXCUSED") continue; // neither a miss nor a break in the streak
     if (attendance.status === "MISSED") {
       consecutiveMisses++;
 

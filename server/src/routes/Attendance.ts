@@ -17,6 +17,13 @@ router.post("/bulk", async (req, res) => {
       return res.status(400).json({ error: "eventId and records array are required" });
     }
 
+    const STATUSES = ["ATTENDED", "LATE", "MISSED", "EXCUSED"];
+    const REASONS = ["sick", "injured", "travel", "other"];
+    const bad = records.find(
+      (r: any) => !r?.athleteId || !STATUSES.includes(r.status) || (r.reason !== undefined && !REASONS.includes(r.reason))
+    );
+    if (bad) return res.status(400).json({ error: "Invalid attendance record (status / reason)" });
+
     logger.info(`Recording bulk attendance for event ${eventId}`);
     const attendances = await recordBulkAttendance(eventId, records);
     res.json(attendances);

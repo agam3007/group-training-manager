@@ -230,7 +230,7 @@ CREATE TABLE IF NOT EXISTS attendances (
   tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   event_id   text NOT NULL,
   athlete_id text NOT NULL,
-  status     text NOT NULL CHECK (status IN ('ATTENDED', 'MISSED')),
+  status     text NOT NULL CHECK (status IN ('ATTENDED', 'LATE', 'MISSED', 'EXCUSED')),
   is_verified boolean NOT NULL DEFAULT true,
   data       jsonb NOT NULL DEFAULT '{}',
   created_at timestamptz NOT NULL DEFAULT now(),

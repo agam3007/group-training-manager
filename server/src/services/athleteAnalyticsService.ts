@@ -7,6 +7,7 @@
  * Volume: planned workouts assigned to the athlete (including group sessions that were
  * assigned per athlete). Not what was actually done.
  */
+import { isPresent } from "../utils/attendanceStatus";
 import { listDocs } from "../db";
 import { weeklyVolume } from "./groupAnalyticsService";
 import type { AthleteAnalytics, AthleteSessionRecord } from "@shared/types";
@@ -37,8 +38,8 @@ export async function getAthleteAnalytics(athleteId: string, windowDays = 60, we
     if (a.athleteId !== athleteId) continue;
     const date = storedDates.get(a.eventId) ?? dateFromGeneratedId(a.eventId);
     if (!date || date < since || date > now) continue;
-    if (a.status !== "ATTENDED" && a.status !== "MISSED") continue;
-    records.push({ eventId: a.eventId, date: date.toISOString(), status: a.status });
+    if (a.status === "EXCUSED") continue; // out of the denominator
+    records.push({ eventId: a.eventId, date: date.toISOString(), status: isPresent(a.status) ? "ATTENDED" : "MISSED" });
   }
   records.sort((x, y) => x.date.localeCompare(y.date));
 

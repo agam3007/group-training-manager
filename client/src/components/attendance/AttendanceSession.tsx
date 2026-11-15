@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bandage, Check, ClipboardList, Clock, MessageSquare, Save, X } from "lucide-react";
-import type { Athlete, AttendanceStatus } from "@/shared/types";
+import { Bandage, Check, ClipboardList, Clock, FileCheck, MessageSquare, Save, Timer, X } from "lucide-react";
+import type { Athlete, AttendanceReason, AttendanceStatus } from "@/shared/types";
 import type { CalendarEvent } from "@/shared/types/calendarEvent";
 import type { Note } from "@/shared/types/note";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
@@ -15,6 +15,7 @@ type Mark = AttendanceStatus | null;
 
 const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
 const LONG_PRESS_MS = 400;
+const REASONS: AttendanceReason[] = ["sick", "injured", "travel", "other"];
 
 // Session-level notes are stored as notes on the EVENT, told apart by title.
 const ACTUAL_TITLE = "actual-workout";
@@ -31,6 +32,7 @@ export default function AttendanceSession({ event, onClose }: Props) {
 
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
+  const [reasons, setReasons] = useState<Record<string, AttendanceReason | undefined>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -58,6 +60,7 @@ export default function AttendanceSession({ event, onClose }: Props) {
         // Re-opening a saved session: show what was already recorded
         const [existing, notes] = await Promise.all([getEventAttendance(event.id), getNotesByTarget("EVENT", event.id)]);
         setMarks(Object.fromEntries(existing.map((a) => [a.athleteId, a.status])));
+        setReasons(Object.fromEntries(existing.filter((a) => a.reason).map((a) => [a.athleteId, a.reason])));
 
         savedNotes.current = {
           actual: notes.find((n) => n.title === ACTUAL_TITLE),
@@ -127,7 +130,10 @@ export default function AttendanceSession({ event, onClose }: Props) {
     try {
       const records = athletes
         .filter((a) => marks[a.id])
-        .map((a) => ({ athleteId: a.id, status: marks[a.id] as AttendanceStatus, isVerified: true }));
+        .map((a) => {
+          const status = marks[a.id] as AttendanceStatus;
+          return { athleteId: a.id, status, reason: status === "EXCUSED" ? reasons[a.id] : undefined, isVerified: true };
+        });
       await recordBulkAttendance(event.id, records);
       await upsertSessionNote(savedNotes.current.actual, ACTUAL_TITLE, "Technical", actualText);
       await upsertSessionNote(savedNotes.current.session, SESSION_NOTE_TITLE, "General", sessionText);
@@ -189,10 +195,10 @@ export default function AttendanceSession({ event, onClose }: Props) {
                 {athletes.length === 0 && <div className="as-empty">{t("poolside.noAthletes")}</div>}
                 {athletes.map((a) => {
                   const mark = marks[a.id];
-                  const cls = mark === "ATTENDED" ? "here" : mark === "MISSED" ? "out" : "";
+                  const cls = mark === "ATTENDED" || mark === "LATE" ? "here" : mark === "MISSED" ? "out" : mark === "EXCUSED" ? "excused" : "";
                   return (
+                    <div key={a.id}>
                     <div
-                      key={a.id}
                       className={`as-row ${cls}`}
                       onPointerDown={() => startPress(a)}
                       onPointerUp={cancelPress}
@@ -230,6 +236,22 @@ export default function AttendanceSession({ event, onClose }: Props) {
                           <Check size={18} />
                         </button>
                         <button
+                          className={`as-act late${mark === "LATE" ? " active" : ""}`}
+                          onClick={() => setMark(a.id, "LATE")}
+                          title={t("poolside.late")}
+                          aria-label={t("poolside.late")}
+                        >
+                          <Timer size={16} />
+                        </button>
+                        <button
+                          className={`as-act exc${mark === "EXCUSED" ? " active" : ""}`}
+                          onClick={() => setMark(a.id, "EXCUSED")}
+                          title={t("poolside.excused")}
+                          aria-label={t("poolside.excused")}
+                        >
+                          <FileCheck size={16} />
+                        </button>
+                        <button
                           className={`as-act no${mark === "MISSED" ? " active" : ""}`}
                           onClick={() => setMark(a.id, "MISSED")}
                           aria-label={t("poolside.out")}
@@ -237,6 +259,20 @@ export default function AttendanceSession({ event, onClose }: Props) {
                           <X size={18} />
                         </button>
                       </div>
+                    </div>
+                    {mark === "EXCUSED" && (
+                      <div className="as-reasons">
+                        {REASONS.map((r) => (
+                          <button
+                            key={r}
+                            className={`as-chip${reasons[a.id] === r ? " active" : ""}`}
+                            onClick={() => setReasons((prev) => ({ ...prev, [a.id]: prev[a.id] === r ? undefined : r }))}
+                          >
+                            {t(`poolside.reason.${r}`)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     </div>
                   );
                 })}

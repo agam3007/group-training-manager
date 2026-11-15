@@ -7,6 +7,9 @@ import { pool } from "./index";
 import { logger } from "../utils/logger";
 
 const PATCHES = [
+  // doc 18 / SES-3 — attendance statuses: ATTENDED | LATE | MISSED | EXCUSED (reason lives in data)
+  `ALTER TABLE attendances DROP CONSTRAINT IF EXISTS attendances_status_check`,
+  `ALTER TABLE attendances ADD CONSTRAINT attendances_status_check CHECK (status IN ('ATTENDED', 'LATE', 'MISSED', 'EXCUSED'))`,
   // F1.12 — membership history: leaving a group ends the membership instead of deleting the row
   `ALTER TABLE athlete_groups ADD COLUMN IF NOT EXISTS joined_at timestamptz`,
   `UPDATE athlete_groups SET joined_at = created_at WHERE joined_at IS NULL`,

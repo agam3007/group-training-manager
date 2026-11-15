@@ -8,6 +8,7 @@
  * Volume: planned workouts assigned to the group (deduped per start time) — NOT what
  * was actually done, which is not recorded in a structured form yet.
  */
+import { isPresent } from "../utils/attendanceStatus";
 import { listDocs, query, getTenantId } from "../db";
 import type { GroupAnalytics, GroupSessionStat, GroupWeekVolume } from "@shared/types";
 
@@ -120,7 +121,7 @@ export async function getGroupAnalytics(groupId: string, windowDays = 60, weeks 
 
     const s = sessions.get(a.eventId) ?? { eventId: a.eventId, date: date.toISOString(), attended: 0, missed: 0 };
     const mine = perAthlete.get(a.athleteId);
-    if (a.status === "ATTENDED") {
+    if (isPresent(a.status)) {
       s.attended++;
       if (mine) mine.attended++;
     } else if (a.status === "MISSED") {

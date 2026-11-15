@@ -9,6 +9,7 @@
  * Manual hours are added on top. When several staff are assigned to the same session,
  * each of them is credited with it.
  */
+import { isPresent } from "../utils/attendanceStatus";
 import { listDocs } from "../db";
 import type {
   Staff,
@@ -48,7 +49,7 @@ export async function loadSessions(): Promise<SessionFact[]> {
   const byEvent = new Map<string, { attended: number; missed: number }>();
   for (const a of attendances) {
     const cur = byEvent.get(a.eventId) ?? { attended: 0, missed: 0 };
-    if (a.status === "ATTENDED") cur.attended++;
+    if (isPresent(a.status)) cur.attended++;
     else if (a.status === "MISSED") cur.missed++;
     byEvent.set(a.eventId, cur);
   }

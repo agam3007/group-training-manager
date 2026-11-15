@@ -260,6 +260,37 @@
   color: #fff;
 }
 
+.as-act.late.active {
+  background: var(--warning, #d97706);
+  border-color: var(--warning, #d97706);
+  color: #fff;
+}
+.as-act.exc.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.as-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 12px 8px;
+}
+.as-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs, 11px);
+  font-weight: 700;
+}
+.as-chip.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* ---------- session (planned / actual / notes) ---------- */
 .as-card {
   background: var(--surface-subtle);
