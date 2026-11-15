@@ -297,3 +297,17 @@ CREATE TABLE IF NOT EXISTS session_exceptions (
 CREATE INDEX IF NOT EXISTS idx_session_exceptions_tenant ON session_exceptions(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_session_exceptions_group ON session_exceptions(group_id);
 CREATE INDEX IF NOT EXISTS idx_session_exceptions_start ON session_exceptions(start_time);
+
+-- ---------- SESSION ATHLETE PLANS (doc 18: an athlete's personal version of one group session) ----------
+CREATE TABLE IF NOT EXISTS session_athlete_plans (
+  id            text PRIMARY KEY,
+  tenant_id     uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  occurrence_id text,
+  athlete_id    text,
+  data          jsonb NOT NULL DEFAULT '{}',
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_tenant ON session_athlete_plans(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_occ ON session_athlete_plans(occurrence_id);
+CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_athlete ON session_athlete_plans(athlete_id);

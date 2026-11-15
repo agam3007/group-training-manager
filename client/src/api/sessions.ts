@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { SessionOccurrence, SessionException, Training } from "@/shared/types";
+import type { SessionOccurrence, SessionException, SessionAthletePlan, Training } from "@/shared/types";
 
 const API = `${env.apiUrl}/sessions`;
 
@@ -13,9 +13,15 @@ async function send<T>(url: string, method: string, body?: unknown): Promise<T> 
   return res.json();
 }
 
-export async function getSessionsRange(start: Date, end: Date, groupId?: string): Promise<SessionOccurrence[]> {
+/** `athleteId`: athlete view = the athlete's groups (by membership on each date) + their personal sessions. */
+export async function getSessionsRange(
+  start: Date,
+  end: Date,
+  opts: { groupId?: string; athleteId?: string } = {}
+): Promise<SessionOccurrence[]> {
   const q = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
-  if (groupId) q.set("groupId", groupId);
+  if (opts.groupId) q.set("groupId", opts.groupId);
+  if (opts.athleteId) q.set("athleteId", opts.athleteId);
   const res = await fetch(`${API}/range?${q}`);
   if (!res.ok) throw new Error("Failed to load sessions");
   return res.json();
@@ -37,7 +43,8 @@ export const updateExtraSession = (id: string, startTime: Date, endTime: Date) =
     endTime: endTime.toISOString(),
   });
 
-export const createExtraSession = (data: { groupId: string; startTime: Date; endTime: Date; title?: string; note?: string }) =>
+/** One-time session for a group OR (personal session) for one athlete. */
+export const createExtraSession = (data: { groupId?: string; athleteId?: string; startTime: Date; endTime: Date; title?: string; note?: string }) =>
   send<SessionException>(`${API}/extra`, "POST", {
     ...data,
     startTime: data.startTime.toISOString(),
@@ -50,6 +57,20 @@ export const setSessionWorkout = (id: string, training: Training) =>
 
 export const removeSessionWorkout = (id: string) =>
   send<{ message: string }>(`${API}/${encodeURIComponent(id)}/workout`, "DELETE");
+
+export interface AthletePlanBody {
+  mode: "adapted" | "replaced";
+  scale?: number;
+  note?: string;
+  training?: Training;
+}
+
+/** An athlete's personal version of one group session. */
+export const setAthletePlan = (occId: string, athleteId: string, body: AthletePlanBody) =>
+  send<SessionAthletePlan>(`${API}/${encodeURIComponent(occId)}/athletes/${encodeURIComponent(athleteId)}`, "PUT", body);
+
+export const removeAthletePlan = (occId: string, athleteId: string) =>
+  send<{ message: string }>(`${API}/${encodeURIComponent(occId)}/athletes/${encodeURIComponent(athleteId)}`, "DELETE");
 
 /** Undo a cancel/move, or delete an extra session. */
 export const removeSessionException = (id: string) =>

@@ -1,23 +1,28 @@
 import { Router } from "express";
 import { getDoc, upsertDoc, deleteDoc, listDocs } from "../db";
 import { validate } from "../validation/middleware";
-import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema } from "../validation/schemas";
+import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema } from "../validation/schemas";
 import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
-import type { SessionException } from "@shared/types";
+import type { SessionException, SessionAthletePlan } from "@shared/types";
 
 const router = Router();
 
 // GET /sessions/range?start=ISO&end=ISO[&groupId=]
 router.get("/range", async (req, res) => {
-  const { start, end, groupId } = req.query;
+  const { start, end, groupId, athleteId } = req.query;
   const s = new Date(String(start));
   const e = new Date(String(end));
   if (!start || !end || isNaN(s.getTime()) || isNaN(e.getTime())) {
     return res.status(400).json({ message: "start and end query params are required (ISO dates)" });
   }
   try {
-    res.json(await getOccurrences(s, e, groupId ? String(groupId) : undefined));
+    res.json(
+      await getOccurrences(s, e, {
+        groupId: groupId ? String(groupId) : undefined,
+        athleteId: athleteId ? String(athleteId) : undefined,
+      })
+    );
   } catch (err) {
     logger.error("GET /sessions/range failed: " + err);
     res.status(500).json({ message: "Failed to load sessions" });
@@ -70,9 +75,13 @@ router.put("/:id/move", validate(sessionMoveSchema), async (req, res) => {
 
 // POST /sessions/extra — add a one-off session to a group
 router.post("/extra", validate(sessionExtraSchema), async (req, res) => {
-  const { groupId, startTime, endTime, title, note } = req.body;
-  const group = (await listDocs("groups")).find((g: any) => g.id === groupId);
-  if (!group) return res.status(404).json({ message: "Group not found", error: { code: "NOT_FOUND" } });
+  const { groupId, athleteId, startTime, endTime, title, note } = req.body;
+  if (groupId) {
+    const group = (await listDocs("groups")).find((g: any) => g.id === groupId);
+    if (!group) return res.status(404).json({ message: "Group not found", error: { code: "NOT_FOUND" } });
+  } else if (!(await getDoc("athletes", athleteId))) {
+    return res.status(404).json({ message: "Athlete not found", error: { code: "NOT_FOUND" } });
+  }
   const start = new Date(startTime);
   const end = new Date(endTime);
   if (end <= start) return res.status(400).json({ message: "endTime must be after startTime" });
@@ -81,6 +90,7 @@ router.post("/extra", validate(sessionExtraSchema), async (req, res) => {
     id: `extra-${crypto.randomUUID()}`,
     kind: "extra",
     groupId,
+    athleteId,
     startTime: start.toISOString(),
     endTime: end.toISOString(),
     title,
@@ -88,7 +98,7 @@ router.post("/extra", validate(sessionExtraSchema), async (req, res) => {
     createdAt: new Date().toISOString(),
   };
   await upsertDoc("session_exceptions", exc.id, exc);
-  logger.info(`Extra session created for group ${groupId}`);
+  logger.info(`Extra session created for ${groupId ? `group ${groupId}` : `athlete ${athleteId}`}`);
   res.status(201).json(exc);
 });
 
@@ -110,12 +120,14 @@ router.put("/extra/:id", validate(sessionExtraTimeSchema), async (req, res) => {
 // PUT /sessions/:id/workout - write / replace the workout of ONE session (copy of the training)
 router.put("/:id/workout", validate(sessionWorkoutSchema), async (req, res) => {
   const id = String(req.params.id);
-  let groupId: string;
+  let groupId: string | null;
+  let athleteId: string | null = null;
   let start: Date;
   let end: Date;
   const exc = await getDoc("session_exceptions", id);
   if (exc?.kind === "extra") {
-    groupId = exc.groupId;
+    groupId = exc.groupId ?? null;
+    athleteId = exc.athleteId ?? null;
     start = new Date(exc.startTime);
     end = new Date(exc.endTime);
   } else {
@@ -146,7 +158,7 @@ router.put("/:id/workout", validate(sessionWorkoutSchema), async (req, res) => {
       creationDate: t.creationDate ?? now,
     },
     groupId,
-    athleteId: null,
+    athleteId,
     startTime: start.toISOString(),
     endTime: end.toISOString(),
     notes: "",
@@ -167,6 +179,62 @@ router.delete("/:id/workout", async (req, res) => {
   if (!existing) return res.status(404).json({ message: "No workout on this session", error: { code: "NOT_FOUND" } });
   await deleteDoc("training_assignments", assignmentId);
   res.json({ message: "Workout removed" });
+});
+
+// PUT /sessions/:id/athletes/:athleteId - an athlete's personal version of ONE group session
+router.put("/:id/athletes/:athleteId", validate(sessionAthletePlanSchema), async (req, res) => {
+  const id = String(req.params.id);
+  const athleteId = String(req.params.athleteId);
+
+  // the session must exist and be a group session (regular / moved occurrence, or a group extra)
+  const exc = await getDoc("session_exceptions", id);
+  const isGroupSession = exc?.kind === "extra" ? !!exc.groupId : !!(await resolveOccurrence(id));
+  if (!isGroupSession) return res.status(404).json({ message: "Group session not found", error: { code: "NOT_FOUND" } });
+  if (!(await getDoc("athletes", athleteId))) {
+    return res.status(404).json({ message: "Athlete not found", error: { code: "NOT_FOUND" } });
+  }
+
+  const { mode, scale, note, training } = req.body;
+  if (mode === "replaced" && !training) {
+    return res.status(400).json({ message: "A replaced session needs the athlete's own workout (training)" });
+  }
+  const planId = `${id}__${athleteId}`;
+  const existing = await getDoc("session_athlete_plans", planId);
+  const plan: SessionAthletePlan = {
+    id: planId,
+    occurrenceId: id,
+    athleteId,
+    mode,
+    scale: mode === "adapted" ? (scale ?? 100) : undefined,
+    note: note || undefined,
+    training:
+      mode === "replaced"
+        ? {
+            id: training.id,
+            title: training.title ?? "",
+            description: training.description ?? "",
+            type: training.type,
+            steps: training.steps ?? [],
+            notes: training.notes ?? "",
+            duration: training.duration,
+            creationDate: training.creationDate ?? new Date().toISOString(),
+          }
+        : undefined,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+  };
+  await upsertDoc("session_athlete_plans", planId, plan);
+  logger.info(`Athlete plan ${mode} for ${athleteId} on ${id}`);
+  res.json(plan);
+});
+
+// DELETE /sessions/:id/athletes/:athleteId - back to the plain group workout
+router.delete("/:id/athletes/:athleteId", async (req, res) => {
+  const planId = `${String(req.params.id)}__${String(req.params.athleteId)}`;
+  if (!(await getDoc("session_athlete_plans", planId))) {
+    return res.status(404).json({ message: "No personal plan", error: { code: "NOT_FOUND" } });
+  }
+  await deleteDoc("session_athlete_plans", planId);
+  res.json({ message: "Personal plan removed" });
 });
 
 // DELETE /sessions/:id/exception — undo a cancel/move, or delete an extra session

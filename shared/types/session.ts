@@ -20,6 +20,14 @@ export interface SessionOccurrence {
   status: OccurrenceStatus;
   title?: string;
   coach?: string;
+  /** personal session of one athlete (not a group session): groupId is "" */
+  personal?: boolean;
+  athleteId?: string;
+  athleteName?: string;
+  /** personal adaptations of athletes inside this group session */
+  adaptations?: SessionAthleteAdaptation[];
+  /** the filtered athlete's own adaptation of this group session (athlete view only) */
+  myPlan?: SessionAthletePlan;
   /** staff assigned to this session (group assignment covering its date and slot) */
   staff?: { id: string; name: string; role: AssignmentRole }[];
   plannedTraining?: TrainingSnapshot;
@@ -28,11 +36,37 @@ export interface SessionOccurrence {
   note?: string;
 }
 
+/**
+ * An athlete's personal version of one group session:
+ *  - adapted: does the group workout at `scale` % (+ note)
+ *  - replaced: does their own workout (`training`) in the same slot
+ */
+export interface SessionAthletePlan {
+  id: string; // `${occurrenceId}__${athleteId}`
+  occurrenceId: string;
+  athleteId: string;
+  mode: "adapted" | "replaced";
+  scale?: number; // percent, adapted only
+  note?: string;
+  training?: TrainingSnapshot; // replaced only
+  createdAt: string;
+}
+
+export interface SessionAthleteAdaptation {
+  athleteId: string;
+  athleteName: string;
+  mode: "adapted" | "replaced";
+  scale?: number;
+  note?: string;
+  trainingTitle?: string;
+}
+
 /** One-time deviation from a group's recurring schedule. kind=extra is a new one-off session. */
 export interface SessionException {
   id: string; // = occurrence id for cancel/move; "extra-<uuid>" for extra
   kind: "cancel" | "move" | "extra";
-  groupId: string;
+  groupId?: string; // group session ...
+  athleteId?: string; // ... or (kind=extra only) a personal session of one athlete
   originalStartTime?: string;
   startTime?: string; // move / extra
   endTime?: string;

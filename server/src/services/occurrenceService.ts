@@ -6,8 +6,8 @@
  * then applies one-time exceptions (cancel / move) and adds extra one-off sessions.
  * Weekday convention: `TrainingTime.day` = Date.getDay() (0 = Sunday).
  */
-import { listDocs } from "../db";
-import type { SessionOccurrence, SessionException } from "@shared/types";
+import { listDocs, query, getTenantId } from "../db";
+import type { SessionOccurrence, SessionException, SessionAthletePlan } from "@shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a move can pull an occurrence in from outside the requested range
@@ -52,15 +52,48 @@ export async function resolveOccurrence(id: string) {
   };
 }
 
-export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?: string): Promise<SessionOccurrence[]> {
-  const [groups, exceptions, assignments, trainings, attendances, staffDocs] = await Promise.all([
+export interface OccurrenceFilter {
+  groupId?: string;
+  /** athlete view: sessions of the groups the athlete belonged to on that date + their own sessions */
+  athleteId?: string;
+}
+
+export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: OccurrenceFilter = {}): Promise<SessionOccurrence[]> {
+  const { groupId, athleteId } = filter;
+  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs] = await Promise.all([
     listDocs("groups"),
     listDocs("session_exceptions") as Promise<SessionException[]>,
     listDocs("training_assignments"),
     listDocs("trainings"),
     listDocs("attendances"),
     listDocs("staff"),
+    listDocs("session_athlete_plans") as Promise<SessionAthletePlan[]>,
+    listDocs("athletes"),
   ]);
+
+  const athleteName = new Map<string, string>(athleteDocs.map((a: any) => [a.id, a.name]));
+  const plansByOcc = new Map<string, SessionAthletePlan[]>();
+  for (const p of planDocs) plansByOcc.set(p.occurrenceId, [...(plansByOcc.get(p.occurrenceId) ?? []), p]);
+
+  // athlete view: membership periods (history kept: an athlete may have moved groups)
+  let periods: { groupId: string; from: number; to: number }[] = [];
+  if (athleteId) {
+    const tenantId = await getTenantId();
+    const rows = await query(
+      `SELECT group_id, joined_at, left_at FROM athlete_groups WHERE tenant_id = $1 AND athlete_id = $2`,
+      [tenantId, athleteId]
+    );
+    periods = rows.map((r: any) => ({
+      groupId: r.group_id,
+      from: new Date(r.joined_at).getTime(),
+      to: r.left_at ? new Date(r.left_at).getTime() : Infinity,
+    }));
+  }
+  const wasMember = (gid: string, day: Date) => {
+    const dayStart = day.getTime();
+    const dayEnd = dayStart + DAY_MS;
+    return periods.some((p) => p.groupId === gid && p.from < dayEnd && p.to >= dayStart);
+  };
 
   // staff whose group assignment covers a session (same rule as the staff hours summary)
   const localDay = (d: Date) =>
@@ -83,6 +116,15 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?:
   };
 
   const scoped = groupId ? groups.filter((g: any) => g.id === groupId) : groups;
+  const adaptationsOf = (occId: string) =>
+    (plansByOcc.get(occId) ?? []).map((p) => ({
+      athleteId: p.athleteId,
+      athleteName: athleteName.get(p.athleteId) ?? "",
+      mode: p.mode,
+      scale: p.scale,
+      note: p.note,
+      trainingTitle: p.training?.title,
+    }));
   const excById = new Map(exceptions.map((e) => [e.id, e]));
   const attended = new Set(attendances.map((a: any) => a.eventId));
   const groupById = new Map(groups.map((g: any) => [g.id, g]));
@@ -141,6 +183,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?:
           status = "moved";
         }
         if (!(start < rangeEnd && end > rangeStart)) return;
+        if (athleteId && !wasMember(group.id, day)) return;
 
         out.push({
           id,
@@ -158,6 +201,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?:
           done: attended.has(id) || undefined,
           exceptionId: exc?.id,
           note: exc?.note,
+          adaptations: adaptationsOf(id),
+          myPlan: athleteId ? (plansByOcc.get(id) ?? []).find((p) => p.athleteId === athleteId) : undefined,
         });
       });
     }
@@ -166,14 +211,38 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?:
   // ---- extra one-off sessions ----
   for (const exc of exceptions) {
     if (exc.kind !== "extra" || !exc.startTime || !exc.endTime) continue;
-    if (groupId && exc.groupId !== groupId) continue;
-    const group: any = groupById.get(exc.groupId);
-    if (!group) continue;
     const start = new Date(exc.startTime);
     const end = new Date(exc.endTime);
     if (!(start < rangeEnd && end > rangeStart)) continue;
     const dayStart = new Date(start);
     dayStart.setHours(0, 0, 0, 0);
+
+    // personal session of one athlete: only in that athlete's view
+    if (exc.athleteId) {
+      if (athleteId !== exc.athleteId) continue;
+      out.push({
+        id: exc.id,
+        groupId: "",
+        groupName: athleteName.get(exc.athleteId) ?? "",
+        personal: true,
+        athleteId: exc.athleteId,
+        athleteName: athleteName.get(exc.athleteId) ?? "",
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+        status: "extra",
+        title: exc.title,
+        plannedTraining: plannedFor(exc.id, "", dayStart, start),
+        done: attended.has(exc.id) || undefined,
+        exceptionId: exc.id,
+        note: exc.note,
+      });
+      continue;
+    }
+
+    if (groupId && exc.groupId !== groupId) continue;
+    const group: any = exc.groupId ? groupById.get(exc.groupId) : undefined;
+    if (!group) continue;
+    if (athleteId && !wasMember(group.id, dayStart)) continue;
     out.push({
       id: exc.id,
       groupId: group.id,
@@ -190,6 +259,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, groupId?:
       done: attended.has(exc.id) || undefined,
       exceptionId: exc.id,
       note: exc.note,
+      adaptations: adaptationsOf(exc.id),
+      myPlan: athleteId ? (plansByOcc.get(exc.id) ?? []).find((p) => p.athleteId === athleteId) : undefined,
     });
   }
 

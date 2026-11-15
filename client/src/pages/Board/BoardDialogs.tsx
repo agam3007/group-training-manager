@@ -1,7 +1,9 @@
-import { useState } from "react";
-import { CalendarClock, ClipboardCheck, Pencil, RotateCcw, Trash2, X, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CalendarClock, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2, X, XCircle } from "lucide-react";
 import type { Group, SessionOccurrence, Training } from "@/shared/types";
 import { cancelSession, createExtraSession, moveSession, removeSessionException, setSessionWorkout } from "@/api/sessions";
+import type { AthletePlanBody } from "@/api/sessions";
+import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 import { fmtTime, fromInputs, toDateInput, toTimeInput } from "./boardUtils";
 
@@ -12,22 +14,73 @@ interface SessionDialogProps {
   onOpenAttendance: (occ: SessionOccurrence) => void;
   onEditWorkout: (occ: SessionOccurrence) => void;
   onRemoveWorkout: (occ: SessionOccurrence) => void;
+  /** every athlete (id + name), to label the group's members */
+  athletes: { id: string; name: string }[];
+  onSavePlan: (occ: SessionOccurrence, athleteId: string, body: AthletePlanBody) => Promise<void>;
+  onRemovePlan: (occ: SessionOccurrence, athleteId: string) => Promise<void>;
+  /** "replaced" needs the athlete's own workout: the board opens the editor */
+  onWritePlanWorkout: (occ: SessionOccurrence, athleteId: string, note?: string) => void;
 }
 
 /** Details of one session + the one-time exceptions (cancel / move). The series itself never changes. */
-export function SessionDialog({ occ, onClose, onChanged, onOpenAttendance, onEditWorkout, onRemoveWorkout }: SessionDialogProps) {
+export function SessionDialog({
+  occ,
+  onClose,
+  onChanged,
+  onOpenAttendance,
+  onEditWorkout,
+  onRemoveWorkout,
+  athletes,
+  onSavePlan,
+  onRemovePlan,
+  onWritePlanWorkout,
+}: SessionDialogProps) {
   const { t } = useLang();
   const start = new Date(occ.startTime);
   const end = new Date(occ.endTime);
   const canChange = occ.status === "regular" || occ.status === "moved";
 
-  const [choice, setChoice] = useState<"cancel" | "move">("cancel");
+  const [choice, setChoice] = useState<"" | "cancel" | "move">(""); // nothing preselected: a stray click must not cancel the session
   const [date, setDate] = useState(toDateInput(start));
   const [from, setFrom] = useState(toTimeInput(start));
   const [to, setTo] = useState(toTimeInput(end));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+
+  // ---- personal adaptations (group sessions only) ----
+  const showAdaptations = !occ.personal && occ.status !== "cancelled" && !!occ.groupId;
+  const [members, setMembers] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [planAthlete, setPlanAthlete] = useState("");
+  const [planMode, setPlanMode] = useState<"adapted" | "replaced">("adapted");
+  const [planScale, setPlanScale] = useState(80);
+  const [planNote, setPlanNote] = useState("");
+  const nameOf = (id: string) => athletes.find((a) => a.id === id)?.name ?? id;
+
+  useEffect(() => {
+    if (!showAdaptations) return;
+    getAthleteGroupsByGroupId(occ.groupId)
+      .then((links: { athleteId: string }[]) => setMembers(links.map((l) => l.athleteId)))
+      .catch(() => setMembers([]));
+  }, [occ.groupId, showAdaptations]);
+
+  const savePlan = async () => {
+    if (!planAthlete) return;
+    if (planMode === "replaced") {
+      onWritePlanWorkout(occ, planAthlete, planNote || undefined);
+      return;
+    }
+    setBusy(true);
+    try {
+      await onSavePlan(occ, planAthlete, { mode: "adapted", scale: planScale, note: planNote || undefined });
+      setAdding(false);
+      setPlanAthlete("");
+      setPlanNote("");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -43,6 +96,7 @@ export function SessionDialog({ occ, onClose, onChanged, onOpenAttendance, onEdi
 
   const apply = () =>
     run(() => {
+      if (!choice) return Promise.resolve();
       if (choice === "cancel") return cancelSession(occ.id, note || undefined);
       const s = fromInputs(date, from);
       const e = fromInputs(date, to);
@@ -79,7 +133,8 @@ export function SessionDialog({ occ, onClose, onChanged, onOpenAttendance, onEdi
             </span>
           )}
           {occ.status === "cancelled" && <span className="bd-chip bd-chip-bad">{t("board.cancelled")}</span>}
-          {occ.status === "extra" && <span className="bd-chip bd-chip-info">{t("board.extra")}</span>}
+          {occ.personal && <span className="bd-chip bd-chip-info">{t("board.personalSession")}</span>}
+          {occ.status === "extra" && !occ.personal && <span className="bd-chip bd-chip-info">{t("board.extra")}</span>}
           {occ.done && <span className="bd-chip bd-chip-ok">{t("board.attendanceDone")}</span>}
           {occ.staff?.length ? (
             occ.staff.map((s) => (
@@ -109,6 +164,62 @@ export function SessionDialog({ occ, onClose, onChanged, onOpenAttendance, onEdi
           )}
         </div>
         {occ.note && <div className="bd-note">{occ.note}</div>}
+
+        {showAdaptations && (
+          <div className="bd-adapt">
+            <div className="bd-adapt-head">
+              <b>{t("board.adaptations")}</b>
+              <button className="bd-link" onClick={() => setAdding((a) => !a)}>
+                <Plus size={13} /> {t("board.addAdaptation")}
+              </button>
+            </div>
+            {(occ.adaptations ?? []).map((a) => (
+              <div key={a.athleteId} className="bd-adapt-row">
+                <span className="bd-adapt-name">{a.athleteName || nameOf(a.athleteId)}</span>
+                <span className="bd-adapt-what">
+                  {a.mode === "adapted" ? `${t("board.adapted")} ${a.scale ?? 100}%` : `${t("board.ownWorkout")}: ${a.trainingTitle || t("board.untitled")}`}
+                  {a.note ? ` · ${a.note}` : ""}
+                </span>
+                <button className="bd-icon-btn bd-icon-sm" onClick={() => onRemovePlan(occ, a.athleteId)} aria-label={t("common.delete")}>
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+            {adding && (
+              <div className="bd-adapt-form">
+                <select value={planAthlete} onChange={(e) => setPlanAthlete(e.target.value)}>
+                  <option value="">{t("board.pickAthlete")}</option>
+                  {members.map((id) => (
+                    <option key={id} value={id}>
+                      {nameOf(id)}
+                    </option>
+                  ))}
+                </select>
+                <div className="bd-adapt-modes">
+                  <label className={planMode === "adapted" ? "sel" : ""}>
+                    <input type="radio" checked={planMode === "adapted"} onChange={() => setPlanMode("adapted")} />
+                    {t("board.modeAdapted")}
+                  </label>
+                  <label className={planMode === "replaced" ? "sel" : ""}>
+                    <input type="radio" checked={planMode === "replaced"} onChange={() => setPlanMode("replaced")} />
+                    {t("board.modeReplaced")}
+                  </label>
+                </div>
+                {planMode === "adapted" && (
+                  <label className="bd-adapt-scale">
+                    {t("board.scale")}
+                    <input type="number" min={10} max={200} step={5} value={planScale} onChange={(e) => setPlanScale(Number(e.target.value))} />
+                  </label>
+                )}
+                <input className="bd-text" placeholder={t("board.notePlaceholder")} value={planNote} onChange={(e) => setPlanNote(e.target.value)} />
+                <button className="bd-btn bd-btn-primary" disabled={busy || !planAthlete} onClick={savePlan}>
+                  {planMode === "replaced" ? t("board.writePersonal") : t("common.save")}
+                </button>
+              </div>
+            )}
+            {!(occ.adaptations ?? []).length && !adding && <div className="bd-adapt-empty">{t("board.noAdaptations")}</div>}
+          </div>
+        )}
 
         {canChange && (
           <>
@@ -153,12 +264,12 @@ export function SessionDialog({ occ, onClose, onChanged, onOpenAttendance, onEdi
         {error && <div className="bd-error">{t("board.error")}</div>}
 
         <div className="bd-dlg-actions">
-          {canChange && (
+          {canChange && choice && (
             <button className="bd-btn bd-btn-primary" disabled={busy} onClick={apply}>
               {t("board.apply")}
             </button>
           )}
-          {occ.status !== "cancelled" && (
+          {occ.status !== "cancelled" && !occ.personal && (
             <button className="bd-btn" onClick={() => onOpenAttendance(occ)}>
               <ClipboardCheck size={15} /> {t("board.openAttendance")}
             </button>
@@ -181,7 +292,10 @@ export function SessionDialog({ occ, onClose, onChanged, onOpenAttendance, onEdi
 
 interface ExtraDialogProps {
   groups: Group[];
-  defaultGroupId?: string;
+  /** the filtered athlete: the session can be a personal one for them */
+  athlete?: { id: string; name: string };
+  /** "g:<groupId>" | "a:<athleteId>" | "" */
+  defaultTarget?: string;
   /** Clicked slot on the board: date and start time come from it; length defaults to one hour. */
   defaultStart: Date;
   /** A library workout dropped on an empty slot: it goes onto the new session. */
@@ -191,9 +305,9 @@ interface ExtraDialogProps {
 }
 
 /** One-time extra session for a group (not part of its recurring schedule). */
-export function ExtraDialog({ groups, defaultGroupId, defaultStart, training, onClose, onSaved }: ExtraDialogProps) {
+export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, training, onClose, onSaved }: ExtraDialogProps) {
   const { t } = useLang();
-  const [groupId, setGroupId] = useState(defaultGroupId ?? groups[0]?.id ?? "");
+  const [target, setTarget] = useState(defaultTarget || (groups[0] ? `g:${groups[0].id}` : athlete ? `a:${athlete.id}` : ""));
   const [date, setDate] = useState(toDateInput(defaultStart));
   const [from, setFrom] = useState(toTimeInput(defaultStart));
   const [to, setTo] = useState(toTimeInput(new Date(defaultStart.getTime() + 60 * 60 * 1000)));
@@ -204,14 +318,19 @@ export function ExtraDialog({ groups, defaultGroupId, defaultStart, training, on
   const save = async () => {
     const s = fromInputs(date, from);
     const e = fromInputs(date, to);
-    if (!groupId || e <= s) {
+    if (!target || e <= s) {
       setError(true);
       return;
     }
     setBusy(true);
     setError(false);
     try {
-      const created = await createExtraSession({ groupId, startTime: s, endTime: e, title: title || undefined });
+      const created = await createExtraSession({
+        ...(target.startsWith("a:") ? { athleteId: target.slice(2) } : { groupId: target.slice(2) }),
+        startTime: s,
+        endTime: e,
+        title: title || undefined,
+      });
       if (training) await setSessionWorkout(created.id, training);
       onSaved();
     } catch {
@@ -240,9 +359,10 @@ export function ExtraDialog({ groups, defaultGroupId, defaultStart, training, on
 
         <label className="bd-field">
           <span>{t("board.group")}</span>
-          <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+            {athlete && <option value={`a:${athlete.id}`}>{`${t("board.forAthlete")}: ${athlete.name}`}</option>}
             {groups.map((g) => (
-              <option key={g.id} value={g.id}>
+              <option key={g.id} value={`g:${g.id}`}>
                 {g.name}
               </option>
             ))}
@@ -263,7 +383,7 @@ export function ExtraDialog({ groups, defaultGroupId, defaultStart, training, on
 
         {error && <div className="bd-error">{t("board.error")}</div>}
         <div className="bd-dlg-actions">
-          <button className="bd-btn bd-btn-primary" disabled={busy || !groupId} onClick={save}>
+          <button className="bd-btn bd-btn-primary" disabled={busy || !target} onClick={save}>
             {t("board.create")}
           </button>
           <button className="bd-btn" onClick={onClose}>

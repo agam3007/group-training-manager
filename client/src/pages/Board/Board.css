@@ -347,6 +347,9 @@
 .bd-ev-tight .bd-ev-name { white-space: normal; font-size: 10.5px; }
 .bd-ev-empty { font-weight: 600; color: var(--text-faint); font-style: italic; }
 .bd-ev.lib-over { box-shadow: 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.bd-ev-personal { background: color-mix(in srgb, #7C3AED 12%, var(--surface)); border-inline-start-color: #7C3AED; outline: 1.5px dashed #7C3AED; outline-offset: -2px; }
+.bd-ev-personal .bd-dot { background: #7C3AED; }
+.bd-tag-accent { background: var(--accent-dim); color: var(--accent); }
 .bd-ev-cancelled {
   background: var(--danger-bg);
   border: 1.5px dashed var(--danger);
@@ -417,6 +420,31 @@
 .bd-planned { flex-wrap: wrap; align-items: center; }
 .bd-planned b { color: var(--text); }
 .bd-planned-title { flex: 1; min-width: 0; }
+/* personal adaptations block inside the session dialog */
+.bd-adapt { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.bd-adapt-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; margin-bottom: 6px; }
+.bd-adapt-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12px; font-weight: 700; }
+.bd-adapt-name { font-weight: 800; }
+.bd-adapt-what { flex: 1; color: var(--text-muted); }
+.bd-adapt-empty { font-size: 11.5px; color: var(--text-faint); font-weight: 700; }
+.bd-adapt-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.bd-adapt-form select, .bd-adapt-form input[type="number"] {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 12.5px; font-weight: 700;
+}
+.bd-adapt-modes { display: flex; gap: 8px; flex-wrap: wrap; }
+.bd-adapt-modes label {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1.5px solid var(--border);
+  border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.bd-adapt-modes label.sel { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+.bd-adapt-scale { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
+.bd-adapt-scale input { width: 80px; }
+.bd-icon-sm { padding: 3px; border-radius: 8px; }
+.bd-popover .bd-field input {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 12.5px; font-weight: 700;
+}
 .bd-planned-actions { display: flex; gap: 12px; width: 100%; }
 .bd-link {
   display: inline-flex;
@@ -519,3 +547,8 @@
 @media (max-width: 720px) {
   .bd-weeknav { margin-inline-start: 0; }
 }
+
+.bd-pick { width: 420px; height: 70vh; display: flex; flex-direction: column; }
+.bd-pick > :last-child { flex: 1; min-height: 0; overflow-y: auto; }
+.bd-ev-adapt { color: var(--accent); }
+.bd-ev-tight .bd-ev-adapt { display: none; }

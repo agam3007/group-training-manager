@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
 import type { CalendarEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
-import { createExtraSession, getSessionsRange, moveSession, removeSessionException, removeSessionWorkout, setSessionWorkout, updateExtraSession } from "@/api/sessions";
+import { createExtraSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, removeSessionWorkout, setAthletePlan, setSessionWorkout, updateExtraSession } from "@/api/sessions";
+import type { AthletePlanBody } from "@/api/sessions";
+import { getAthletes } from "@/api/athlete";
 import { createTraining, getTrainings, updateTraining } from "@/api/training";
 import { getStaffList } from "@/api/staff";
 import Library from "@/components/calendar/components/library/Library";
@@ -39,6 +41,9 @@ export default function Board() {
   const [staffList, setStaffList] = useState<StaffListItem[]>([]);
   const [staffId, setStaffId] = useState("");
   const [sport, setSport] = useState("");
+  const [athletes, setAthletes] = useState<{ id: string; name: string }[]>([]);
+  const [athleteId, setAthleteId] = useState("");
+  const [athleteText, setAthleteText] = useState("");
 
   // filters apply on the client so every dropdown can be built from the loaded data
   const sessions = useMemo(
@@ -104,6 +109,11 @@ export default function Board() {
     getGroups()
       .then(setGroups)
       .catch(() => setFailed(true));
+    getAthletes()
+      .then((list: { id: string; name: string }[]) =>
+        setAthletes(list.map((a) => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name)))
+      )
+      .catch(() => {}); // athlete filter is optional
     getStaffList()
       .then((list) => setStaffList(list.filter((s) => s.active)))
       .catch(() => {}); // staff filter is optional: the board works without it
@@ -114,7 +124,7 @@ export default function Board() {
 
   const load = useCallback(async () => {
     try {
-      setAllSessions(await getSessionsRange(weekStart, weekEnd));
+      setAllSessions(await getSessionsRange(weekStart, weekEnd, { athleteId: athleteId || undefined }));
       setFailed(false);
     } catch (err) {
       console.error("Failed to load sessions:", err);
@@ -122,7 +132,7 @@ export default function Board() {
     } finally {
       setLoading(false);
     }
-  }, [weekStart, weekEnd]);
+  }, [weekStart, weekEnd, athleteId]);
 
   useEffect(() => {
     setLoading(true);
@@ -173,10 +183,14 @@ export default function Board() {
   // group of the filtered person; "" = ambiguous (the dialog asks)
   const targetGroupId = useMemo(() => {
     if (groupId) return groupId;
+    if (athleteId) return ""; // athlete view without a group: personal sessions (see `defaultTarget`)
     const person = staffList.find((s) => s.id === staffId);
     const ids = new Set((person?.assignments ?? []).filter((a) => !a.to).map((a) => a.groupId));
     return ids.size === 1 ? [...ids][0] : "";
-  }, [groupId, staffId, staffList]);
+  }, [groupId, athleteId, staffId, staffList]);
+  // who a new session belongs to: the group, else the filtered athlete (personal session)
+  const defaultTarget = targetGroupId ? `g:${targetGroupId}` : athleteId ? `a:${athleteId}` : "";
+  const filteredAthlete = athletes.find((a) => a.id === athleteId);
 
   const sports = useMemo(() => [...new Set(groups.map((g) => g.sport).filter(Boolean))].sort(), [groups]);
   // active filters as removable chips next to the filter button
@@ -184,6 +198,7 @@ export default function Board() {
     groupId && { key: "g", label: groups.find((g) => g.id === groupId)?.name ?? groupId, clear: () => setGroupId("") },
     staffId && { key: "s", label: staffList.find((s) => s.id === staffId)?.name ?? staffId, clear: () => setStaffId("") },
     sport && { key: "p", label: sport, clear: () => setSport("") },
+    athleteId && { key: "a", label: athletes.find((a) => a.id === athleteId)?.name ?? athleteId, clear: () => { setAthleteId(""); setAthleteText(""); } },
   ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
 
   const blankTraining = (): Training => ({
@@ -207,6 +222,35 @@ export default function Board() {
       setFailed(true);
     }
   };
+
+  // ---- personal adaptations of group sessions ----
+  const [planFor, setPlanFor] = useState<{ occ: SessionOccurrence; athleteId: string; note?: string; blank?: boolean } | null>(null);
+
+  const savePlan = async (occ: SessionOccurrence, athlete: string, body: AthletePlanBody) => {
+    try {
+      await setAthletePlan(occ.id, athlete, body);
+      await load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const removePlan = async (occ: SessionOccurrence, athlete: string) => {
+    try {
+      await removeAthletePlan(occ.id, athlete);
+      await load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const writePlanWorkout = (occ: SessionOccurrence, athlete: string, note?: string) => {
+    setSelected(null);
+    setPlanFor({ occ, athleteId: athlete, note });
+  };
+
+  // keep an open session dialog in sync after its data is reloaded
+  useEffect(() => {
+    setSelected((prev) => (prev ? allSessions.find((s) => s.id === prev.id) ?? prev : prev));
+  }, [allSessions]);
 
   const removeWorkout = async (occ: SessionOccurrence) => {
     try {
@@ -300,14 +344,14 @@ export default function Board() {
       setFailed(true);
       return;
     }
-    if (!targetGroupId) {
+    if (!defaultTarget) {
       setAdding({ start, training });
       return;
     }
     const minutes = training.duration && training.duration > 0 ? training.duration : DEFAULT_SESSION_MIN;
     try {
       const created = await createExtraSession({
-        groupId: targetGroupId,
+        ...(defaultTarget.startsWith("a:") ? { athleteId: defaultTarget.slice(2) } : { groupId: defaultTarget.slice(2) }),
         startTime: start,
         endTime: new Date(start.getTime() + minutes * 60000),
       });
@@ -396,6 +440,24 @@ export default function Board() {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="bd-field">
+                <span>{t("board.athlete")}</span>
+                <input
+                  list="bd-athletes"
+                  value={athleteText}
+                  placeholder={t("board.athletePlaceholder")}
+                  onChange={(e) => {
+                    setAthleteText(e.target.value);
+                    const match = athletes.find((a) => a.name === e.target.value);
+                    setAthleteId(match ? match.id : "");
+                  }}
+                />
+                <datalist id="bd-athletes">
+                  {athletes.map((a) => (
+                    <option key={a.id} value={a.name} />
+                  ))}
+                </datalist>
               </label>
               {sports.length > 1 && (
                 <label className="bd-field">
@@ -529,7 +591,7 @@ export default function Board() {
                         setFailed(true);
                       }
                     }}
-                    className={`bd-ev bd-ev-${occ.status} ${occ.done ? "done" : ""} ${lanes >= 3 ? "bd-ev-tight" : ""} ${libOver === occ.id ? "lib-over" : ""}`}
+                    className={`bd-ev bd-ev-${occ.status} ${occ.personal ? "bd-ev-personal" : ""} ${occ.done ? "done" : ""} ${lanes >= 3 ? "bd-ev-tight" : ""} ${libOver === occ.id ? "lib-over" : ""}`}
                     style={{
                       top,
                       height,
@@ -549,12 +611,31 @@ export default function Board() {
                     <span className="bd-ev-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
                     {occ.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
                     {occ.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}
-                    {occ.status === "extra" && <span className="bd-tag">{t("board.extra")}</span>}
+                    {occ.personal && <span className="bd-tag">{t("board.personalSession")}</span>}
+                    {occ.status === "extra" && !occ.personal && <span className="bd-tag">{t("board.extra")}</span>}
+                    {occ.myPlan?.mode === "adapted" && (
+                      <span className="bd-tag bd-tag-accent">{`${t("board.adapted")} ${occ.myPlan.scale ?? 100}%`}</span>
+                    )}
+                    {occ.myPlan?.mode === "replaced" && <span className="bd-tag bd-tag-accent">{t("board.ownWorkout")}</span>}
+                    {!athleteId && !!occ.adaptations?.length && (
+                      <span className="bd-tag bd-tag-accent">{`${occ.adaptations.length} ${t("board.adaptationsShort")}`}</span>
+                    )}
                     {occ.status !== "cancelled" &&
                       (occ.plannedTraining ? (
-                        <span className="bd-ev-plan">{occ.plannedTraining.title || t("board.untitled")}</span>
+                        <span className="bd-ev-plan">
+                          {(occ.myPlan?.mode === "replaced" ? occ.myPlan.training?.title : occ.plannedTraining.title) || t("board.untitled")}
+                        </span>
                       ) : (
                         <span className="bd-ev-plan bd-ev-empty">{t("board.noPlan")}</span>
+                      ))}
+                    {!athleteId &&
+                      occ.status !== "cancelled" &&
+                      (occ.adaptations ?? []).slice(0, 2).map((a) => (
+                        <span key={a.athleteId} className="bd-ev-plan bd-ev-adapt" title={a.note}>
+                          {`${a.athleteName.split(" ")[0]}: ${
+                            a.mode === "replaced" ? a.trainingTitle || t("board.ownWorkout") : `${t("board.adapted")} ${a.scale ?? 100}%`
+                          }`}
+                        </span>
                       ))}
                   </div>
                 );
@@ -605,6 +686,10 @@ export default function Board() {
           onOpenAttendance={openAttendance}
           onEditWorkout={editWorkout}
           onRemoveWorkout={removeWorkout}
+          athletes={athletes}
+          onSavePlan={savePlan}
+          onRemovePlan={removePlan}
+          onWritePlanWorkout={writePlanWorkout}
         />
       )}
       {toast && (
@@ -626,11 +711,58 @@ export default function Board() {
       {adding && (
         <ExtraDialog
           groups={groups}
-          defaultGroupId={targetGroupId || undefined}
+          athlete={filteredAthlete}
+          defaultTarget={defaultTarget}
           defaultStart={adding.start}
           training={adding.training}
           onClose={() => setAdding(null)}
           onSaved={changed}
+        />
+      )}
+      {planFor && !planFor.blank && (
+        <div className="bd-overlay" onMouseDown={() => setPlanFor(null)}>
+          <div className="bd-dialog bd-pick" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="bd-dlg-head">
+              <div className="bd-dlg-title">{t("board.pickWorkoutFor")}</div>
+              <button className="bd-icon-btn" onClick={() => setPlanFor(null)} aria-label={t("board.close")}>
+                <X size={16} />
+              </button>
+            </div>
+            <Library
+              trainings={trainings}
+              onAdd={() => setPlanFor({ ...planFor, blank: true })}
+              onSelect={async (tr) => {
+                const p = planFor;
+                setPlanFor(null);
+                await savePlan(p.occ, p.athleteId, { mode: "replaced", training: tr, note: p.note });
+                setSelected(p.occ);
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {planFor?.blank && (
+        <TrainingPopup
+          training={blankTraining()}
+          mode="calendarSchedule"
+          onSave={() => {}}
+          onClose={() => setPlanFor(null)}
+          onSaveOneTime={async (tr) => {
+            const p = planFor;
+            setPlanFor(null);
+            await savePlan(p.occ, p.athleteId, { mode: "replaced", training: tr, note: p.note });
+            setSelected(p.occ);
+          }}
+          onSaveLibrary={async (tr) => {
+            const p = planFor;
+            setPlanFor(null);
+            try {
+              await savePlan(p.occ, p.athleteId, { mode: "replaced", training: await saveToLibrary(tr), note: p.note });
+              setSelected(p.occ);
+            } catch {
+              setFailed(true);
+            }
+          }}
         />
       )}
       {workoutFor && (

@@ -183,10 +183,20 @@ export const sessionExtraTimeSchema = z.object({
   endTime: isoDate,
 });
 
-export const sessionExtraSchema = z.object({
-  groupId: z.string().min(1, "groupId is required"),
-  startTime: isoDate,
-  endTime: isoDate,
-  title: z.string().optional(),
+export const sessionExtraSchema = z
+  .object({
+    groupId: z.string().min(1).optional(),
+    athleteId: z.string().min(1).optional(),
+    startTime: isoDate,
+    endTime: isoDate,
+    title: z.string().optional(),
+    note: z.string().optional(),
+  })
+  .refine((v) => !!v.groupId !== !!v.athleteId, { message: "Exactly one of groupId / athleteId is required" });
+
+export const sessionAthletePlanSchema = z.object({
+  mode: z.enum(["adapted", "replaced"]),
+  scale: z.coerce.number().min(10).max(200).optional(),
   note: z.string().optional(),
+  training: z.looseObject({ id: z.string().min(1) }).optional(),
 });
