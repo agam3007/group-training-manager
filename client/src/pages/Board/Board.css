@@ -552,3 +552,50 @@
 .bd-pick > :last-child { flex: 1; min-height: 0; overflow-y: auto; }
 .bd-ev-adapt { color: var(--accent); }
 .bd-ev-tight .bd-ev-adapt { display: none; }
+
+/* ---- goals row (races / tests / camps) ---- */
+.bd-gcorner,
+.bd-ghead {
+  /* stay under the day headers while the grid scrolls (header is 38px + grid gap) */
+  position: sticky;
+  top: 42px;
+  z-index: 4;
+  background: var(--surface);
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.bd-ghead { display: flex; flex-direction: column; gap: 3px; min-height: 22px; }
+.bd-goal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: start;
+}
+.bd-goal b {
+  flex-shrink: 0;
+  min-width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 10px;
+  color: #fff;
+  background: var(--text-faint);
+}
+.bd-goal span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-goal-A { border-color: var(--danger); background: var(--danger-bg); }
+.bd-goal-A b { background: var(--danger); }
+.bd-goal-B { border-color: var(--warning); background: var(--warning-bg); }
+.bd-goal-B b { background: var(--warning); }
+.bd-goal-C b { background: var(--text-muted); }
+.bd-goal-test b { background: var(--accent); }
+.bd-goal-camp b { background: var(--success); }
+.bd-goal-goal b { background: var(--accent); }

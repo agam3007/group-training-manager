@@ -56,6 +56,19 @@ const PATCHES = [
   `CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_tenant ON session_athlete_plans(tenant_id)`,
   `CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_occ ON session_athlete_plans(occurrence_id)`,
   `CREATE INDEX IF NOT EXISTS idx_session_athlete_plans_athlete ON session_athlete_plans(athlete_id)`,
+  // doc 18 §6 — races / tests / camps / goals of a group or an athlete
+  `CREATE TABLE IF NOT EXISTS goal_events (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    owner_id   text,
+    event_date text,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_goal_events_tenant ON goal_events(tenant_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_goal_events_owner ON goal_events(owner_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_goal_events_date ON goal_events(event_date)`,
   // doc 18 — manual execution report of one session (id = occurrence id)
   `CREATE TABLE IF NOT EXISTS session_reports (
     id         text PRIMARY KEY,

@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
-import type { CalendarEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
+import { ChevronLeft, ChevronRight, Flag, SlidersHorizontal, X } from "lucide-react";
+import type { CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
 import { createExtraSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, removeSessionWorkout, setAthletePlan, setSessionWorkout, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthletes } from "@/api/athlete";
+import { getGoals } from "@/api/goals";
 import { createTraining, getTrainings, updateTraining } from "@/api/training";
 import { getStaffList } from "@/api/staff";
 import Library from "@/components/calendar/components/library/Library";
 import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
 import AttendanceSession from "@/components/attendance/AttendanceSession";
 import { useLang } from "@/i18n/LanguageContext";
-import { ExtraDialog, SessionDialog } from "./BoardDialogs";
+import { ExtraDialog, GoalDialog, SessionDialog } from "./BoardDialogs";
 import {
   DEFAULT_GROUP_COLOR,
   addDays,
@@ -21,6 +22,7 @@ import {
   placeDay,
   sameDay,
   startOfWeek,
+  toDateInput,
 } from "./boardUtils";
 import "./Board.css";
 
@@ -65,6 +67,10 @@ export default function Board() {
   );
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+
+  // races / tests / camps / goals (doc 18 §6)
+  const [goals, setGoals] = useState<GoalEvent[]>([]);
+  const [goalDlg, setGoalDlg] = useState<{ goal?: GoalEvent; date: string } | null>(null);
 
   const [selected, setSelected] = useState<SessionOccurrence | null>(null);
   const [attendance, setAttendance] = useState<CalendarEvent | null>(null);
@@ -140,6 +146,17 @@ export default function Board() {
       setLoading(false);
     }
   }, [weekStart, weekEnd, athleteId]);
+
+  const loadGoals = useCallback(async () => {
+    try {
+      setGoals(await getGoals(toDateInput(weekStart), toDateInput(addDays(weekStart, 6))));
+    } catch {
+      setGoals([]); // goals are optional: the board works without them
+    }
+  }, [weekStart]);
+  useEffect(() => {
+    loadGoals();
+  }, [loadGoals]);
 
   useEffect(() => {
     setLoading(true);
@@ -405,6 +422,20 @@ export default function Board() {
   const rangeLabel = `${weekStart.getDate()}.${weekStart.getMonth() + 1} – ${addDays(weekStart, 6).getDate()}.${addDays(weekStart, 6).getMonth() + 1}`;
   const empty = !loading && !failed && sessions.length === 0;
 
+  // goals follow the group / athlete filter (an athlete also sees the goals of the groups they train in)
+  const visibleGoals = useMemo(() => {
+    const athleteGroups = new Set(allSessions.filter((s) => s.groupId).map((s) => s.groupId));
+    return goals.filter((g) => {
+      if (groupId) return g.ownerType === "group" && g.ownerId === groupId;
+      if (athleteId) return g.ownerType === "athlete" ? g.ownerId === athleteId : athleteGroups.has(g.ownerId);
+      return true;
+    });
+  }, [goals, groupId, athleteId, allSessions]);
+  const goalsOn = (d: Date) => {
+    const key = toDateInput(d);
+    return visibleGoals.filter((g) => g.date <= key && (g.endDate ?? g.date) >= key);
+  };
+
   return (
     <div className="bd-page">
       <div className="bd-title">
@@ -412,6 +443,15 @@ export default function Board() {
         <span className="bd-chip bd-chip-info">
           <bdi dir="ltr">{rangeLabel}</bdi> · {t("board.week")} {isoWeek(addDays(weekStart, 3))}
         </span>
+
+        <button
+          className="bd-btn bd-btn-icon"
+          onClick={() => setGoalDlg({ date: toDateInput(sameDay(weekStart, startOfWeek(new Date())) ? new Date() : weekStart) })}
+          aria-label={t("goal.add")}
+          title={t("goal.add")}
+        >
+          <Flag size={16} />
+        </button>
 
         <div className="bd-filter" ref={filterRef}>
           <button
@@ -525,6 +565,27 @@ export default function Board() {
               <b>{t(`day.full.${d.getDay()}`)}</b>
             </div>
           ))}
+
+          {visibleGoals.length > 0 && (
+            <>
+              <div className="bd-gcorner" />
+              {days.map((d) => (
+                <div key={d.toISOString()} className="bd-ghead">
+                  {goalsOn(d).map((g) => (
+                    <button
+                      key={g.id}
+                      className={`bd-goal bd-goal-${g.kind === "race" ? g.priority ?? "B" : g.kind}`}
+                      onClick={() => setGoalDlg({ goal: g, date: g.date })}
+                      title={[g.title, g.location, g.distance, g.target].filter(Boolean).join(" · ")}
+                    >
+                      <b>{g.kind === "race" ? g.priority ?? "B" : t(`goal.kind.${g.kind}`).slice(0, 1)}</b>
+                      <span>{g.title}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
 
           <div className="bd-ruler">
             {hours.map((h) => (
@@ -727,6 +788,20 @@ export default function Board() {
           training={adding.training}
           onClose={() => setAdding(null)}
           onSaved={changed}
+        />
+      )}
+      {goalDlg && (
+        <GoalDialog
+          groups={groups}
+          athletes={athletes}
+          goal={goalDlg.goal}
+          defaultDate={goalDlg.date}
+          defaultOwner={groupId ? `g:${groupId}` : athleteId ? `a:${athleteId}` : ""}
+          onClose={() => setGoalDlg(null)}
+          onSaved={() => {
+            setGoalDlg(null);
+            loadGoals();
+          }}
         />
       )}
       {planFor && !planFor.blank && (

@@ -204,3 +204,23 @@ export const sessionAthletePlanSchema = z.object({
 export const sessionReportSchema = z.object({
   status: z.enum(["done", "modified", "not_done"]),
 });
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+
+export const goalEventSchema = z.object({
+  kind: z.enum(["race", "test", "camp", "goal"]),
+  priority: z.enum(["A", "B", "C"]).optional(),
+  title: z.string().trim().min(1, "title is required"),
+  date: ymd,
+  endDate: ymd.optional(),
+  sport: z.enum(["swim", "bike", "run", "triathlon"]).optional(),
+  location: z.string().optional(),
+  distance: z.string().optional(),
+  target: z.string().optional(),
+  notes: z.string().optional(),
+  ownerType: z.enum(["group", "athlete"]),
+  ownerId: z.string().min(1, "ownerId is required"),
+  plan: z.any().optional(),
+  review: z.any().optional(),
+  done: z.boolean().optional(),
+});
