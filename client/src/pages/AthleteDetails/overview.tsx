@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Calendar, Repeat, Target, TrendingUp, Trophy } from "lucide-react";
-import type { Athlete, AthleteAnalytics } from "@/shared/types";
+import type { Athlete, AthleteAnalytics, SessionOccurrence } from "@/shared/types";
+import { getSessionsRange } from "@/api/sessions";
 import { AthleteAttendancePanel, LoadPanel, ProgressPanel, rateTone } from "@/components/analytics/panels";
 import { ZonesTable } from "@/components/athletes";
 import { useLang } from "@/i18n/LanguageContext";
@@ -16,6 +18,68 @@ const secondsToTime = (sec: number) => {
   const s = Math.round(sec % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
 };
+
+const UPCOMING_DAYS = 14;
+
+/** The athlete's next sessions (their groups + personal), with their personal adaptations marked. */
+function UpcomingSessions({ athleteId }: { athleteId: string }) {
+  const { t, lang } = useLang();
+  const navigate = useNavigate();
+  const [sessions, setSessions] = useState<SessionOccurrence[] | null>(null);
+
+  useEffect(() => {
+    const from = new Date();
+    const to = new Date(from.getTime() + UPCOMING_DAYS * DAY_MS);
+    getSessionsRange(from, to, { athleteId })
+      .then((list) => setSessions(list.filter((s) => s.status !== "cancelled")))
+      .catch(() => setSessions([]));
+  }, [athleteId]);
+
+  const tag = (s: SessionOccurrence) => {
+    if (s.myPlan?.mode === "adapted") return `${t("board.adapted")} ${s.myPlan.scale ?? 100}%`;
+    if (s.myPlan?.mode === "replaced") return t("board.ownWorkout");
+    if (s.personal) return t("board.personalSession");
+    if (s.status === "moved") return t("board.moved");
+    return "";
+  };
+
+  return (
+    <section className="gd-card">
+      <div className="gd-card-head">
+        <h3>{t("ap.upcoming")}</h3>
+        <button className="ap-sport-tag" onClick={() => navigate(`/board?athlete=${encodeURIComponent(athleteId)}`)}>
+          {t("ap.openBoard")}
+        </button>
+      </div>
+      {sessions === null ? (
+        <div className="gd-empty">{t("common.loading")}</div>
+      ) : sessions.length === 0 ? (
+        <div className="gd-empty">{t("ap.noUpcoming")}</div>
+      ) : (
+        <div className="ap-upcoming">
+          {sessions.slice(0, 6).map((s) => {
+            const start = new Date(s.startTime);
+            const title = s.myPlan?.mode === "replaced" ? s.myPlan.training?.title : s.plannedTraining?.title;
+            const label = tag(s);
+            return (
+              <div key={s.id} className="ap-upcoming-row">
+                <div className="ap-upcoming-when">
+                  <b>{start.toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "numeric" })}</b>
+                  <bdi dir="ltr">{start.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", hour12: false })}</bdi>
+                </div>
+                <div className="ap-upcoming-what">
+                  <span>{s.personal ? s.title || s.groupName : s.groupName}</span>
+                  <span className="ap-upcoming-plan">{title || t("board.noPlan")}</span>
+                </div>
+                {label && <span className={`ap-upcoming-tag${s.myPlan ? " accent" : ""}`}>{label}</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
 
 /**
  * Professional overview of one athlete, in the same language as the group dashboard:
@@ -122,6 +186,7 @@ export function OverviewTab({
         </div>
 
         <div className="gd-col">
+          <UpcomingSessions athleteId={athlete.id} />
           <section className="gd-card">
             <div className="gd-card-head">
               <h3>{t("ap.workZones")}</h3>
