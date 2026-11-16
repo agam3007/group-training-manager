@@ -29,3 +29,46 @@ export interface GoalEvent {
   programId?: string;
   createdAt: string;
 }
+
+/**
+ * Race / goal planning is INDIVIDUAL (decided 2026-11-16): one plan + review per goal and athlete,
+ * even for a group race. id = `<goalId>__<athleteId>`.
+ */
+export interface GoalAthletePlan {
+  id: string;
+  goalId: string;
+  athleteId: string;
+  plan?: Goal["plan"];
+  review?: Goal["review"];
+  updatedAt: string;
+}
+
+export interface GoalParticipant {
+  athleteId: string;
+  athleteName: string;
+  plan?: Goal["plan"];
+  review?: Goal["review"];
+}
+
+/**
+ * Dashboard alert rules per race priority (org setting). A race alerts from `windowDays` before the date;
+ * the level turns warning at `warningDays` and danger at `dangerDays`.
+ */
+export interface GoalAlertRule {
+  enabled: boolean;
+  windowDays: number;
+  warningDays: number;
+  dangerDays: number;
+}
+export type GoalAlertSettings = Record<GoalPriority, GoalAlertRule>;
+
+/** An upcoming race for the dashboard alert (priorities per the alert settings). */
+export interface GoalAlert {
+  goal: GoalEvent;
+  priority: GoalPriority;
+  ownerName: string;
+  daysLeft: number;
+  level: "info" | "warning" | "danger";
+  participants: number;
+  withoutPlan: number;
+}

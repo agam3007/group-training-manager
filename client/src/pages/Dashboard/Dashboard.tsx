@@ -1,3 +1,4 @@
+import RaceAlerts from "../../components/dashboard/RaceAlerts";
 import { useState, useEffect, useCallback } from "react";
 import type { TodayTimeline } from "@/shared/types";
 import type { CalendarEvent } from "@/shared/types/calendarEvent";
@@ -152,6 +153,7 @@ export default function Dashboard() {
         </div>
 
         <aside className="dashboard-sidebar">
+          <RaceAlerts />
           <AthleteCheckins athletes={dashboardData.atRiskAthletes} />
         </aside>
       </div>

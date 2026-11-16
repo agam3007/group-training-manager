@@ -7,7 +7,7 @@ import { createAthleteGroup, deleteAthleteGroup, getMembershipHistory, transferA
 import { getGroups } from "@/api/group";
 import { AddTestModal, GoalActionModal } from "@/components/athletes";
 import { GoalDialog } from "@/components/goals/GoalDialog";
-import { updateGoal } from "@/api/goals";
+import { saveGoalAthletePlan } from "@/api/goals";
 import { useLang } from "@/i18n/LanguageContext";
 import { OverviewTab } from "./overview";
 import { DocumentsTab, DetailsTab, InjuryTab, MembershipTab, MetricsTab, ResultsTab, ZonesTab, docProblems, isInjured } from "./tabs";
@@ -125,12 +125,9 @@ export default function AthleteDetails() {
     setGoalMode(goal.date && new Date(goal.date).getTime() < Date.now() ? "review" : "plan");
   };
   const saveGoalAction = async (goalId: string, data: any) => {
-    const g: any = athlete.goals?.find((x) => x.id === goalId);
-    if (g) {
-      const { id: _id, createdAt: _c, programId: _p, type: _t, raceName: _r, ...body } = g;
-      await updateGoal(goalId, { ...body, plan: goalMode === "plan" ? data : g.plan, review: goalMode === "review" ? data : g.review });
-      await reloadAthlete();
-    }
+    // individual: saved for this athlete only, even when the race belongs to their group
+    await saveGoalAthletePlan(goalId, athlete.id, goalMode === "plan" ? { plan: data } : { review: data });
+    await reloadAthlete();
     setActiveGoal(null);
     setGoalMode(null);
   };

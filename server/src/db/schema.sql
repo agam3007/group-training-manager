@@ -326,6 +326,30 @@ CREATE INDEX IF NOT EXISTS idx_goal_events_tenant ON goal_events(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_goal_events_owner ON goal_events(owner_id);
 CREATE INDEX IF NOT EXISTS idx_goal_events_date ON goal_events(event_date);
 
+-- ---------- GOAL ATHLETE PLANS (doc 18 §6: individual race plan + review per goal and athlete) ----------
+CREATE TABLE IF NOT EXISTS goal_athlete_plans (
+  id         text PRIMARY KEY,
+  tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  goal_id    text,
+  athlete_id text,
+  data       jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_goal_athlete_plans_tenant ON goal_athlete_plans(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_goal_athlete_plans_goal ON goal_athlete_plans(goal_id);
+CREATE INDEX IF NOT EXISTS idx_goal_athlete_plans_athlete ON goal_athlete_plans(athlete_id);
+
+-- ---------- APP SETTINGS (org-level settings, one document per key, e.g. "goal-alerts") ----------
+CREATE TABLE IF NOT EXISTS app_settings (
+  id         text PRIMARY KEY,
+  tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  data       jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_app_settings_tenant ON app_settings(tenant_id);
+
 -- ---------- SESSION REPORTS (doc 18: manual execution report of one session; id = occurrence id) ----------
 CREATE TABLE IF NOT EXISTS session_reports (
   id            text PRIMARY KEY,

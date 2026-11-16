@@ -224,3 +224,21 @@ export const goalEventSchema = z.object({
   review: z.any().optional(),
   done: z.boolean().optional(),
 });
+
+const textMap = z.record(z.string(), z.string());
+export const goalAthletePlanSchema = z.object({
+  plan: textMap.optional(),
+  review: textMap.optional(),
+});
+
+const alertRule = z
+  .object({
+    enabled: z.boolean(),
+    windowDays: z.coerce.number().int().min(1).max(365),
+    warningDays: z.coerce.number().int().min(0).max(365),
+    dangerDays: z.coerce.number().int().min(0).max(365),
+  })
+  .refine((r) => r.dangerDays <= r.warningDays && r.warningDays <= r.windowDays, {
+    message: "Expected dangerDays <= warningDays <= windowDays",
+  });
+export const goalAlertSettingsSchema = z.object({ A: alertRule, B: alertRule, C: alertRule });

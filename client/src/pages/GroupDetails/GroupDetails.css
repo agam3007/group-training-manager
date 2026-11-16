@@ -359,3 +359,5 @@
     grid-template-columns: 1fr;
   }
 }
+.gd-goal-click { cursor: pointer; }
+.gd-goal-click:hover { background: var(--surface-hover); }

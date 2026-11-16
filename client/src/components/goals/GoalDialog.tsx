@@ -4,6 +4,7 @@ import type { GoalEvent, GoalKind, GoalPriority, Group } from "@/shared/types";
 import { createGoal, deleteGoal, updateGoal } from "@/api/goals";
 import type { GoalInput } from "@/api/goals";
 import { useLang } from "@/i18n/LanguageContext";
+import { GoalAthletesDialog } from "./GoalAthletesDialog";
 // uses the board's dialog styles (bd-*), loaded globally with the app
 
 interface GoalDialogProps {
@@ -46,6 +47,7 @@ export function GoalDialog({ groups = [], athletes = [], fixedOwner, goal, defau
   const [target, setTarget] = useState(goal?.target ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [planning, setPlanning] = useState(false);
 
   const save = async () => {
     if (!title.trim() || !date || !owner || (endDate && endDate < date)) {
@@ -91,6 +93,9 @@ export function GoalDialog({ groups = [], athletes = [], fixedOwner, goal, defau
       setBusy(false);
     }
   };
+
+  // one popup at a time: planning per athlete replaces this dialog
+  if (planning && goal) return <GoalAthletesDialog goal={goal} onClose={() => setPlanning(false)} />;
 
   return (
     <div className="bd-overlay" onMouseDown={onClose}>
@@ -173,6 +178,11 @@ export function GoalDialog({ groups = [], athletes = [], fixedOwner, goal, defau
           <button className="bd-btn bd-btn-primary" disabled={busy} onClick={save}>
             {goal ? t("common.save") : t("board.create")}
           </button>
+          {goal && (
+            <button className="bd-btn" disabled={busy} onClick={() => setPlanning(true)}>
+              {t("goal.planFor")}
+            </button>
+          )}
           {goal && (
             <button className="bd-btn bd-btn-danger" disabled={busy} onClick={remove}>
               <Trash2 size={15} /> {t("common.delete")}

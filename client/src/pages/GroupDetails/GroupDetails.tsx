@@ -11,6 +11,7 @@ import { useLang } from "@/i18n/LanguageContext";
 import { AttendancePanel, LoadPanel, ProgressPanel, rateTone } from "@/components/analytics/panels";
 import { AddAthletesDialog, EditGroupDialog } from "./dialogs";
 import { GoalDialog } from "@/components/goals/GoalDialog";
+import { GoalAthletesDialog } from "@/components/goals/GoalAthletesDialog";
 import "./GroupDetails.css";
 
 const DEFAULT_COLOR = "#2563EB";
@@ -31,6 +32,7 @@ export default function GroupDetails() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingGoal, setAddingGoal] = useState(false);
+  const [planningGoal, setPlanningGoal] = useState<any>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -228,7 +230,7 @@ export default function GroupDetails() {
             {goals.map((g) => {
               const left = daysLeft(g.date);
               return (
-                <div className="gd-goal" key={g.id}>
+                <div className="gd-goal gd-goal-click" key={g.id} onClick={() => setPlanningGoal(g)} title={t("goal.planFor")}>
                   <div className="gd-goal-main">
                     <div className="gd-goal-title">{(g as { priority?: string }).priority ? `${(g as { priority?: string }).priority} · ` : ""}{g.title}</div>
                     <div className="gd-goal-sub">
@@ -247,6 +249,7 @@ export default function GroupDetails() {
 
       {editing && <EditGroupDialog group={group} onSave={saveGroup} onClose={() => setEditing(false)} />}
       {adding && <AddAthletesDialog all={everyone} members={athletes} onAdd={addAthletes} onClose={() => setAdding(false)} />}
+      {planningGoal && <GoalAthletesDialog goal={planningGoal} onClose={() => setPlanningGoal(null)} />}
       {addingGoal && (
         <GoalDialog
           fixedOwner={{ type: "group", id: group.id }}
