@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowRight, Calendar, Pencil, Plus, Target, TrendingUp, UserMinus, Users } from "lucide-react";
-import type { Athlete, Goal, Group, GroupAnalytics } from "@/shared/types";
+import type { Athlete, Group, GroupAnalytics } from "@/shared/types";
 import { getGroup, getGroupAnalytics, updateGroup } from "@/api/group";
 import { getAthlete, getAthletes } from "@/api/athlete";
 import { createAthleteGroup, deleteAthleteGroup, getAthleteGroupsByGroupId } from "@/api/athleteGroup";
@@ -9,7 +9,8 @@ import { NotesPanel } from "@/components/shared";
 import { groupLabel } from "@/components/groups/labels";
 import { useLang } from "@/i18n/LanguageContext";
 import { AttendancePanel, LoadPanel, ProgressPanel, rateTone } from "@/components/analytics/panels";
-import { AddAthletesDialog, AddGoalDialog, EditGroupDialog } from "./dialogs";
+import { AddAthletesDialog, EditGroupDialog } from "./dialogs";
+import { GoalDialog } from "@/components/goals/GoalDialog";
 import "./GroupDetails.css";
 
 const DEFAULT_COLOR = "#2563EB";
@@ -78,8 +79,9 @@ export default function GroupDetails() {
     await load();
   };
 
-  const addGoal = async (goal: Goal) => {
-    setGroup(await updateGroup(group.id, { ...group, goals: [...(group.goals ?? []), goal] }));
+  // goals are goal_events (doc 18 §6): the dialog writes through /goals, then the group is reloaded
+  const goalSaved = async () => {
+    setGroup(await getGroup(group.id));
     setAddingGoal(false);
   };
 
@@ -228,7 +230,7 @@ export default function GroupDetails() {
               return (
                 <div className="gd-goal" key={g.id}>
                   <div className="gd-goal-main">
-                    <div className="gd-goal-title">{g.title}</div>
+                    <div className="gd-goal-title">{(g as { priority?: string }).priority ? `${(g as { priority?: string }).priority} · ` : ""}{g.title}</div>
                     <div className="gd-goal-sub">
                       {[g.location, g.date && new Date(g.date).toLocaleDateString(lang)].filter(Boolean).join(" · ")}
                     </div>
@@ -245,7 +247,14 @@ export default function GroupDetails() {
 
       {editing && <EditGroupDialog group={group} onSave={saveGroup} onClose={() => setEditing(false)} />}
       {adding && <AddAthletesDialog all={everyone} members={athletes} onAdd={addAthletes} onClose={() => setAdding(false)} />}
-      {addingGoal && <AddGoalDialog onSave={addGoal} onClose={() => setAddingGoal(false)} />}
+      {addingGoal && (
+        <GoalDialog
+          fixedOwner={{ type: "group", id: group.id }}
+          defaultDate={new Date().toISOString().slice(0, 10)}
+          onClose={() => setAddingGoal(false)}
+          onSaved={goalSaved}
+        />
+      )}
     </div>
   );
 }

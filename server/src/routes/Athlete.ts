@@ -4,13 +4,14 @@ import { validate } from "../validation/middleware";
 import { athleteCreateSchema, athleteUpdateSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
 import { getAthleteAnalytics } from "../services/athleteAnalyticsService";
+import { attachGoals, deleteGoalsOf } from "../services/goalService";
 
 const router = Router();
 
 // GET all athletes
 router.get("/", async (_req, res) => {
   logger.info("GET /athletes");
-  res.json(await listDocs("athletes"));
+  res.json(await attachGoals(await listDocs("athletes"), "athlete"));
 });
 
 // GET athlete by ID
@@ -37,7 +38,7 @@ router.get("/:id", async (req, res) => {
     });
   }
 
-  res.json(athlete);
+  res.json((await attachGoals([athlete], "athlete"))[0]);
 });
 
 // GET athletes by group
@@ -97,7 +98,7 @@ router.put("/:id", validate(athleteUpdateSchema), async (req, res) => {
   const updatedAthlete = {
     ...existing,
     ...req.body,
-    goals: req.body.goals ?? existing.goals,
+    goals: existing.goals, // goals live in goal_events now (PUT /goals)
     tests: req.body.tests ?? existing.tests,
     zones: req.body.zones ?? existing.zones,
   };
@@ -122,6 +123,7 @@ router.delete("/:id", async (req, res) => {
   }
 
   await deleteDoc("athletes", id);
+  await deleteGoalsOf(id);
 
   res.json({ message: "Athlete deleted", athlete: existing });
 });

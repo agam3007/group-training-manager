@@ -384,7 +384,7 @@ export function ResultsTab({
           return (
             <div className="ap-goal" key={g.id}>
               <div className="ap-goal-main">
-                <div className="ap-strong">{g.title}</div>
+                <div className="ap-strong">{g.priority ? `${g.priority} · ` : ""}{g.title}</div>
                 <div className="ap-muted">
                   {[g.type === "race" ? g.raceName : null, g.location, g.date && new Date(g.date).toLocaleDateString(lang)].filter(Boolean).join(" · ")}
                 </div>

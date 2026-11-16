@@ -5,7 +5,9 @@ import type { Athlete, AthleteAnalytics, AthleteDocument, AthleteMeasurement, At
 import { deleteAthlete, getAthlete, getAthleteAnalytics, updateAthlete } from "@/api/athlete";
 import { createAthleteGroup, deleteAthleteGroup, getMembershipHistory, transferAthlete } from "@/api/athleteGroup";
 import { getGroups } from "@/api/group";
-import { AddGoalModal, AddTestModal, GoalActionModal } from "@/components/athletes";
+import { AddTestModal, GoalActionModal } from "@/components/athletes";
+import { GoalDialog } from "@/components/goals/GoalDialog";
+import { updateGoal } from "@/api/goals";
 import { useLang } from "@/i18n/LanguageContext";
 import { OverviewTab } from "./overview";
 import { DocumentsTab, DetailsTab, InjuryTab, MembershipTab, MetricsTab, ResultsTab, ZonesTab, docProblems, isInjured } from "./tabs";
@@ -115,16 +117,20 @@ export default function AthleteDetails() {
   const patch = async (data: Partial<Athlete>) => setAthlete(await updateAthlete(athlete.id, { ...athlete, ...data }));
 
   const addTest = (test: any) => patch({ tests: [...(athlete.tests ?? []), test], zones: { ...athlete.zones, [test.sport]: test.zones } });
-  const addGoal = (goal: any) => patch({ goals: [...(athlete.goals ?? []), goal] });
+  // goals are goal_events (doc 18 §6): written through /goals, then the athlete is reloaded
+  const reloadAthlete = async () => setAthlete(await getAthlete(athlete.id));
 
   const openGoal = (goal: any) => {
     setActiveGoal(goal);
     setGoalMode(goal.date && new Date(goal.date).getTime() < Date.now() ? "review" : "plan");
   };
   const saveGoalAction = async (goalId: string, data: any) => {
-    await patch({
-      goals: athlete.goals?.map((g) => (g.id === goalId ? { ...g, plan: goalMode === "plan" ? data : g.plan, review: goalMode === "review" ? data : g.review } : g)),
-    });
+    const g: any = athlete.goals?.find((x) => x.id === goalId);
+    if (g) {
+      const { id: _id, createdAt: _c, programId: _p, type: _t, raceName: _r, ...body } = g;
+      await updateGoal(goalId, { ...body, plan: goalMode === "plan" ? data : g.plan, review: goalMode === "review" ? data : g.review });
+      await reloadAthlete();
+    }
     setActiveGoal(null);
     setGoalMode(null);
   };
@@ -287,11 +293,13 @@ export default function AthleteDetails() {
         />
       )}
       {showGoal && (
-        <AddGoalModal
+        <GoalDialog
+          fixedOwner={{ type: "athlete", id: athlete.id }}
+          defaultDate={new Date().toISOString().slice(0, 10)}
           onClose={() => setShowGoal(false)}
-          onAdd={(goal) => {
-            addGoal(goal);
+          onSaved={() => {
             setShowGoal(false);
+            reloadAthlete();
           }}
         />
       )}

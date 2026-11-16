@@ -4,6 +4,7 @@ import { validate } from "../validation/middleware";
 import { groupCreateSchema, groupUpdateSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
 import { getGroupAnalytics } from "../services/groupAnalyticsService";
+import { attachGoals, deleteGoalsOf } from "../services/goalService";
 
 const router = Router();
 
@@ -26,13 +27,13 @@ router.get("/:id", async (req, res) => {
   }
 
   logger.info(`GET /groups/${id}`);
-  res.json(group);
+  res.json((await attachGoals([group], "group"))[0]);
 });
 
 // GET all groups
 router.get("/", async (_req, res) => {
   logger.info("GET /groups");
-  res.json(await listDocs("groups"));
+  res.json(await attachGoals(await listDocs("groups"), "group"));
 });
 
 // CREATE group
@@ -64,7 +65,7 @@ router.put("/:id", validate(groupUpdateSchema), async (req, res) => {
     return res.status(404).json({ message: "Group not found" });
   }
 
-  const updatedGroup = { ...existing, ...req.body, id };
+  const updatedGroup = { ...existing, ...req.body, id, goals: existing.goals }; // goals live in goal_events now
 
   await upsertDoc("groups", id, updatedGroup);
 
@@ -85,6 +86,7 @@ router.delete("/:id", async (req, res) => {
   }
 
   await deleteDoc("groups", id);
+  await deleteGoalsOf(id);
 
   logger.info(`Group deleted: ${existing.name}`);
 

@@ -13,7 +13,8 @@ import Library from "@/components/calendar/components/library/Library";
 import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
 import AttendanceSession from "@/components/attendance/AttendanceSession";
 import { useLang } from "@/i18n/LanguageContext";
-import { ExtraDialog, GoalDialog, SessionDialog } from "./BoardDialogs";
+import { ExtraDialog, SessionDialog } from "./BoardDialogs";
+import { GoalDialog } from "@/components/goals/GoalDialog";
 import {
   DEFAULT_GROUP_COLOR,
   addDays,
