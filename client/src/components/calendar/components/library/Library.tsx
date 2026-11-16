@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Training, Folder } from "@/shared/types";
 import { getFolders, createFolder } from "@/api/folder";
 import { updateTraining } from "@/api/training";
+import { useLang } from "@/i18n/LanguageContext";
 import "./Library.css";
 
 interface Props {
@@ -11,7 +12,14 @@ interface Props {
   onUpdateTraining?: (training: Training) => void;
 }
 
+type SportFilter = "" | "swim" | "bike" | "run" | "multi";
+
+const sportOf = (t: Training): SportFilter =>
+  new Set((t.steps ?? []).map((s) => s.sport ?? t.type)).size > 1 ? "multi" : t.type;
+
 export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }: Props) {
+  const { t: tr } = useLang();
+  const [sportFilter, setSportFilter] = useState<SportFilter>("");
   const [search, setSearch] = useState("");
   const [folders, setFolders] = useState<Folder[]>([]);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -58,9 +66,10 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
 
   const filteredTrainings = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-    if (!normalizedSearch) return trainings;
+    const bySport = sportFilter ? trainings.filter((x) => sportOf(x) === sportFilter) : trainings;
+    if (!normalizedSearch) return bySport;
 
-    return trainings.filter((training) => {
+    return bySport.filter((training) => {
       const title = training.title?.toLowerCase() || "";
       const description = training.description?.toLowerCase() || "";
       return (
@@ -69,7 +78,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
         training.type.toLowerCase().includes(normalizedSearch)
       );
     });
-  }, [trainings, search]);
+  }, [trainings, search, sportFilter]);
 
   const trainingsByFolder = useMemo(() => {
     const grouped: Record<string, Training[]> = { __unsorted: [] };
@@ -144,22 +153,22 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
         <div className="library-top">
           <input
             className="library-search"
-            placeholder="Search training..."
+            placeholder={tr("lib.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
 
           <div className="library-add-wrapper">
-            <button className="library-add" onClick={() => setShowAddMenu(!showAddMenu)} title="Create training or folder">
+            <button className="library-add" onClick={() => setShowAddMenu(!showAddMenu)} title={tr("lib.addTitle")}>
               +
             </button>
             {showAddMenu && (
               <div className="library-add-menu">
                 <button className="library-add-menu-item" onClick={handleNewTraining}>
-                  📋 New Training
+                  📋 {tr("lib.newTraining")}
                 </button>
                 <button className="library-add-menu-item" onClick={handleNewFolder}>
-                  📁 New Folder
+                  📁 {tr("lib.newFolder")}
                 </button>
               </div>
             )}
@@ -171,7 +180,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
             <input
               autoFocus
               className="library-folder-input"
-              placeholder="Folder name"
+              placeholder={tr("lib.folderName")}
               value={newFolderInput}
               onChange={(e) => setNewFolderInput(e.target.value)}
               onKeyDown={(e) => {
@@ -182,13 +191,21 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
             />
           </div>
         )}
+        <div className="library-chips">
+          {(["", "swim", "bike", "run", "multi"] as SportFilter[]).map((f) => (
+            <button key={f || "all"} className={`library-chip${sportFilter === f ? " active" : ""}`} onClick={() => setSportFilter(f)}>
+              {f ? `${getIcon(f)} ` : ""}
+              {tr(f ? `lib.sport.${f}` : "lib.all")}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="library-list">
         {[
           {
             key: "__unsorted",
-            label: "Unsorted",
+            label: tr("lib.unsorted"),
             list: trainingsByFolder.__unsorted,
             isFolder: false,
           },
@@ -252,7 +269,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
                   {group.isFolder ? "📁" : "🗂️"} {group.label} ({group.list.length})
                 </span>
 
-                <span>{isOpen ? "▾" : "▸"}</span>
+                <span className="library-caret">{isOpen ? "▾" : "▸"}</span>
               </div>
               {isOpen && (
                 <div className="library-group-items">
@@ -270,9 +287,19 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
                       onDragEnd={() => setDragOverTarget(null)}
                       onClick={() => onSelect(t)}
                     >
-                      <span className="library-icon">{getIcon(new Set((t.steps ?? []).map((s) => s.sport ?? t.type)).size > 1 ? "multi" : t.type)}</span>
-
-                      <span>{t.title || "Untitled"}</span>
+                      <span className="library-icon">{getIcon(sportOf(t))}</span>
+                      <div className="library-item-body">
+                        <span className="library-item-title">{t.title || tr("lib.untitled")}</span>
+                        <span className="library-item-meta">
+                          {[
+                            t.duration ? `${t.duration} ${tr("lib.min")}` : "",
+                            sportOf(t) === "multi" ? tr("lib.sport.multi") : "",
+                            t.steps?.length ? `${t.steps.length} ${tr("lib.steps")}` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>
