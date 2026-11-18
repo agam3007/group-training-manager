@@ -244,15 +244,15 @@ function buildDailyPlanFromScheduledWorkouts(
     const entry: CalendarEntry = {
       id: workout.id,
       creationDate: new Date(),
-      title: training?.title || (workout.workoutLibraryId ? "Scheduled Workout" : "Planned Workout"),
+      title: training?.title || (workout.workoutLibraryId ? "Scheduled Workout" : workout.focus || "Planned Workout"),
       description: training?.description || "",
-      type: training?.type || "run",
+      type: training?.type || workout.sport || "run",
       steps: training?.steps || [],
       notes: training?.notes || "",
       isPlaceholder: !workout.workoutLibraryId && !training,
-      plannedDurationMins: training ? undefined : undefined,
-      plannedZoneDistribution: training ? undefined : undefined,
-      plannedSport: training?.type || "run",
+      plannedDurationMins: training ? undefined : workout.plannedMinutes,
+      plannedZoneDistribution: training ? undefined : workout.plannedZoneDistribution,
+      plannedSport: training ? training.type : workout.plannedSport || workout.sport || "run",
       color: workout.workoutLibraryId || training ? undefined : "#60a5fa",
     };
 
@@ -388,6 +388,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
     type: "swim" as Training["type"],
     plannedDurationMins: 60,
     plannedZoneDistribution: { Z2: 100 } as Record<string, number>,
+    focus: "",
   });
   
   const [selectedTraining, setSelectedTraining] = useState<Training | null>(null);
@@ -647,12 +648,18 @@ function ProgramCalendarView({ program, onClose }: Props) {
         programId: program.id,
         plannedWeekId: getPlannedWeekId(weekData.week),
         workoutLibraryId: "",
+        sport: quickAddData.type as "swim" | "run" | "bike",
+        plannedSport: quickAddData.plannedSport,
+        plannedMinutes: quickAddData.plannedDurationMins,
+        plannedZoneDistribution: quickAddData.plannedZoneDistribution,
+        focus: quickAddData.focus.trim() || undefined,
         weekNumber: getWeekNumberFromWeekStart(weekData.week),
         dayOfWeek: quickAddTarget.dayIndex + 1,
         status: "Planned",
       });
       setScheduledWorkouts((prev) => [...prev, createdWorkout]);
       setQuickAddTarget(null);
+      setQuickAddData((prev) => ({ ...prev, focus: "" }));
     } catch (error) {
       console.error("Failed to create scheduled workout", error);
       alert("Could not add placeholder workout. Please try again.");
@@ -1236,6 +1243,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
                                   type: "swim",
                                   plannedDurationMins: 60,
                                   plannedZoneDistribution: { Z2: 100 },
+                                  focus: "",
                                 });
                               }}
                             >
@@ -1331,6 +1339,16 @@ function ProgramCalendarView({ program, onClose }: Props) {
               />
             </div>
             
+            <div className="quick-add-row">
+              <label>What should it be (optional)</label>
+              <input
+                type="text"
+                value={quickAddData.focus}
+                placeholder="e.g. Z4 intervals"
+                onChange={e => setQuickAddData(prev => ({ ...prev, focus: e.target.value }))}
+              />
+            </div>
+
             <div className="quick-add-row zone-dist-row">
               <label>Zone Distribution (%)</label>
               <div className="zone-dist-inputs">

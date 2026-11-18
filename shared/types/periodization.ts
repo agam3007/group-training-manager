@@ -143,6 +143,13 @@ export interface ScheduledWorkout {
   plannedWeekId: string;
   workoutLibraryId: string;
   trainingSnapshot?: TrainingSnapshot;
+  /** for an empty slot (no workout yet): what the session should be, so the board can show it */
+  sport?: "swim" | "run" | "bike";
+  plannedMinutes?: number;
+  plannedZoneDistribution?: Record<string, number>;
+  /** the plan editor's label (Swim / Bike / Run / Brick / Strength); `sport` is its swim/run/bike mapping */
+  plannedSport?: string;
+  focus?: string; // free text, e.g. "intervals Z4"
   weekNumber: number;
   dayOfWeek: number; // 1-7
   date?: string;
@@ -171,4 +178,6 @@ export interface ProgramWeekContext {
   targetDistribution?: ZoneDistribution;
   focus?: string;
   anchors: { id: string; title: string; kind: string; priority?: string; date: string; daysLeft: number }[];
+  /** the week's empty slots in the plan ("a session here, content to be filled"): shown on the board as placeholders */
+  skeleton: { id: string; date: string; dayOfWeek: number; sport?: "swim" | "run" | "bike"; plannedMinutes?: number; focus?: string }[];
 }

@@ -40,6 +40,13 @@ const WORKOUTS: [number, string][][] = [
   [[1, ""], [4, ""]],
 ];
 
+// what the empty slots should become (shown on the board as the week skeleton)
+const EMPTY_SLOTS: Record<string, { sport: "swim" | "run" | "bike"; plannedMinutes: number; focus: string }> = {
+  "5-4": { sport: "bike", plannedMinutes: 90, focus: "אינטרוולים Z4" },
+  "6-1": { sport: "swim", plannedMinutes: 60, focus: "טכניקה + קצב תחרות" },
+  "6-4": { sport: "run", plannedMinutes: 40, focus: "ריצה קלה לפני התחרות" },
+};
+
 (async () => {
   const tenantId = await getTenantId();
   const groups: any[] = await listDocs("groups");
@@ -92,9 +99,10 @@ const WORKOUTS: [number, string][][] = [
   const scheduled: { id: string; week: number; day: number; libId: string }[] = [];
   WORKOUTS.forEach((days, i) => days.forEach(([day, libId]) => scheduled.push({ id: `demo-sw-${i + 1}-${day}`, week: i + 1, day, libId })));
   for (const s of scheduled) {
+    const hint = s.libId ? {} : EMPTY_SLOTS[`${s.week}-${s.day}`] ?? {};
     docs.push({
       table: "scheduled_workouts", id: s.id,
-      doc: { id: s.id, programId: PROGRAM_ID, plannedWeekId: weekIdByNumber.get(s.week), workoutLibraryId: s.libId, weekNumber: s.week, dayOfWeek: s.day, status: "Planned" },
+      doc: { id: s.id, programId: PROGRAM_ID, plannedWeekId: weekIdByNumber.get(s.week), workoutLibraryId: s.libId, ...hint, weekNumber: s.week, dayOfWeek: s.day, status: "Planned" },
     });
     // "Apply program": one assignment per athlete of the group, on the program's weekday at the group's usual time
     const date = new Date(START);

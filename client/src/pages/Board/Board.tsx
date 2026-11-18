@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Flag, SlidersHorizontal, X } from "lucide-react";
 import type { CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
@@ -15,7 +15,7 @@ import AttendanceSession from "@/components/attendance/AttendanceSession";
 import { useLang } from "@/i18n/LanguageContext";
 import { ExtraDialog, SessionDialog } from "./BoardDialogs";
 import { GoalDialog } from "@/components/goals/GoalDialog";
-import ProgramBar from "./ProgramBar";
+import ProgramBar, { type SkeletonSlot } from "./ProgramBar";
 import {
   DEFAULT_GROUP_COLOR,
   addDays,
@@ -39,11 +39,13 @@ const DEFAULT_SCROLL_HOUR = 15; // where the view opens when the week has no ses
 
 export default function Board() {
   const { t, dir } = useLang();
+  const navigate = useNavigate();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [groups, setGroups] = useState<Group[]>([]);
   // deep links from the old calendar: /board?group=<id> and /board?athlete=<id>
   const [params] = useSearchParams();
   const [groupId, setGroupId] = useState(params.get("group") ?? "");
+  const [skeleton, setSkeleton] = useState<SkeletonSlot[]>([]); // empty slots of the season plan
   const [allSessions, setAllSessions] = useState<SessionOccurrence[]>([]);
   const [staffList, setStaffList] = useState<StaffListItem[]>([]);
   const [staffId, setStaffId] = useState("");
@@ -548,7 +550,7 @@ export default function Board() {
       </div>
       <div className="bd-sub">{t("board.subtitle")}</div>
       {(groupId || athleteId) && (
-        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} sessions={sessions} />
+        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} sessions={sessions} onSkeleton={setSkeleton} />
       )}
 
       {failed && <div className="bd-banner bd-banner-bad">{t("board.loadFailed")}</div>}
@@ -571,11 +573,19 @@ export default function Board() {
             </div>
           ))}
 
-          {visibleGoals.length > 0 && (
+          {(visibleGoals.length > 0 || skeleton.length > 0) && (
             <>
               <div className="bd-gcorner" />
               {days.map((d) => (
                 <div key={d.toISOString()} className="bd-ghead">
+                  {skeleton
+                    .filter((k) => k.date === toDateInput(d))
+                    .map((k) => (
+                      <button key={k.id} className="bd-skel" onClick={() => navigate("/training-plans/calendar")} title={t("plan.skeletonHint")}>
+                        <b>{[k.sport ? t(`lib.sport.${k.sport}`) : null, k.plannedMinutes ? `${k.plannedMinutes} ${t("plan.min")}` : null].filter(Boolean).join(" · ") || t("plan.skeleton")}</b>
+                        <span>{k.focus || t("plan.skeleton")}</span>
+                      </button>
+                    ))}
                   {goalsOn(d).map((g) => (
                     <button
                       key={g.id}

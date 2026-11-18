@@ -623,3 +623,18 @@
 .bd-program-bar i { display: block; height: 100%; background: var(--accent); }
 .bd-program-anchor { padding: 1px 10px; border-radius: 999px; background: var(--warning-bg); color: var(--warning); }
 .bd-program-anchor.a { background: var(--danger-bg); color: var(--danger); }
+
+.bd-skel {
+  border: 1px dashed var(--border-strong, var(--border));
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm, 6px);
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+}
+.bd-skel b { color: var(--text); font-weight: 600; }
+.bd-skel:hover { border-color: var(--accent); color: var(--accent); }

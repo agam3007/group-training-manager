@@ -7,6 +7,8 @@ import { getProgramContext } from "@/api/program";
 import { useLang } from "@/i18n/LanguageContext";
 import { toDateInput, addDays } from "./boardUtils";
 
+export type SkeletonSlot = ProgramWeekContext["skeleton"][number];
+
 const hours = (n: number) => (Math.round(n * 10) / 10).toString();
 
 /** Planned length of the week's sessions: the workout's duration when it has one, else the session length. */
@@ -27,10 +29,13 @@ export default function ProgramBar({
   owner,
   weekStart,
   sessions,
+  onSkeleton,
 }: {
   owner: { type: "group" | "athlete"; id: string };
   weekStart: Date;
   sessions: SessionOccurrence[];
+  /** the plan's empty slots of this week, for the board to draw as placeholders */
+  onSkeleton?: (slots: SkeletonSlot[]) => void;
 }) {
   const { t } = useLang();
   const navigate = useNavigate();
@@ -40,11 +45,21 @@ export default function ProgramBar({
   useEffect(() => {
     let live = true;
     getProgramContext(owner.type, owner.id, midWeek)
-      .then((c) => live && setContexts(c))
-      .catch(() => live && setContexts([])); // optional: the board works without a plan
+      .then((c) => {
+        if (!live) return;
+        setContexts(c);
+        onSkeleton?.(c.flatMap((x) => x.skeleton ?? []));
+      })
+      .catch(() => {
+        if (!live) return;
+        setContexts([]); // optional: the board works without a plan
+        onSkeleton?.([]);
+      });
     return () => {
       live = false;
+      onSkeleton?.([]);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner.type, owner.id, midWeek]);
 
   if (contexts.length === 0) return null;

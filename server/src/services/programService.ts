@@ -7,7 +7,7 @@
  */
 import { listDocs, getDoc, upsertDoc, deleteDoc, query, getTenantId } from "../db";
 import { daysUntil } from "./goalService";
-import type { Program, ProgramMesoBlock, PlannedWeek, ProgramWeekContext, GoalEvent, MacroEvent } from "@shared/types";
+import type { Program, ProgramMesoBlock, PlannedWeek, ScheduledWorkout, ProgramWeekContext, GoalEvent, MacroEvent } from "@shared/types";
 
 const DAY_MS = 86_400_000;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
@@ -147,6 +147,17 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
     .slice(0, 3)
     .map((g) => ({ id: g.id, title: g.title, kind: g.kind, priority: g.priority, date: g.date, daysLeft: daysUntil(g.date, now) }));
 
+  // the plan's empty slots of this week (a scheduled workout without content) = the week skeleton
+  const scheduled = (await listDocs("scheduled_workouts")) as ScheduledWorkout[];
+  const skeleton = scheduled
+    .filter((w) => w.programId === program.id && w.weekNumber === n && !w.workoutLibraryId && !w.trainingSnapshot)
+    .map((w) => {
+      const d = new Date(start);
+      d.setDate(d.getDate() + (n - 1) * 7 + (w.dayOfWeek - 1));
+      return { id: w.id, date: ymd(d), dayOfWeek: w.dayOfWeek, sport: w.sport, plannedMinutes: w.plannedMinutes, focus: w.focus };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+
   return {
     programId: program.id,
     programName: program.name,
@@ -164,6 +175,7 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
     targetDistribution: week?.targetDistribution,
     focus: week?.focus,
     anchors,
+    skeleton,
   };
 }
 
