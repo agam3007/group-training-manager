@@ -9,6 +9,8 @@ export interface Program {
   name: string;
   assigneeType: "Group" | "Individual";
   assigneeName: string;
+  /** id of the group / athlete (set by the server from the name; the name stays for old data) */
+  assigneeId?: string;
   sport: SportType;
   startDate: string; // ISO
   endDate: string;   // ISO
@@ -147,4 +149,26 @@ export interface ScheduledWorkout {
   status: "Planned" | "Completed" | "Missed" | "Skipped";
   actualDuration?: number;
   athleteNotes?: string;
+}
+
+/** What the season plan says about one calendar week of a group / athlete (shown on the board). */
+export interface ProgramWeekContext {
+  programId: string;
+  programName: string;
+  mainGoal: string;
+  ownerType: "group" | "athlete";
+  ownerId: string;
+  /** the plan applies to this athlete through their group, not personally */
+  viaGroup?: boolean;
+  weekNumber: number;
+  totalWeeks: number;
+  /** Base / Build / Peak / Taper (a manual week format wins over the block name) */
+  phase: string;
+  blockName: string;
+  loadingPattern: string;
+  deload: boolean;
+  targetVolumeHours?: number;
+  targetDistribution?: ZoneDistribution;
+  focus?: string;
+  anchors: { id: string; title: string; kind: string; priority?: string; date: string; daysLeft: number }[];
 }

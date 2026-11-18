@@ -1,5 +1,6 @@
 import { api } from "./api";
-import type { Program } from "@/shared/types/periodization";
+import { env } from "@/env/env";
+import type { Program, ProgramWeekContext } from "@/shared/types/periodization";
 
 const PROGRAM_API = "/programs";
 
@@ -26,4 +27,13 @@ export async function updateProgram(id: string, program: Partial<Program>) {
 export async function deleteProgram(id: string) {
   const response = await api.delete(`${PROGRAM_API}/${id}`);
   return response.data;
+}
+
+/** What the season plan says about the week of `date` (YYYY-MM-DD) for a group / athlete. */
+export async function getProgramContext(ownerType: "group" | "athlete", ownerId: string, date: string) {
+  // fetch, not axios: only fetch carries the sign-in token and the selected tenant (auth/attachAuth.ts)
+  const q = new URLSearchParams({ ownerType, ownerId, date });
+  const res = await fetch(`${env.apiUrl}${PROGRAM_API}/context?${q}`);
+  if (!res.ok) throw new Error("Failed to load program context");
+  return (await res.json()) as ProgramWeekContext[];
 }

@@ -1,6 +1,7 @@
 import express from "express";
 import type { Program } from "@shared/types/periodization";
 import { listDocs, getDoc, upsertDoc, deleteDoc } from "../db";
+import { getWeekContexts, syncProgramGoals, withAssigneeId } from "../services/programService";
 
 const router = express.Router();
 
@@ -8,9 +9,23 @@ const router = express.Router();
 router.get("/", async (_req, res) => {
   try {
     const programs = await listDocs("programs");
-    res.json(programs);
+    res.json(await Promise.all(programs.map((p: any) => withAssigneeId(p)))); // adds the owner id for old programs (read only)
   } catch (error) {
     res.status(500).json({ error: "Failed to fetch programs" });
+  }
+});
+
+// GET /programs/context?ownerType=group|athlete&ownerId=&date=YYYY-MM-DD — what the plan says about that week
+router.get("/context", async (req, res) => {
+  const { ownerType, ownerId, date } = req.query;
+  if ((ownerType !== "group" && ownerType !== "athlete") || !ownerId || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+    return res.status(400).json({ error: "ownerType, ownerId and date (YYYY-MM-DD) are required" });
+  }
+  const [y, m, d] = String(date).split("-").map(Number);
+  try {
+    res.json(await getWeekContexts(ownerType, String(ownerId), new Date(y, m - 1, d)));
+  } catch (error) {
+    res.status(500).json({ error: "Failed to load program context" });
   }
 });
 
@@ -22,7 +37,7 @@ router.get("/:id", async (req, res) => {
       res.status(404).json({ error: "Program not found" });
       return;
     }
-    res.json(program);
+    res.json(await withAssigneeId(program));
   } catch (error) {
     res.status(500).json({ error: "Failed to fetch program" });
   }
@@ -31,12 +46,13 @@ router.get("/:id", async (req, res) => {
 // POST create a new program
 router.post("/", async (req, res) => {
   try {
-    const newProgram: Program = {
+    const newProgram: Program = await withAssigneeId({
       id: Date.now().toString(),
       ...req.body,
       createdAt: new Date().toISOString(),
-    };
+    });
     await upsertDoc("programs", newProgram.id, newProgram);
+    await syncProgramGoals(newProgram); // macro events become goal events too
     res.status(201).json(newProgram);
   } catch (error) {
     res.status(500).json({ error: "Failed to create program" });
@@ -51,8 +67,9 @@ router.put("/:id", async (req, res) => {
       res.status(404).json({ error: "Program not found" });
       return;
     }
-    const updated = { ...existing, ...req.body };
+    const updated = await withAssigneeId({ ...existing, ...req.body });
     await upsertDoc("programs", req.params.id, updated);
+    await syncProgramGoals(updated);
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: "Failed to update program" });

@@ -15,6 +15,7 @@ import AttendanceSession from "@/components/attendance/AttendanceSession";
 import { useLang } from "@/i18n/LanguageContext";
 import { ExtraDialog, SessionDialog } from "./BoardDialogs";
 import { GoalDialog } from "@/components/goals/GoalDialog";
+import ProgramBar from "./ProgramBar";
 import {
   DEFAULT_GROUP_COLOR,
   addDays,
@@ -546,6 +547,9 @@ export default function Board() {
         </div>
       </div>
       <div className="bd-sub">{t("board.subtitle")}</div>
+      {(groupId || athleteId) && (
+        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} sessions={sessions} />
+      )}
 
       {failed && <div className="bd-banner bd-banner-bad">{t("board.loadFailed")}</div>}
       {empty && <div className="bd-banner bd-banner-info">{t("board.empty")}</div>}

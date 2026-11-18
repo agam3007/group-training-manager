@@ -599,3 +599,27 @@
 .bd-goal-test b { background: var(--accent); }
 .bd-goal-camp b { background: var(--success); }
 .bd-goal-goal b { background: var(--accent); }
+
+/* ---- season plan bar (doc 18 step 5) ---- */
+.bd-program {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 14px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.bd-program-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); }
+.bd-program-phase { padding: 1px 10px; border-radius: 999px; background: var(--accent-dim); color: var(--accent); font-weight: 800; }
+.bd-program-name { color: var(--text-muted); }
+.bd-program-stats { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; color: var(--text-muted); font-weight: 700; }
+.bd-program-vol { display: inline-flex; align-items: center; gap: 8px; }
+.bd-program-bar { display: inline-block; width: 90px; height: 6px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; }
+.bd-program-bar i { display: block; height: 100%; background: var(--accent); }
+.bd-program-anchor { padding: 1px 10px; border-radius: 999px; background: var(--warning-bg); color: var(--warning); }
+.bd-program-anchor.a { background: var(--danger-bg); color: var(--danger); }
