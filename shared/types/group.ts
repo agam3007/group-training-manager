@@ -35,4 +35,7 @@ export interface Group {
   notes?: Note[];
 
   schedule: TrainingTime[];
+
+  /** branch the group belongs to (org settings > branches) */
+  branchId?: string;
 }

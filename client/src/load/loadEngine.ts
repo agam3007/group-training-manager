@@ -28,7 +28,13 @@ const duration: LoadMethod = {
 export const LOAD_METHODS: Record<string, LoadMethod> = { [duration.id]: duration };
 export const DEFAULT_LOAD_METHOD = duration.id;
 
-export const getLoadMethod = (id: string = DEFAULT_LOAD_METHOD): LoadMethod => LOAD_METHODS[id] ?? duration;
+/** the organisation's choice (settings > training); set once at start and when it changes */
+let active = DEFAULT_LOAD_METHOD;
+export const setActiveLoadMethod = (id: string) => {
+  active = LOAD_METHODS[id] ? id : DEFAULT_LOAD_METHOD;
+};
+
+export const getLoadMethod = (id: string = active): LoadMethod => LOAD_METHODS[id] ?? duration;
 
 /** Load of the sessions that count (not cancelled) under the chosen method. */
 export function totalLoad(sessions: SessionOccurrence[], methodId?: string): number {

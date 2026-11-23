@@ -4,6 +4,7 @@ import Dashboard from "./pages/Dashboard/Dashboard"
 import Board from "./pages/Board/Board"
 import AdminBoard from "./pages/AdminBoard/AdminBoard"
 import AthleteWeek from "./pages/AthleteWeek/AthleteWeek"
+import Settings from "./pages/Settings/Settings"
 
 import AppLayout from "./components/layout/appLayout/AppLayout"
 import AthletesPage from "./pages/Athletes/Athlete"
@@ -47,6 +48,7 @@ function App(){
           <Route path="/training-plans/calendar" element={<ProgramCalendarPage/>} />
           <Route path="/staff" element={<StaffPage/>} />
           <Route path="/staff/:id" element={<StaffDetails/>} />
+          <Route path="/settings" element={<Settings/>} />
           <Route path="/admin" element={<Admin/>} />
         </Route>
       </Routes>

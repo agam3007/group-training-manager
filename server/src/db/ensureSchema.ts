@@ -100,6 +100,42 @@ const PATCHES = [
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_session_reports_tenant ON session_reports(tenant_id)`,
+  // organisation settings (seasons)
+  `CREATE TABLE IF NOT EXISTS seasons (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_seasons_tenant ON seasons(tenant_id)`,
+  // organisation settings (branches)
+  `CREATE TABLE IF NOT EXISTS branches (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_branches_tenant ON branches(tenant_id)`,
+  // organisation settings (test_catalog)
+  `CREATE TABLE IF NOT EXISTS test_catalog (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_test_catalog_tenant ON test_catalog(tenant_id)`,
+  // organisation settings (professionals)
+  `CREATE TABLE IF NOT EXISTS professionals (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_professionals_tenant ON professionals(tenant_id)`,
 ];
 
 export async function ensureSchema(): Promise<void> {

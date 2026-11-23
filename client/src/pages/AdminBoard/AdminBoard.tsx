@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, ChevronRight, CloudOff, X } from "lucide-react";
-import type { GoalEvent, Group, ProgramWeekContext, SessionOccurrence, WeekPublicationStatus } from "@/shared/types";
+import type { Branch, GoalEvent, Group, ProgramWeekContext, SessionOccurrence, WeekPublicationStatus } from "@/shared/types";
 import { getGroups } from "@/api/group";
 import { getSessionsRange, bulkCancelSessions } from "@/api/sessions";
 import { getGoals } from "@/api/goals";
 import { getProgramContext } from "@/api/program";
 import { getWeekStatuses } from "@/api/publications";
+import { branchesApi } from "@/api/orgSettings";
 import { useLang } from "@/i18n/LanguageContext";
 import PublishControl from "../Board/PublishControl";
 import { DEFAULT_GROUP_COLOR, addDays, fmtTime, sameDay, startOfWeek, toDateInput } from "../Board/boardUtils";
@@ -31,6 +32,8 @@ export default function AdminBoard() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [by, setBy] = useState<By>("group");
   const [sport, setSport] = useState("");
+  const [branchId, setBranchId] = useState("");
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [showGoals, setShowGoals] = useState(true);
   const [showHealth, setShowHealth] = useState(true);
   const [only, setOnly] = useState<Issue | "">("");
@@ -79,16 +82,21 @@ export default function AdminBoard() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    branchesApi.all().then(setBranches).catch(() => setBranches([]));
+  }, []);
+
   const sports = useMemo(() => [...new Set(groups.map((g) => g.sport).filter(Boolean))], [groups]);
   const issues = useMemo(() => sessionIssues(sessions, now), [sessions, now]);
   const pubOf = useMemo(() => new Map(pubs.map((p) => [p.groupId, p])), [pubs]);
-  const visible = useMemo(() => sessions.filter((s) => !sport || s.sport === sport), [sessions, sport]);
+  const inBranch = useMemo(() => new Set(groups.filter((g) => !branchId || g.branchId === branchId).map((g) => g.id)), [groups, branchId]);
+  const visible = useMemo(() => sessions.filter((s) => (!sport || s.sport === sport) && inBranch.has(s.groupId)), [sessions, sport, inBranch]);
 
   // ---- rows: by group, or by instructor (a session with several instructors shows in each row) ----
   const rows: Row[] = useMemo(() => {
     if (by === "group") {
       return groups
-        .filter((g) => !sport || g.sport === sport)
+        .filter((g) => (!sport || g.sport === sport) && inBranch.has(g.id))
         .map((g) => ({ key: g.id, label: g.name, color: g.color, groupId: g.id, sessions: visible.filter((s) => s.groupId === g.id) }));
     }
     const map = new Map<string, Row>();
@@ -101,7 +109,7 @@ export default function AdminBoard() {
       }
     }
     return [...map.values()].sort((a, b) => (a.key === NO_STAFF ? 1 : b.key === NO_STAFF ? -1 : a.label.localeCompare(b.label)));
-  }, [by, groups, visible, sport, t]);
+  }, [by, groups, visible, sport, inBranch, t]);
 
   const shown = only ? rows.map((r) => ({ ...r, sessions: r.sessions.filter((s) => issues.get(s.id)?.includes(only)) })).filter((r) => r.sessions.length) : rows;
 
@@ -162,6 +170,16 @@ export default function AdminBoard() {
             {t("ab.byStaff")}
           </button>
         </div>
+        {branches.length > 0 && (
+          <select className="ab-select" value={branchId} onChange={(e) => setBranchId(e.target.value)} aria-label={t("st.tab.branches")}>
+            <option value="">{t("ab.allBranches")}</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        )}
         {sports.length > 1 && (
           <select className="ab-select" value={sport} onChange={(e) => setSport(e.target.value)} aria-label={t("board.sport")}>
             <option value="">{t("board.allSports")}</option>

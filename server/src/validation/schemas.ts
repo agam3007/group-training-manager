@@ -97,6 +97,7 @@ export const groupCreateSchema = z.object({
   color: z.string().optional(),
   schedule: z.array(scheduleSlotSchema).optional(),
   athletes: z.array(z.string()).optional(),
+  branchId: z.string().optional(),
 });
 
 export const groupUpdateSchema = groupCreateSchema.partial().extend({
