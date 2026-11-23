@@ -1,0 +1,93 @@
+/**
+ * The athlete side of publishing (doc 18 step 6): an athlete's week is built ONLY from what the coach published
+ * (the publication snapshot), plus the athlete's own adaptations and personal sessions, plus the feedback (RPE)
+ * the athlete reports after a session. Drafts and unpublished changes never reach this view.
+ * Feedback is stored in app_settings (id `afb-<occurrenceId>-<athleteId>`).
+ */
+import { listDocs, getDoc, upsertDoc, query, getTenantId } from "../db";
+import { getOccurrences } from "./occurrenceService";
+import { pubId, weekKey } from "./publicationService";
+import type { AthleteWeek, AthleteWeekSession, AthleteFeedback, WeekPublication, SessionAthletePlan } from "@shared/types";
+
+export const feedbackId = (occId: string, athleteId: string) => `afb-${occId}-${athleteId}`;
+
+export async function getAthleteWeek(athleteId: string, weekStart: Date): Promise<AthleteWeek | null> {
+  const athlete: any = await getDoc("athletes", athleteId);
+  if (!athlete) return null;
+  const ws = weekKey(weekStart);
+  const end = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7);
+  const tenantId = await getTenantId();
+
+  // groups the athlete belonged to at some point this week
+  const rows = await query<{ group_id: string; joined_at: string; left_at: string | null }>(
+    `SELECT group_id, joined_at, left_at FROM athlete_groups WHERE tenant_id = $1 AND athlete_id = $2`,
+    [tenantId, athleteId]
+  );
+  const mine = rows.filter((r) => new Date(r.joined_at) < end && (!r.left_at || new Date(r.left_at) >= weekStart));
+  const groupDocs = (await listDocs("groups")) as any[];
+  const [plans, settings] = await Promise.all([
+    listDocs("session_athlete_plans") as Promise<SessionAthletePlan[]>,
+    listDocs("app_settings") as Promise<any[]>,
+  ]);
+  const planByOcc = new Map(plans.filter((p) => p.athleteId === athleteId).map((p) => [p.occurrenceId, p]));
+  const feedbackByOcc = new Map<string, AthleteFeedback>();
+  for (const s of settings) if (typeof s.id === "string" && s.id.startsWith("afb-") && s.athleteId === athleteId) feedbackByOcc.set(s.occurrenceId, s.feedback);
+  const pubs = new Map<string, WeekPublication>();
+  for (const s of settings) if (typeof s.id === "string" && s.id.startsWith("pub-") && s.weekStart === ws) pubs.set(s.groupId, s);
+
+  const sessions: AthleteWeekSession[] = [];
+  const groups: AthleteWeek["groups"] = [];
+
+  for (const g of new Set(mine.map((r) => r.group_id))) {
+    const group = groupDocs.find((x) => x.id === g);
+    if (!group) continue;
+    const pub = pubs.get(g);
+    groups.push({ groupId: g, groupName: group.name, published: !!pub, publishedAt: pub?.publishedAt });
+    if (!pub) continue;
+    const periods = mine.filter((r) => r.group_id === g);
+    for (const p of pub.sessions) {
+      const t = new Date(p.startTime).getTime();
+      if (!periods.some((r) => new Date(r.joined_at).getTime() <= t && (!r.left_at || new Date(r.left_at).getTime() >= t))) continue;
+      const plan = planByOcc.get(p.id);
+      sessions.push({
+        id: p.id,
+        startTime: p.startTime,
+        endTime: p.endTime,
+        groupId: g,
+        groupName: group.name,
+        groupColor: group.color,
+        cancelled: p.cancelled,
+        title: plan?.mode === "replaced" ? plan.training?.title ?? p.title : p.title,
+        training: plan?.mode === "replaced" && plan.training ? plan.training : (p.training as any),
+        adaptation: plan ? { mode: plan.mode, scale: plan.scale, note: plan.note } : undefined,
+        feedback: feedbackByOcc.get(p.id),
+      });
+    }
+  }
+
+  // the athlete's own extra sessions (written for them personally, not part of a group publication)
+  for (const o of await getOccurrences(weekStart, end, { athleteId })) {
+    if (!o.personal || o.athleteId !== athleteId || o.source) continue;
+    sessions.push({
+      id: o.id,
+      startTime: o.startTime,
+      endTime: o.endTime,
+      groupId: "",
+      groupName: "",
+      cancelled: o.status === "cancelled",
+      personal: true,
+      title: o.title ?? o.plannedTraining?.title,
+      training: o.plannedTraining,
+      feedback: feedbackByOcc.get(o.id),
+    });
+  }
+
+  sessions.sort((a, b) => a.startTime.localeCompare(b.startTime));
+  return { athleteId, athleteName: athlete.name, weekStart: ws, groups, sessions };
+}
+
+export async function saveFeedback(athleteId: string, occId: string, rpe: number, note?: string): Promise<AthleteFeedback> {
+  const feedback: AthleteFeedback = { rpe, note: note?.trim() || undefined, at: new Date().toISOString() };
+  await upsertDoc("app_settings", feedbackId(occId, athleteId), { id: feedbackId(occId, athleteId), athleteId, occurrenceId: occId, feedback });
+  return feedback;
+}

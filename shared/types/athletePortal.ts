@@ -1,0 +1,34 @@
+import type { TrainingSnapshot } from "./training";
+
+/** What an athlete sees of one week: only what the coach PUBLISHED (never drafts), plus their own adaptations. */
+export interface AthleteWeekSession {
+  id: string; // stable occurrence id
+  startTime: string;
+  endTime: string;
+  groupId: string;
+  groupName: string;
+  groupColor?: string;
+  cancelled: boolean;
+  /** the athlete's own extra session (not part of a group's publication) */
+  personal?: boolean;
+  title?: string;
+  /** the published workout (or, for a "replaced" adaptation, the athlete's own workout) */
+  training?: TrainingSnapshot;
+  /** the athlete's personal version of this session */
+  adaptation?: { mode: "adapted" | "replaced"; scale?: number; note?: string };
+  feedback?: AthleteFeedback;
+}
+
+export interface AthleteFeedback {
+  rpe: number; // 1-10, reported by the athlete after the session
+  note?: string;
+  at: string;
+}
+
+export interface AthleteWeek {
+  athleteId: string;
+  athleteName: string;
+  weekStart: string; // YYYY-MM-DD
+  groups: { groupId: string; groupName: string; published: boolean; publishedAt?: string }[];
+  sessions: AthleteWeekSession[];
+}

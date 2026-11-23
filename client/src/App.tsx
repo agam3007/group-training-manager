@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-
 
 import Dashboard from "./pages/Dashboard/Dashboard"
 import Board from "./pages/Board/Board"
+import AdminBoard from "./pages/AdminBoard/AdminBoard"
+import AthleteWeek from "./pages/AthleteWeek/AthleteWeek"
 
 import AppLayout from "./components/layout/appLayout/AppLayout"
 import AthletesPage from "./pages/Athletes/Athlete"
@@ -32,11 +34,13 @@ function App(){
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route path="/" element={<Dashboard/>} />
           <Route path="/board" element={<Board/>} />
+          <Route path="/admin-board" element={<AdminBoard/>} />
           <Route path="/schedule" element={<Navigate to="/board" replace />} />
           <Route path="/schedule/group/:groupId" element={<ToBoard by="group" />} />
           <Route path="/schedule/athlete/:athleteId" element={<ToBoard by="athlete" />} />
           <Route path="/athletes" element={<AthletesPage/>} />
           <Route path="/athletes/:id" element={<AthleteDetails />} />
+          <Route path="/athletes/:id/week" element={<AthleteWeek />} />
           <Route path="/groups" element={<GroupsPage/>} />
           <Route path="/groups/:id" element={<GroupDetails/>} />
           <Route path="/training-plans" element={<TrainingPlan/>} />

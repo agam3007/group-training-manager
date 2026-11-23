@@ -6,20 +6,14 @@ import type { SessionOccurrence } from "@/shared/types";
 import { getProgramContext } from "@/api/program";
 import { useLang } from "@/i18n/LanguageContext";
 import { toDateInput, addDays } from "./boardUtils";
+import { totalLoad } from "@/load/loadEngine";
 
 export type SkeletonSlot = ProgramWeekContext["skeleton"][number];
 
 const hours = (n: number) => (Math.round(n * 10) / 10).toString();
 
-/** Planned length of the week's sessions: the workout's duration when it has one, else the session length. */
-function plannedHours(sessions: SessionOccurrence[]): number {
-  return sessions
-    .filter((s) => s.status !== "cancelled")
-    .reduce((sum, s) => {
-      const minutes = s.plannedTraining?.duration || (new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / 60000;
-      return sum + minutes / 60;
-    }, 0);
-}
+// the week's planned load comes from the load engine (today: hours), see load/loadEngine.ts
+const plannedHours = totalLoad;
 
 /**
  * The season plan on top of the week (doc 18 step 5): "week 20 of 24 · Peak · target 16 h · planned on the
@@ -30,12 +24,15 @@ export default function ProgramBar({
   weekStart,
   sessions,
   onSkeleton,
+  onSelectWeek,
 }: {
   owner: { type: "group" | "athlete"; id: string };
   weekStart: Date;
   sessions: SessionOccurrence[];
   /** the plan's empty slots of this week, for the board to draw as placeholders */
   onSkeleton?: (slots: SkeletonSlot[]) => void;
+  /** a week of the season strip was clicked: YYYY-MM-DD of its Monday */
+  onSelectWeek?: (monday: string) => void;
 }) {
   const { t } = useLang();
   const navigate = useNavigate();
@@ -87,6 +84,38 @@ export default function ProgramBar({
                 {t("plan.open")}
               </button>
             </div>
+            {c.strip && c.strip.length > 1 && (
+              <div className="bd-strip" role="list">
+                {(() => {
+                  const max = Math.max(1, ...c.strip.map((w) => w.targetVolumeHours ?? 0));
+                  return c.strip.map((w) => (
+                    <button
+                      key={w.weekNumber}
+                      role="listitem"
+                      className={`bd-strip-week bd-strip-${w.state} ${w.weekNumber === c.weekNumber ? "sel" : ""}`}
+                      onClick={() => onSelectWeek?.(w.monday)}
+                      title={`${t("plan.week")} ${w.weekNumber} · ${w.phase}${w.targetVolumeHours ? ` · ${hours(w.targetVolumeHours)} ${t("plan.h")}` : ""}`}
+                    >
+                      <span className="bd-strip-tags">
+                        {w.race && <b className={`bd-strip-race r${w.race}`}>{w.race}</b>}
+                        {w.deload && <i>↘</i>}
+                      </span>
+                      <span className={`bd-strip-bar ph-${w.phase.toLowerCase()}`} style={{ height: 8 + Math.round(((w.targetVolumeHours ?? 0) / max) * 36) }} />
+                      <span className="bd-strip-n">{w.weekNumber}</span>
+                      <small>{t(`plan.state.${w.state}`)}</small>
+                    </button>
+                  ));
+                })()}
+              </div>
+            )}
+            {c.weekItems === 0 && (
+              <div className="bd-strip-hint">
+                {t("plan.noSkeleton").replace("{n}", String(c.weekNumber))}
+                <button className="bd-link" onClick={() => navigate("/training-plans/calendar", { state: { programId: c.programId } })}>
+                  {t("plan.defineSkeleton")}
+                </button>
+              </div>
+            )}
             <div className="bd-program-stats">
               {target !== undefined && (
                 <span className="bd-program-vol">

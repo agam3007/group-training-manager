@@ -1,0 +1,30 @@
+.aw { max-width: 720px; margin: 0 auto; padding: var(--space-3); }
+.aw-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.aw-head h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 800; }
+.aw-nav { display: flex; gap: 6px; }
+.aw-sub { color: var(--text-muted); font-size: 12.5px; font-weight: 700; margin: 6px 0 var(--space-3); }
+.aw-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.aw-btn.icon { padding: 7px 9px; }
+.aw-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.aw-btn:disabled { opacity: 0.5; cursor: default; }
+.aw-banner { padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 700; margin-bottom: var(--space-3); background: var(--surface-subtle); color: var(--accent); }
+.aw-banner.bad { background: var(--danger-bg); color: var(--danger); }
+.aw-day h2 { font-size: 14px; font-weight: 800; margin: var(--space-4) 0 8px; }
+.aw-card { border: 1px solid var(--border); border-inline-start: 4px solid var(--aw-c); background: var(--surface); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.aw-card.cancelled { opacity: 0.6; }
+.aw-card.cancelled h3 { text-decoration: line-through; }
+.aw-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: var(--text-muted); }
+.aw-tag { background: var(--accent-dim); color: var(--accent); border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+.aw-tag.bad { background: var(--danger-bg); color: var(--danger); }
+.aw-card h3 { margin: 6px 0 2px; font-size: 16px; }
+.aw-meta { margin: 0; color: var(--text-muted); font-size: 12.5px; }
+.aw-text { margin: 6px 0 0; font-size: 13.5px; white-space: pre-wrap; }
+.aw-notes { color: var(--text-muted); }
+.aw-fb { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; font-weight: 700; }
+.aw-rpe { display: flex; flex-wrap: wrap; gap: 4px; }
+.aw-rpe button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 800; cursor: pointer; }
+.aw-rpe button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.aw-fb input { border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; background: var(--surface); color: var(--text); }
+.aw-fb small { color: var(--text-muted); }
+.aw-fb small.bad { color: var(--danger); }
+.aw-fb .aw-btn { align-self: flex-start; }

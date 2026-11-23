@@ -27,6 +27,10 @@ export async function getSessionsRange(
   return res.json();
 }
 
+/** Cancel many occurrences at once (holiday, closed facility, weather). Moved / extra sessions are cancelled too if their id resolves. */
+export const bulkCancelSessions = (ids: string[], note?: string) =>
+  send<{ cancelled: number; skipped: number }>(`${API}/bulk-cancel`, "POST", { ids, note });
+
 export const cancelSession = (id: string, note?: string) =>
   send<SessionException>(`${API}/${encodeURIComponent(id)}/cancel`, "PUT", { note });
 

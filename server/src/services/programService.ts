@@ -158,6 +158,35 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  // the plan weeks around this one: phase, target and race (the season strip)
+  const priorityRank = { A: 3, B: 2, C: 1 } as const;
+  const describe = (k: number): ProgramWeekContext["strip"][number] | null => {
+    const b = mine.find((x) => k >= x.startWeekNumber && k < x.startWeekNumber + x.durationWeeks);
+    if (!b) return null;
+    const w = weeks.find((x) => x.mesoBlockId === b.id && x.weekNumber === k);
+    const m = manualFormat(w?.focus);
+    const monday = new Date(start);
+    monday.setDate(monday.getDate() + (k - 1) * 7);
+    const sunday = new Date(monday);
+    sunday.setDate(sunday.getDate() + 6);
+    const races = goals.filter((g) => ownerIds.includes(g.ownerId) && g.kind === "race" && g.date >= ymd(monday) && g.date <= ymd(sunday));
+    const top = races.sort((a, b2) => (priorityRank[b2.priority ?? "C"] ?? 0) - (priorityRank[a.priority ?? "C"] ?? 0))[0];
+    return {
+      weekNumber: k,
+      monday: ymd(monday),
+      phase: m && m !== "Deload" ? m : b.name,
+      deload: m ? m === "Deload" : autoDeload(b.loadingPattern, k - b.startWeekNumber),
+      targetVolumeHours: w?.targetVolumeHours,
+      race: top?.priority,
+      state: k < n ? "done" : k === n ? "current" : "planned",
+    };
+  };
+  const strip = [];
+  for (let k = Math.max(1, n - 3); k <= Math.min(total, n + 3); k++) {
+    const d = describe(k);
+    if (d) strip.push(d);
+  }
+
   return {
     programId: program.id,
     programName: program.name,
@@ -175,6 +204,8 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
     targetDistribution: week?.targetDistribution,
     focus: week?.focus,
     anchors,
+    strip,
+    weekItems: scheduled.filter((w) => w.programId === program.id && w.weekNumber === n).length,
     skeleton,
   };
 }

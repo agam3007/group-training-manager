@@ -60,7 +60,7 @@ export interface OccurrenceFilter {
 
 export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: OccurrenceFilter = {}): Promise<SessionOccurrence[]> {
   const { groupId, athleteId } = filter;
-  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs] = await Promise.all([
+  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs, settingDocs] = await Promise.all([
     listDocs("groups"),
     listDocs("session_exceptions") as Promise<SessionException[]>,
     listDocs("training_assignments"),
@@ -70,10 +70,21 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     listDocs("session_athlete_plans") as Promise<SessionAthletePlan[]>,
     listDocs("athletes"),
     listDocs("session_reports") as Promise<SessionReport[]>,
+    listDocs("app_settings") as Promise<any[]>,
   ]);
   const reportById = new Map<string, SessionReport>(reportDocs.map((r) => [r.id, r]));
 
   const athleteName = new Map<string, string>(athleteDocs.map((a: any) => [a.id, a.name]));
+
+  // what athletes reported after a session (athlete week: RPE + note), by occurrence id
+  const feedbackByOcc = new Map<string, NonNullable<SessionOccurrence["athleteFeedback"]>>();
+  for (const s of settingDocs) {
+    if (typeof s.id !== "string" || !s.id.startsWith("afb-") || !s.feedback) continue;
+    feedbackByOcc.set(s.occurrenceId, [
+      ...(feedbackByOcc.get(s.occurrenceId) ?? []),
+      { athleteId: s.athleteId, athleteName: athleteName.get(s.athleteId) ?? "", rpe: s.feedback.rpe, note: s.feedback.note },
+    ]);
+  }
   const plansByOcc = new Map<string, SessionAthletePlan[]>();
   for (const p of planDocs) plansByOcc.set(p.occurrenceId, [...(plansByOcc.get(p.occurrenceId) ?? []), p]);
 
@@ -202,6 +213,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           plannedTraining: plannedFor(id, group.id, day, origStart, slot.trainingId),
           done: attended.has(id) || undefined,
           report: reportById.get(id),
+          athleteFeedback: feedbackByOcc.get(id),
           exceptionId: exc?.id,
           note: exc?.note,
           adaptations: adaptationsOf(id),
@@ -261,6 +273,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       plannedTraining: plannedFor(exc.id, group.id, dayStart, start),
       done: attended.has(exc.id) || undefined,
       report: reportById.get(exc.id),
+      athleteFeedback: feedbackByOcc.get(exc.id),
       exceptionId: exc.id,
       note: exc.note,
       adaptations: adaptationsOf(exc.id),

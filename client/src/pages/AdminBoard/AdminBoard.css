@@ -1,0 +1,48 @@
+/* Admin board (doc 18 step 7). Shares the board's tokens and dialog / chip styles (Board.css). */
+.ab-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.ab-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.ab-seg button { border: 0; background: var(--surface); color: var(--text-muted); padding: 6px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.ab-seg button.on { background: var(--accent); color: var(--accent-text); }
+.ab-select { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 6px 10px; font-size: 12.5px; }
+.ab-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+
+.ab-health { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
+.ab-hchip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.ab-hchip:disabled, .ab-hchip.static { cursor: default; }
+.ab-hchip.bad { background: var(--warning-bg); border-color: var(--warning); color: var(--warning); }
+.ab-hchip.on { background: var(--warning); color: var(--accent-text); }
+
+.ab-grid-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.ab-grid { display: grid; grid-template-columns: 170px repeat(7, minmax(120px, 1fr)); min-width: 1020px; }
+.ab-row { display: contents; }
+.ab-corner, .ab-dhead { position: sticky; top: 0; background: var(--surface-subtle); padding: 8px; border-bottom: 1px solid var(--border); text-align: center; z-index: 1; }
+.ab-dhead { display: flex; flex-direction: column; font-size: 12px; }
+.ab-dhead small { color: var(--text-muted); font-weight: 700; }
+.ab-dhead.today { background: var(--accent); color: var(--accent-text); }
+.ab-dhead.today small { color: inherit; }
+
+.ab-rhead, .ab-cell { border-bottom: 1px solid var(--border); padding: 6px; }
+.ab-rhead { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; border-inline-start: 4px solid var(--ab-c); background: var(--surface); }
+.ab-rhead b { font-size: 13px; }
+.ab-rhead small { color: var(--text-muted); font-size: 11px; font-weight: 700; }
+.ab-rhead small.warn { color: var(--warning); }
+.ab-cell { display: flex; flex-direction: column; gap: 4px; min-height: 56px; }
+
+.ab-ev { display: flex; align-items: center; gap: 6px; text-align: start; width: 100%; border: 1px solid var(--border); border-inline-start: 3px solid var(--ab-c); background: var(--surface); color: var(--text); border-radius: 8px; padding: 4px 6px; font-size: 11.5px; cursor: pointer; }
+.ab-ev:hover { border-color: var(--accent); }
+.ab-ev span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-ev bdi { font-weight: 800; color: var(--text-muted); }
+.ab-ev.cancelled { opacity: 0.55; text-decoration: line-through; }
+.ab-ev.flag { background: var(--warning-bg); }
+.ab-warn { color: var(--warning); flex: none; }
+
+.ab-hours { margin-top: var(--space-4); }
+.ab-hours h2 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.ab-hours table { border-collapse: collapse; font-size: 13px; }
+.ab-hours td { padding: 4px 18px 4px 0; border-bottom: 1px solid var(--border); }
+
+.ab-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.ab-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
+.ab-form input[type="date"], .ab-form input[type="text"] { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--surface); color: var(--text); }
+.ab-form .wide { grid-column: 1 / -1; }
+.ab-groups { display: flex; flex-wrap: wrap; gap: 10px 16px; flex-direction: row !important; }

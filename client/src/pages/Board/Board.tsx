@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Flag, SlidersHorizontal, X } from "lucide-react";
-import type { CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
+import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, Flag, SlidersHorizontal, X } from "lucide-react";
+import type { BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
 import { createExtraSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, removeSessionWorkout, setAthletePlan, setSessionWorkout, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
@@ -16,6 +16,11 @@ import { useLang } from "@/i18n/LanguageContext";
 import { ExtraDialog, SessionDialog } from "./BoardDialogs";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import ProgramBar, { type SkeletonSlot } from "./ProgramBar";
+import PublishControl from "./PublishControl";
+import { CopyWeekDialog, WeekMeta } from "./WeekTools";
+import EventDialog from "./EventDialog";
+import DayCards from "./DayCards";
+import { getEvents } from "@/api/weekTools";
 import {
   DEFAULT_GROUP_COLOR,
   addDays,
@@ -40,10 +45,13 @@ const DEFAULT_SCROLL_HOUR = 15; // where the view opens when the week has no ses
 export default function Board() {
   const { t, dir } = useLang();
   const navigate = useNavigate();
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [groups, setGroups] = useState<Group[]>([]);
-  // deep links from the old calendar: /board?group=<id> and /board?athlete=<id>
+  // deep links from the old calendar and the admin board: /board?group=<id>&athlete=<id>&week=<YYYY-MM-DD>
   const [params] = useSearchParams();
+  const [weekStart, setWeekStart] = useState(() => {
+    const w = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get("week") ?? "");
+    return startOfWeek(w ? new Date(Number(w[1]), Number(w[2]) - 1, Number(w[3])) : new Date());
+  });
+  const [groups, setGroups] = useState<Group[]>([]);
   const [groupId, setGroupId] = useState(params.get("group") ?? "");
   const [skeleton, setSkeleton] = useState<SkeletonSlot[]>([]); // empty slots of the season plan
   const [allSessions, setAllSessions] = useState<SessionOccurrence[]>([]);
@@ -75,6 +83,28 @@ export default function Board() {
   // races / tests / camps / goals (doc 18 §6)
   const [goals, setGoals] = useState<GoalEvent[]>([]);
   const [goalDlg, setGoalDlg] = useState<{ goal?: GoalEvent; date: string } | null>(null);
+
+  // non-training events (biometric test, meeting...) and the copy-week dialog
+  const [events, setEvents] = useState<BoardEvent[]>([]);
+  const [eventDlg, setEventDlg] = useState<{ event?: BoardEvent; date: string } | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+
+  // two looks of the same week: the time grid or day cards (the choice is remembered)
+  const [view, setView] = useState<"grid" | "cards">(() => {
+    try {
+      return localStorage.getItem("bd_view") === "cards" ? "cards" : "grid";
+    } catch {
+      return "grid";
+    }
+  });
+  const pickView = (v: "grid" | "cards") => {
+    setView(v);
+    try {
+      localStorage.setItem("bd_view", v);
+    } catch {
+      /* storage unavailable: the choice just is not remembered */
+    }
+  };
 
   const [selected, setSelected] = useState<SessionOccurrence | null>(null);
   const [attendance, setAttendance] = useState<CalendarEvent | null>(null);
@@ -161,6 +191,23 @@ export default function Board() {
   useEffect(() => {
     loadGoals();
   }, [loadGoals]);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      setEvents(await getEvents(weekStart, addDays(weekStart, 7)));
+    } catch {
+      setEvents([]); // optional: the board works without events
+    }
+  }, [weekStart]);
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
+
+  // events of the filtered group / athlete (all of them when no filter)
+  const visibleEvents = useMemo(
+    () => events.filter((e) => (!groupId || e.groupIds.includes(groupId)) && (!athleteId || e.athleteIds.includes(athleteId) || e.groupIds.length === 0)),
+    [events, groupId, athleteId]
+  );
 
   useEffect(() => {
     setLoading(true);
@@ -402,13 +449,17 @@ export default function Board() {
       dropLibraryWorkout(e, target.start);
       return;
     }
-    const { occ } = drag;
+    await performMove(drag.occ, target.start, target.end);
+  };
+
+  /** Move (or re-time) one session, with undo. Shared by the time grid and the day cards. */
+  const performMove = async (occ: SessionOccurrence, start: Date, end: Date) => {
     const prevStart = new Date(occ.startTime);
     const prevEnd = new Date(occ.endTime);
-    if (target.start.getTime() === prevStart.getTime()) return;
+    if (start.getTime() === prevStart.getTime()) return;
     try {
-      if (occ.status === "extra") await updateExtraSession(occ.id, target.start, target.end);
-      else await moveSession(occ.id, target.start, target.end);
+      if (occ.status === "extra") await updateExtraSession(occ.id, start, end);
+      else await moveSession(occ.id, start, end);
       const undo = () =>
         (occ.status === "regular"
           ? removeSessionException(occ.id)
@@ -421,6 +472,40 @@ export default function Board() {
     } catch {
       setFailed(true);
     }
+  };
+
+  // ---- day cards: drag a card to another day (same time of day), drop a library workout on a day or on a card ----
+  const cardDrag = {
+    start: (occ: SessionOccurrence) => {
+      dragRef.current = { occ, grabY: 0 };
+    },
+    end: () => {
+      dragRef.current = null;
+    },
+    accepts: (e: React.DragEvent) => !!dragRef.current || isLibraryDrag(e),
+    dropOnDay: async (e: React.DragEvent, day: Date) => {
+      e.preventDefault();
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) {
+        if (isLibraryDrag(e)) await dropLibraryWorkout(e, atMinutes(day, 18 * 60));
+        return;
+      }
+      const from = new Date(drag.occ.startTime);
+      const start = new Date(day);
+      start.setHours(from.getHours(), from.getMinutes(), 0, 0);
+      await performMove(drag.occ, start, new Date(start.getTime() + (new Date(drag.occ.endTime).getTime() - from.getTime())));
+    },
+    dropOnSession: (e: React.DragEvent, occ: SessionOccurrence) => {
+      if (occ.status === "cancelled" || occ.source || !isLibraryDrag(e)) return false;
+      e.preventDefault();
+      try {
+        assignWorkout(occ, JSON.parse(e.dataTransfer.getData("training")) as Training);
+      } catch {
+        setFailed(true);
+      }
+      return true;
+    },
   };
 
   const rangeLabel = `${weekStart.getDate()}.${weekStart.getMonth() + 1} – ${addDays(weekStart, 6).getDate()}.${addDays(weekStart, 6).getMonth() + 1}`;
@@ -536,6 +621,29 @@ export default function Board() {
           </span>
         ))}
 
+        <div className="bd-viewseg" role="group" aria-label={t("view.label")}>
+          <button className={view === "grid" ? "on" : ""} onClick={() => pickView("grid")} title={t("view.grid")} aria-label={t("view.grid")}>
+            <Clock size={15} />
+          </button>
+          <button className={view === "cards" ? "on" : ""} onClick={() => pickView("cards")} title={t("view.cards")} aria-label={t("view.cards")}>
+            <LayoutGrid size={15} />
+          </button>
+        </div>
+        {groupId && (
+          <button className="bd-btn" onClick={() => setCopyOpen(true)}>
+            <Copy size={14} /> {t("wt.copyTitle")}
+          </button>
+        )}
+        <button
+          className="bd-btn bd-btn-icon"
+          onClick={() => setEventDlg({ date: toDateInput(sameDay(weekStart, startOfWeek(new Date())) ? new Date() : weekStart) })}
+          aria-label={t("ev.new")}
+          title={t("ev.new")}
+        >
+          <CalendarPlus size={16} />
+        </button>
+        <PublishControl weekStart={weekStart} groupId={groupId} refreshKey={allSessions} />
+
         <div className="bd-weeknav">
           <button className="bd-btn bd-btn-icon" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label={t("board.prevWeek")}>
             <ChevronRight size={16} />
@@ -550,7 +658,10 @@ export default function Board() {
       </div>
       <div className="bd-sub">{t("board.subtitle")}</div>
       {(groupId || athleteId) && (
-        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} sessions={sessions} onSkeleton={setSkeleton} />
+        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} sessions={sessions} onSkeleton={setSkeleton} onSelectWeek={(monday) => { const m = monday.split("-").map(Number); setWeekStart(startOfWeek(new Date(m[0], m[1] - 1, m[2]))); }} />
+      )}
+      {groupId && groups.find((g) => g.id === groupId) && (
+        <WeekMeta group={groups.find((g) => g.id === groupId)!} weekStart={weekStart} onEditSchedule={() => navigate(`/groups/${groupId}`)} />
       )}
 
       {failed && <div className="bd-banner bd-banner-bad">{t("board.loadFailed")}</div>}
@@ -558,6 +669,7 @@ export default function Board() {
 
       <div className="bd-body">
         <div className="bd-main">
+      {view === "grid" ? (
       <div className="bd-grid-wrap" ref={scrollRef}>
         <div className="bd-grid" style={{ ["--bd-hours" as string]: hours.length, ["--bd-row" as string]: `${ROW_H}px` }}>
           <div className="bd-corner" />
@@ -573,7 +685,7 @@ export default function Board() {
             </div>
           ))}
 
-          {(visibleGoals.length > 0 || skeleton.length > 0) && (
+          {(visibleGoals.length > 0 || skeleton.length > 0 || visibleEvents.length > 0) && (
             <>
               <div className="bd-gcorner" />
               {days.map((d) => (
@@ -584,6 +696,14 @@ export default function Board() {
                       <button key={k.id} className="bd-skel" onClick={() => navigate("/training-plans/calendar")} title={t("plan.skeletonHint")}>
                         <b>{[k.sport ? t(`lib.sport.${k.sport}`) : null, k.plannedMinutes ? `${k.plannedMinutes} ${t("plan.min")}` : null].filter(Boolean).join(" · ") || t("plan.skeleton")}</b>
                         <span>{k.focus || t("plan.skeleton")}</span>
+                      </button>
+                    ))}
+                  {visibleEvents
+                    .filter((e) => toDateInput(new Date(e.startTime)) === toDateInput(d))
+                    .map((e) => (
+                      <button key={e.id} className="bd-evchip" onClick={() => setEventDlg({ event: e, date: toDateInput(d) })} title={[e.title, e.note].filter(Boolean).join(" · ")}>
+                        <bdi dir="ltr">{fmtTime(e.startTime)}</bdi>
+                        <span>{e.title}</span>
                       </button>
                     ))}
                   {goalsOn(d).map((g) => (
@@ -692,6 +812,9 @@ export default function Board() {
                       </bdi>
                     </span>
                     <span className="bd-ev-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
+                    {!!occ.athleteFeedback?.length && (
+                      <span className="bd-tag bd-tag-accent">{`RPE ${(occ.athleteFeedback.reduce((n, f) => n + f.rpe, 0) / occ.athleteFeedback.length).toFixed(1)} · ${occ.athleteFeedback.length}`}</span>
+                    )}
                     {occ.report && (
                       <span className="bd-tag bd-tag-accent">{t(`board.exec.${occ.report.status}`)}</span>
                     )}
@@ -732,6 +855,27 @@ export default function Board() {
 
         {loading && <div className="bd-overlay-msg">{t("common.loading")}</div>}
       </div>
+      ) : (
+      <div className="bd-cards-wrap">
+        <DayCards
+          days={days}
+          sessions={sessions}
+          skeleton={skeleton}
+          events={visibleEvents}
+          goals={visibleGoals}
+          showGroup={!groupId}
+          athleteView={!!athleteId}
+          onOpen={setSelected}
+          onAddSession={(d) => setAdding({ start: atMinutes(d, 18 * 60) })}
+          onAddEvent={(d) => setEventDlg({ date: toDateInput(d) })}
+          onOpenEvent={(ev, d) => setEventDlg({ event: ev, date: toDateInput(d) })}
+          onOpenGoal={(g) => setGoalDlg({ goal: g, date: g.date })}
+          onOpenPlan={() => navigate("/training-plans/calendar")}
+          drag={cardDrag}
+        />
+        {loading && <div className="bd-overlay-msg">{t("common.loading")}</div>}
+      </div>
+      )}
         </div>
         <div className="bd-libdock">
           <button
@@ -803,6 +947,29 @@ export default function Board() {
           training={adding.training}
           onClose={() => setAdding(null)}
           onSaved={changed}
+        />
+      )}
+      {eventDlg && (
+        <EventDialog
+          event={eventDlg.event}
+          defaultDate={eventDlg.date}
+          defaultGroupId={groupId}
+          groups={groups}
+          staff={staffList}
+          onClose={() => setEventDlg(null)}
+          onSaved={() => {
+            setEventDlg(null);
+            loadEvents();
+          }}
+        />
+      )}
+      {copyOpen && groupId && groups.find((g) => g.id === groupId) && (
+        <CopyWeekDialog
+          group={groups.find((g) => g.id === groupId)!}
+          groups={groups}
+          weekStart={weekStart}
+          onClose={() => setCopyOpen(false)}
+          onDone={load}
         />
       )}
       {goalDlg && (

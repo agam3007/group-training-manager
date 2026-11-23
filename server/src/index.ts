@@ -22,6 +22,9 @@ import staffRoutes from "./routes/Staff";
 import goalRoutes from "./routes/Goals";
 import authRoutes from "./routes/Auth";
 import sessionRoutes from "./routes/Sessions";
+import publicationRoutes from "./routes/Publications";
+import athletePortalRoutes from "./routes/AthletePortal";
+import weekToolsRoutes from "./routes/WeekTools";
 import { requireAuth } from "./auth/middleware";
 import { query } from "./db";
 import { ensureSchema } from "./db/ensureSchema";
@@ -64,6 +67,9 @@ app.use("/folders", folderRoutes);
 app.use("/staff", staffRoutes);
 app.use("/goals", goalRoutes);
 app.use("/sessions", sessionRoutes);
+app.use("/publications", publicationRoutes);
+app.use("/athlete-portal", athletePortalRoutes);
+app.use("/week-tools", weekToolsRoutes);
 
 const PORT = 3001;
 ensureSchema().then(() => {

@@ -222,6 +222,10 @@ export default function AthleteDetails() {
                 <Calendar size={16} />
                 {t("ap.calendar")}
               </button>
+              <button className="ap-btn" onClick={() => navigate(`/athletes/${athlete.id}/week`)}>
+                <Calendar size={16} />
+                {t("aw.seen")}
+              </button>
               {EDITABLE.includes(tab) && (
                 <button className="ap-btn" onClick={startEdit}>
                   <Pencil size={16} />

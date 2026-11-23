@@ -76,3 +76,9 @@ cd client && npx tsc -b             # טיפוסים לקוח
 ```
 
 קובץ `package-lock.json` ריק בשורש — לא להכניס ל-git (למחיקה).
+
+## 10. עדכון סוף היום (2026-11-18)
+
+נעשו ונשמרו ב-commit: פס תוכנית, שלד שבוע (`0114f7b`). **ממתין לאישור (לא ב-commit):** פרסום (שלב 6) ולוח מנהל (שלב 7) — ראו doc 18 §12 (שני הסעיפים האחרונים). קבצים: `shared/types/publication.ts`, `server/src/services/publicationService.ts`, `server/src/routes/Publications.ts`, `POST /sessions/bulk-cancel`, `client/src/pages/Board/PublishControl.tsx`, `client/src/pages/AdminBoard/*`, `api/publications.ts`. אומת: קומפילציה + צילומי מסך עם נתוני דמו ופונקציות מול ה-DB; לא נבדק בדפדפן אמיתי מול השרת.
+
+גם ממתין: דף השבוע של הספורטאי + דיווח RPE (`server/src/services/athletePortalService.ts`, `routes/AthletePortal.ts`, `client/src/pages/AthleteWeek/`, `shared/types/athletePortal.ts`) ומנוע העומס (`client/src/load/loadEngine.ts`). החלטות: עומס = משך בלבד כרגע, בנוי להחלפה; פרסום חייב להגיע לספורטאי (לא כפתור בלי פונקציונליות).

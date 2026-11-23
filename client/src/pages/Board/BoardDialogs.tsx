@@ -166,6 +166,23 @@ export function SessionDialog({
         </div>
         {occ.note && <div className="bd-note">{occ.note}</div>}
 
+        {!!occ.athleteFeedback?.length && (
+          <div className="bd-adapt">
+            <div className="bd-adapt-head">
+              <b>{t("board.athleteFeedback")}</b>
+            </div>
+            {occ.athleteFeedback.map((f) => (
+              <div key={f.athleteId} className="bd-adapt-row">
+                <span className="bd-adapt-name">{f.athleteName}</span>
+                <span className="bd-adapt-what">
+                  RPE {f.rpe}
+                  {f.note ? ` · ${f.note}` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {showAdaptations && (
           <div className="bd-adapt">
             <div className="bd-adapt-head">

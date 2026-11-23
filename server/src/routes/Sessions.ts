@@ -4,6 +4,7 @@ import { validate } from "../validation/middleware";
 import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema } from "../validation/schemas";
 import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
+import { saveOccurrenceWorkout } from "../services/sessionWorkoutService";
 import type { SessionException, SessionAthletePlan, SessionReport } from "@shared/types";
 
 const router = Router();
@@ -27,6 +28,37 @@ router.get("/range", async (req, res) => {
     logger.error("GET /sessions/range failed: " + err);
     res.status(500).json({ message: "Failed to load sessions" });
   }
+});
+
+// POST /sessions/bulk-cancel { ids: string[], note? } - cancel many occurrences at once (holiday, closed facility, weather)
+router.post("/bulk-cancel", async (req, res) => {
+  const ids: unknown = req.body?.ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || ids.some((i) => typeof i !== "string")) {
+    return res.status(400).json({ message: "ids (1-500 occurrence ids) are required" });
+  }
+  const note = typeof req.body.note === "string" ? req.body.note : undefined;
+  let cancelled = 0;
+  let skipped = 0;
+  for (const id of ids as string[]) {
+    const occ = await resolveOccurrence(id);
+    const existing = await getDoc("session_exceptions", id);
+    if (!occ || existing?.kind === "cancel") {
+      skipped++;
+      continue;
+    }
+    const exc: SessionException = {
+      id,
+      kind: "cancel",
+      groupId: occ.group.id,
+      originalStartTime: occ.start.toISOString(),
+      note,
+      createdAt: new Date().toISOString(),
+    };
+    await upsertDoc("session_exceptions", id, exc);
+    cancelled++;
+  }
+  logger.info(`Bulk cancel: ${cancelled} cancelled, ${skipped} skipped`);
+  res.json({ cancelled, skipped });
 });
 
 // PUT /sessions/:id/cancel — cancel one occurrence of a recurring group session
@@ -138,35 +170,7 @@ router.put("/:id/workout", validate(sessionWorkoutSchema), async (req, res) => {
     end = occ.end;
   }
 
-  const t = req.body.training;
-  const assignmentId = `occ-${id}`;
-  const existing = await getDoc("training_assignments", assignmentId);
-  const now = new Date().toISOString();
-  const assignment = {
-    id: assignmentId,
-    occurrenceId: id,
-    trainingId: t.id,
-    trainingSnapshot: {
-      id: t.id,
-      title: t.title ?? "",
-      description: t.description ?? "",
-      type: t.type,
-      steps: t.steps ?? [],
-      equipment: t.equipment ?? [],
-      notes: t.notes ?? "",
-      duration: t.duration,
-      creationDate: t.creationDate ?? now,
-    },
-    groupId,
-    athleteId,
-    startTime: start.toISOString(),
-    endTime: end.toISOString(),
-    notes: "",
-    status: "PENDING",
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  };
-  await upsertDoc("training_assignments", assignmentId, assignment);
+  const assignment = await saveOccurrenceWorkout({ occurrenceId: id, groupId, athleteId, start, end, training: req.body.training });
   logger.info(`Workout set for session ${id}`);
   res.json(assignment);
 });
