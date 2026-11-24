@@ -28,5 +28,9 @@ export const branchesApi = list<Branch>("branches");
 export const testCatalogApi = list<TestCatalogEntry>("test-catalog");
 export const professionalsApi = list<Professional>("professionals");
 
+/** Close the active season (with a snapshot), open the next one, copy the chosen season plans into it. */
+export const transitionSeason = (data: { name: string; startDate: string; endDate: string; programIds: string[] }) =>
+  send<{ season: Season; copiedPrograms: number }>(`${API}/seasons/transition`, "POST", data);
+
 export const getLoadMethodSetting = () => send<{ method: string }>(`${API}/load`, "GET");
 export const setLoadMethodSetting = (method: string) => send<{ method: string }>(`${API}/load`, "PUT", { method });

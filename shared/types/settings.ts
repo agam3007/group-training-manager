@@ -6,7 +6,15 @@ export interface Season {
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD
   status: "active" | "archived";
+  /** how the organisation looked when the season was closed */
+  snapshot?: SeasonSnapshot;
   createdAt: string;
+}
+
+export interface SeasonSnapshot {
+  takenAt: string;
+  athletes: number;
+  groups: { id: string; name: string; athletes: number; series: number }[];
 }
 
 export interface Branch {

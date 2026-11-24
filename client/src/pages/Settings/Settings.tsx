@@ -4,7 +4,8 @@ import type { Branch, GoalAlertRule, GoalAlertSettings, GoalPriority, Group, Pro
 import { getGroups, updateGroup } from "@/api/group";
 import { getAthletes } from "@/api/athlete";
 import { getGoalAlertSettings, saveGoalAlertSettings } from "@/api/goals";
-import { branchesApi, getLoadMethodSetting, professionalsApi, seasonsApi, setLoadMethodSetting, testCatalogApi } from "@/api/orgSettings";
+import { branchesApi, getLoadMethodSetting, professionalsApi, seasonsApi, setLoadMethodSetting, testCatalogApi, transitionSeason } from "@/api/orgSettings";
+import { getPrograms } from "@/api/program";
 import { LOAD_METHODS, setActiveLoadMethod } from "@/load/loadEngine";
 import { useLang } from "@/i18n/LanguageContext";
 import "./Settings.css";
@@ -183,6 +184,7 @@ function TrainingTab() {
 // ---------------------------------------------------------------- seasons
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (s: string) => s.split("-").reverse().join(".");
+const addYear = (s: string) => `${Number(s.slice(0, 4)) + 1}${s.slice(4)}`;
 
 function SeasonsTab() {
   const { t } = useLang();
@@ -190,8 +192,14 @@ function SeasonsTab() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [athletes, setAthletes] = useState<{ id: string }[]>([]);
   const [form, setForm] = useState<{ id?: string; name: string; startDate: string; endDate: string } | null>(null);
+  const [next, setNext] = useState<{ name: string; startDate: string; endDate: string; programIds: Set<string> } | null>(null);
+  const [programs, setPrograms] = useState<{ id: string; name: string; assigneeName: string }[]>([]);
+  const [done, setDone] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
+    getPrograms().then(setPrograms).catch(() => undefined);
     getGroups().then(setGroups).catch(() => undefined);
     getAthletes().then(setAthletes).catch(() => undefined);
   }, []);
@@ -229,11 +237,69 @@ function SeasonsTab() {
               <div><b>{athletes.length}</b><span>{t("st.stat.athletes")}</span></div>
               <div><b>{series}</b><span>{t("st.stat.series")}</span></div>
             </div>
-            <button className="st-link" onClick={() => setForm({ name: "", startDate: active.endDate, endDate: active.endDate })}>{t("st.season.next")}</button>
-            <p className="st-hint">{t("st.season.nextNote")}</p>
+            <button className="st-link" onClick={() => { setForm(null); setDone(null); setNext({ name: "", startDate: addYear(active.startDate), endDate: addYear(active.endDate), programIds: new Set() }); }}>{t("st.season.next")}</button>
+            {done !== null && <div className="st-toast">{t("st.season.opened").replace("{n}", String(done))}</div>}
           </>
         ) : (
           <p className="st-hint">{t("st.season.none")}</p>
+        )}
+        {next && (
+          <div className="st-form">
+            <label className="st-field"><span>{t("st.season.name")}</span><input value={next.name} placeholder="2027/28" onChange={(e) => setNext({ ...next, name: e.target.value })} /></label>
+            <span />
+            <label className="st-field"><span>{t("ab.from")}</span><input type="date" value={next.startDate} onChange={(e) => setNext({ ...next, startDate: e.target.value })} /></label>
+            <label className="st-field"><span>{t("ab.to")}</span><input type="date" value={next.endDate} min={next.startDate} onChange={(e) => setNext({ ...next, endDate: e.target.value })} /></label>
+            <div className="st-field wide">
+              <span>{t("st.season.copy")}</span>
+              <div className="st-checks">
+                <label className="st-check"><input type="checkbox" checked disabled /> {t("st.season.copySnapshot")}</label>
+              </div>
+              <span className="st-hint">{t("st.season.copyPlans")}</span>
+              <div className="st-checks">
+                {programs.length === 0 && <span className="st-hint">{t("st.season.noPlans")}</span>}
+                {programs.map((p) => (
+                  <label key={p.id} className="st-check">
+                    <input
+                      type="checkbox"
+                      checked={next.programIds.has(p.id)}
+                      onChange={() => {
+                        const ids = new Set(next.programIds);
+                        if (ids.has(p.id)) ids.delete(p.id);
+                        else ids.add(p.id);
+                        setNext({ ...next, programIds: ids });
+                      }}
+                    />{" "}
+                    {p.name} · {p.assigneeName}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <p className="st-hint wide">{t("st.season.nextNote")}</p>
+            {error && <div className="st-error wide">{t("board.error")}</div>}
+            <div className="st-actions">
+              <button
+                className="st-btn primary"
+                disabled={busy || !next.name.trim() || !next.startDate || next.endDate < next.startDate}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(false);
+                  try {
+                    const r = await transitionSeason({ name: next.name.trim(), startDate: next.startDate, endDate: next.endDate, programIds: [...next.programIds] });
+                    setDone(r.copiedPrograms);
+                    setNext(null);
+                    reload();
+                  } catch {
+                    setError(true);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {t("st.season.open")}
+              </button>
+              <button className="st-btn" onClick={() => setNext(null)}>{t("board.close")}</button>
+            </div>
+          </div>
         )}
         {form && (
           <div className="st-form">
@@ -256,6 +322,11 @@ function SeasonsTab() {
             <b>{s.name}</b>
             <span className="st-hint">{fmtDate(s.startDate)} – {fmtDate(s.endDate)}</span>
             <span className="st-pill">{t("st.season.archived")}</span>
+            {s.snapshot && (
+              <span className="st-hint">
+                {s.snapshot.groups.length} {t("st.stat.groups")} · {s.snapshot.athletes} {t("st.stat.athletes")} · {s.snapshot.groups.reduce((n, g) => n + g.series, 0)} {t("st.stat.series")}
+              </span>
+            )}
           </div>
         ))}
         {archived.length > 0 && <p className="st-hint">{t("st.season.archiveNote")}</p>}

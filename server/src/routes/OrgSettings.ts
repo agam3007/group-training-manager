@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { listDocs, getDoc, upsertDoc, deleteDoc } from "../db";
 import { logger } from "../utils/logger";
+import { transition, takeSnapshot } from "../services/seasonService";
 
 /**
  * Organisation settings: seasons, branches, test catalog, external professionals (docs in their own tables),
@@ -58,10 +59,24 @@ crud(
   async (doc) => {
     if (doc.status !== "active") return;
     for (const s of (await listDocs("seasons")) as any[]) {
-      if (s.id !== doc.id && s.status === "active") await upsertDoc("seasons", s.id, { ...s, status: "archived" });
+      if (s.id !== doc.id && s.status === "active") await upsertDoc("seasons", s.id, { ...s, status: "archived", snapshot: await takeSnapshot() });
     }
   }
 );
+
+// POST /org-settings/seasons/transition { name, startDate, endDate, programIds[] }
+// close the active season (with a snapshot), open the next one, copy the chosen season plans into it
+router.post("/seasons/transition", async (req, res) => {
+  const b = req.body ?? {};
+  const name = str(b.name);
+  const startDate = date(b.startDate);
+  const endDate = date(b.endDate);
+  if (!name || !startDate || !endDate || endDate < startDate) return res.status(400).json({ message: "name, startDate and endDate (end not before start) are required" });
+  const programIds = Array.isArray(b.programIds) ? b.programIds.map(String) : [];
+  const result = await transition({ name, startDate, endDate, programIds });
+  logger.info(`Season transition to ${name}: ${result.copiedPrograms} plans copied`);
+  res.status(201).json(result);
+});
 
 // ---- branches ----
 crud("branches", "branches", (b) => {
