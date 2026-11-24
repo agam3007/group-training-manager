@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Folder as FolderIcon, FolderPlus, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import type { Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
+import { createTraining, deleteTraining, getTrainings, updateTraining } from "@/api/training";
+import { createFolder, getFolders } from "@/api/folder";
+import { getLibraryStats, getLibraryUses } from "@/api/library";
+import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
+import { useLang } from "@/i18n/LanguageContext";
+import "./LibraryPage.css";
+
+type Sport = "" | "swim" | "bike" | "run" | "multi";
+const ALL = "__all";
+const GOOD = "__good";
+const NONE = "__none";
+const ICON: Record<string, string> = { swim: "🏊", bike: "🚴", run: "🏃", multi: "🏅" };
+
+const sportOf = (t: Training): Exclude<Sport, ""> => (new Set((t.steps ?? []).map((s) => s.sport ?? t.type)).size > 1 ? "multi" : t.type);
+const zonesOf = (t: Training): string => {
+  const z = [...new Set((t.steps ?? []).flatMap((s) => (s.intensity ?? "").match(/Z[1-5]/gi) ?? []).map((x) => x.toUpperCase()))].sort();
+  return z.length === 0 ? "" : z.length === 1 ? z[0] : `${z[0]}–${z[z.length - 1]}`;
+};
+const fmtDay = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getDate()}.${d.getMonth() + 1}`;
+};
+
+/**
+ * The full library screen (wireframe library.html): folders with counts, workout cards with sport, duration,
+ * zones, average rating, uses and the "successful" tag, filters, and a detail panel with the workout and the
+ * history of the coach's feedback. The ratings come from the feedback the coach gives on a session's workout.
+ */
+export default function LibraryPage() {
+  const { t } = useLang();
+  const [trainings, setTrainings] = useState<Training[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [stats, setStats] = useState<Record<string, LibraryStat>>({});
+  const [failed, setFailed] = useState(false);
+
+  const [folder, setFolder] = useState(ALL);
+  const [sport, setSport] = useState<Sport>("");
+  const [maxMin, setMaxMin] = useState(0);
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [uses, setUses] = useState<LibraryUse[]>([]);
+  const [editor, setEditor] = useState<{ training: Training; isNew: boolean } | null>(null);
+  const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [tr, fo, st] = await Promise.all([getTrainings(), getFolders(), getLibraryStats().catch(() => [] as LibraryStat[])]);
+      setTrainings(tr);
+      setFolders(fo);
+      setStats(Object.fromEntries(st.map((s) => [s.trainingId, s])));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const selected = trainings.find((x) => x.id === selectedId);
+  useEffect(() => {
+    if (!selectedId) {
+      setUses([]);
+      return;
+    }
+    let live = true;
+    getLibraryUses(selectedId)
+      .then((u) => live && setUses(u))
+      .catch(() => live && setUses([]));
+    return () => {
+      live = false;
+    };
+  }, [selectedId]);
+
+  const good = (x: Training) => !!stats[x.id]?.successful;
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { [ALL]: trainings.length, [GOOD]: trainings.filter(good).length, [NONE]: 0 };
+    for (const x of trainings) {
+      const f = x.folderId && folders.some((fo) => fo.id === x.folderId) ? x.folderId : NONE;
+      c[f] = (c[f] ?? 0) + 1;
+    }
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trainings, folders, stats]);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return trainings
+      .filter((x) => {
+        if (folder === GOOD && !good(x)) return false;
+        if (folder !== ALL && folder !== GOOD) {
+          const f = x.folderId && folders.some((fo) => fo.id === x.folderId) ? x.folderId : NONE;
+          if (f !== folder) return false;
+        }
+        if (sport && sportOf(x) !== sport) return false;
+        if (maxMin && (x.duration ?? 0) > maxMin) return false;
+        if (q && !`${x.title} ${x.description}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => (stats[b.id]?.avgRating ?? 0) - (stats[a.id]?.avgRating ?? 0) || a.title.localeCompare(b.title));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trainings, folders, stats, folder, sport, maxMin, search]);
+
+  const blank = (): Training => ({ id: crypto.randomUUID(), title: "", description: "", type: "swim", equipment: [], steps: [], notes: "", creationDate: new Date() });
+
+  const addFolder = async () => {
+    const name = (newFolder ?? "").trim();
+    setNewFolder(null);
+    if (!name) return;
+    try {
+      await createFolder(name);
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const remove = async () => {
+    if (!selected) return;
+    setConfirmDelete(false);
+    try {
+      await deleteTraining(selected.id);
+      setSelectedId("");
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const stat = selected ? stats[selected.id] : undefined;
+  const fbTags = (tags: string[]) => tags.map((tg) => t(`wf.tag.${tg}`)).join(" · ");
+
+  return (
+    <div className="lb">
+      <div className="lb-head">
+        <h1>{t("lb.title")}</h1>
+        {counts[GOOD] > 0 && <span className="lb-pill good">{counts[GOOD]} {t("lb.good")}</span>}
+        <button className="lb-btn primary" onClick={() => setEditor({ training: blank(), isNew: true })}>
+          <Plus size={15} /> {t("lb.new")}
+        </button>
+      </div>
+      <p className="lb-sub">{t("lb.sub")}</p>
+      {failed && <div className="lb-error">{t("board.loadFailed")}</div>}
+
+      <div className="lb-body">
+        <aside className="lb-folders">
+          <div className="lb-folders-head">
+            <b>{t("lb.folders")}</b>
+            <button className="lb-icon" onClick={() => setNewFolder("")} aria-label={t("lb.newFolder")} title={t("lb.newFolder")}>
+              <FolderPlus size={16} />
+            </button>
+          </div>
+          {[
+            { id: ALL, name: t("lb.all") },
+            { id: GOOD, name: t("lb.goodOnly") },
+            ...folders.map((f) => ({ id: f.id, name: f.name })),
+            { id: NONE, name: t("lb.noFolder") },
+          ].map((f) => (
+            <button key={f.id} className={`lb-folder ${folder === f.id ? "on" : ""}`} onClick={() => setFolder(f.id)}>
+              <FolderIcon size={15} />
+              <span>{f.name}</span>
+              <i>{counts[f.id] ?? 0}</i>
+            </button>
+          ))}
+          {newFolder !== null && (
+            <input
+              className="lb-input"
+              autoFocus
+              value={newFolder}
+              placeholder={t("lb.folderName")}
+              onChange={(e) => setNewFolder(e.target.value)}
+              onBlur={addFolder}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addFolder();
+                if (e.key === "Escape") setNewFolder(null);
+              }}
+            />
+          )}
+        </aside>
+
+        <main className="lb-main">
+          <div className="lb-filters">
+            <button className={`lb-chip ${folder === GOOD ? "on" : ""}`} onClick={() => setFolder(folder === GOOD ? ALL : GOOD)}>
+              {t("lb.goodOnly")}
+            </button>
+            <select value={sport} onChange={(e) => setSport(e.target.value as Sport)} aria-label={t("board.sport")}>
+              <option value="">{t("lb.sportAll")}</option>
+              <option value="swim">{t("lib.sport.swim")}</option>
+              <option value="bike">{t("lib.sport.bike")}</option>
+              <option value="run">{t("lib.sport.run")}</option>
+              <option value="multi">{t("lib.sport.multi")}</option>
+            </select>
+            <select value={maxMin} onChange={(e) => setMaxMin(Number(e.target.value))} aria-label={t("lb.duration")}>
+              <option value={0}>{t("lb.durationAll")}</option>
+              {[30, 45, 60, 90].map((m) => (
+                <option key={m} value={m}>
+                  {t("lb.durationUpTo").replace("{n}", String(m))}
+                </option>
+              ))}
+            </select>
+            <label className="lb-search">
+              <Search size={15} />
+              <input value={search} placeholder={t("lb.search")} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+          </div>
+
+          {shown.length === 0 && !failed && <div className="lb-empty">{t("lb.empty")}</div>}
+          {shown.map((x) => {
+            const s = stats[x.id];
+            const sp = sportOf(x);
+            const z = zonesOf(x);
+            return (
+              <button key={x.id} className={`lb-card ${selectedId === x.id ? "on" : ""}`} onClick={() => setSelectedId(x.id === selectedId ? "" : x.id)}>
+                <span className="lb-icon-sport">{ICON[sp]}</span>
+                <span className="lb-card-main">
+                  <b>{x.title || t("board.untitled")}</b>
+                  <span className="lb-card-meta">
+                    {x.duration ? `${x.duration} ${t("plan.min")} · ` : ""}
+                    {(x.steps ?? []).length} {t("lb.steps")} · {t(`lib.sport.${sp}`)}
+                    {z ? ` · ${z}` : ""}
+                  </span>
+                  {s?.successful && <span className="lb-pill good">{t("lb.goodTag")}</span>}
+                </span>
+                <span className="lb-card-rate">
+                  {s?.avgRating ? (
+                    <>
+                      <b>{s.avgRating}</b>
+                      <Star size={14} />
+                    </>
+                  ) : (
+                    <b>—</b>
+                  )}
+                  <small>{s?.uses ? `${s.uses} ${t("lb.uses")}` : t("lb.notUsed")}</small>
+                </span>
+              </button>
+            );
+          })}
+        </main>
+
+        {selected && (
+          <aside className="lb-panel">
+            <div className="lb-panel-head">
+              <b>{selected.title || t("board.untitled")}</b>
+              <button className="lb-btn" onClick={() => setEditor({ training: selected, isNew: false })}>
+                <Pencil size={14} /> {t("wt.edit")}
+              </button>
+              <button className="lb-icon danger" onClick={() => setConfirmDelete(true)} aria-label={t("common.delete")}>
+                <Trash2 size={15} />
+              </button>
+            </div>
+            {confirmDelete && (
+              <div className="lb-confirm">
+                {t("lb.deleteConfirm")}
+                <button className="lb-btn danger" onClick={remove}>
+                  {t("common.delete")}
+                </button>
+                <button className="lb-btn" onClick={() => setConfirmDelete(false)}>
+                  {t("board.close")}
+                </button>
+              </div>
+            )}
+            <div className="lb-steps">
+              {(selected.description || "")
+                .split("\n")
+                .filter((l) => l.trim())
+                .map((line, i) => (
+                  <div key={i}>
+                    <i>{i + 1}</i>
+                    <span>{line}</span>
+                  </div>
+                ))}
+              {!selected.description?.trim() && <p className="lb-hint">{t("lb.noDescription")}</p>}
+            </div>
+            {selected.notes && <p className="lb-hint">{selected.notes}</p>}
+            <div className="lb-badges">
+              {stat?.uses ? <span className="lb-pill good">{stat.uses} {t("lb.uses")}</span> : null}
+              {stat?.avgRating ? <span className="lb-pill">{t("lb.avg")} {stat.avgRating}</span> : null}
+              {zonesOf(selected) && <span className="lb-pill">{t("lb.zones")}: {zonesOf(selected)}</span>}
+            </div>
+
+            <b className="lb-sec">{t("lb.history")}</b>
+            {uses.length === 0 && <p className="lb-hint">{t("lb.noHistory")}</p>}
+            {uses.slice(0, 12).map((u) => (
+              <div key={u.assignmentId} className="lb-use">
+                <div>
+                  <span className="lb-stars" aria-label={u.feedback ? `${u.feedback.rating}/5` : ""}>
+                    {u.feedback ? "★".repeat(u.feedback.rating) + "☆".repeat(5 - u.feedback.rating) : "—"}
+                  </span>
+                  <span className="lb-pill">
+                    {u.groupName || t("board.personalSession")} · {fmtDay(u.date)}
+                  </span>
+                </div>
+                {u.feedback?.note && <p>{u.feedback.note}</p>}
+                {!!u.feedback?.tags.length && <small>{fbTags(u.feedback.tags)}</small>}
+              </div>
+            ))}
+            <p className="lb-hint">{t("lb.feedbackNote")}</p>
+          </aside>
+        )}
+      </div>
+
+      {editor && (
+        <TrainingPopup
+          training={editor.training}
+          mode={editor.isNew ? "libraryNew" : "libraryEdit"}
+          onClose={() => setEditor(null)}
+          onSave={async (tr) => {
+            setEditor(null);
+            try {
+              await createTraining({ ...tr, creationDate: undefined, folderId: folder !== ALL && folder !== GOOD && folder !== NONE ? folder : tr.folderId });
+              load();
+            } catch {
+              setFailed(true);
+            }
+          }}
+          onSaveAsNew={async (tr) => {
+            setEditor(null);
+            try {
+              await createTraining({ ...tr, id: crypto.randomUUID(), creationDate: undefined });
+              load();
+            } catch {
+              setFailed(true);
+            }
+          }}
+          onUpdateExisting={async (tr) => {
+            setEditor(null);
+            try {
+              await updateTraining(tr.id, tr);
+              load();
+            } catch {
+              setFailed(true);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}

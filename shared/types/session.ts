@@ -37,6 +37,8 @@ export interface SessionOccurrence {
   /** manual execution report (done / modified / not done) */
   report?: SessionReport;
   /** what the athletes reported after the session (RPE 1-10 + note), see the athlete week */
+  /** the coach's feedback on this session's workout (stars, tags, note) */
+  coachFeedback?: { rating: number; tags: string[]; note?: string };
   athleteFeedback?: { athleteId: string; athleteName: string; rpe: number; note?: string }[];
   /** "assignment": a personal workout from the old calendar (training_assignments) — shown read-only in the athlete view */
   source?: "assignment";

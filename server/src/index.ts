@@ -26,6 +26,7 @@ import publicationRoutes from "./routes/Publications";
 import athletePortalRoutes from "./routes/AthletePortal";
 import weekToolsRoutes from "./routes/WeekTools";
 import orgSettingsRoutes from "./routes/OrgSettings";
+import libraryRoutes from "./routes/Library";
 import { requireAuth } from "./auth/middleware";
 import { query } from "./db";
 import { ensureSchema } from "./db/ensureSchema";
@@ -72,6 +73,7 @@ app.use("/publications", publicationRoutes);
 app.use("/athlete-portal", athletePortalRoutes);
 app.use("/week-tools", weekToolsRoutes);
 app.use("/org-settings", orgSettingsRoutes);
+app.use("/library", libraryRoutes);
 
 const PORT = 3001;
 ensureSchema().then(() => {

@@ -5,6 +5,7 @@ import { cancelSession, createExtraSession, moveSession, removeSessionException,
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
+import WorkoutFeedback from "./WorkoutFeedback";
 import { fmtTime, fromInputs, toDateInput, toTimeInput } from "./boardUtils";
 
 interface SessionDialogProps {
@@ -165,6 +166,10 @@ export function SessionDialog({
           )}
         </div>
         {occ.note && <div className="bd-note">{occ.note}</div>}
+
+        {occ.plannedTraining && occ.status !== "cancelled" && !occ.source && new Date(occ.startTime).getTime() <= Date.now() && (
+          <WorkoutFeedback key={occ.id} occ={occ} onChanged={onChanged} />
+        )}
 
         {!!occ.athleteFeedback?.length && (
           <div className="bd-adapt">

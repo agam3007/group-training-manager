@@ -5,6 +5,7 @@ import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtr
 import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
 import { saveOccurrenceWorkout } from "../services/sessionWorkoutService";
+import { saveFeedback as saveWorkoutFeedback, removeFeedback as removeWorkoutFeedback } from "../services/libraryService";
 import type { SessionException, SessionAthletePlan, SessionReport } from "@shared/types";
 
 const router = Router();
@@ -183,6 +184,21 @@ router.delete("/:id/workout", async (req, res) => {
   if (!existing) return res.status(404).json({ message: "No workout on this session", error: { code: "NOT_FOUND" } });
   await deleteDoc("training_assignments", assignmentId);
   res.json({ message: "Workout removed" });
+});
+
+// PUT /sessions/:id/feedback { rating: 1-5, tags?: [flow|difficulty|engagement], note? } - the coach's feedback on the session's workout
+router.put("/:id/feedback", async (req, res) => {
+  const rating = Number(req.body?.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ message: "rating must be an integer from 1 to 5" });
+  const fb = await saveWorkoutFeedback(String(req.params.id), rating, req.body.tags, typeof req.body.note === "string" ? req.body.note : undefined);
+  if (!fb) return res.status(404).json({ message: "This session has no workout", error: { code: "NOT_FOUND" } });
+  res.json(fb);
+});
+
+// DELETE /sessions/:id/feedback
+router.delete("/:id/feedback", async (req, res) => {
+  await removeWorkoutFeedback(String(req.params.id));
+  res.json({ message: "Deleted" });
 });
 
 // PUT /sessions/:id/athletes/:athleteId - an athlete's personal version of ONE group session

@@ -77,8 +77,10 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
   const athleteName = new Map<string, string>(athleteDocs.map((a: any) => [a.id, a.name]));
 
   // what athletes reported after a session (athlete week: RPE + note), by occurrence id
+  const coachFbByOcc = new Map<string, NonNullable<SessionOccurrence["coachFeedback"]>>();
   const feedbackByOcc = new Map<string, NonNullable<SessionOccurrence["athleteFeedback"]>>();
   for (const s of settingDocs) {
+    if (typeof s.id === "string" && s.id.startsWith("wfb-")) coachFbByOcc.set(s.occurrenceId, { rating: s.rating, tags: s.tags ?? [], note: s.note });
     if (typeof s.id !== "string" || !s.id.startsWith("afb-") || !s.feedback) continue;
     feedbackByOcc.set(s.occurrenceId, [
       ...(feedbackByOcc.get(s.occurrenceId) ?? []),
@@ -214,6 +216,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           done: attended.has(id) || undefined,
           report: reportById.get(id),
           athleteFeedback: feedbackByOcc.get(id),
+          coachFeedback: coachFbByOcc.get(id),
           exceptionId: exc?.id,
           note: exc?.note,
           adaptations: adaptationsOf(id),
@@ -274,6 +277,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       done: attended.has(exc.id) || undefined,
       report: reportById.get(exc.id),
       athleteFeedback: feedbackByOcc.get(exc.id),
+      coachFeedback: coachFbByOcc.get(exc.id),
       exceptionId: exc.id,
       note: exc.note,
       adaptations: adaptationsOf(exc.id),
