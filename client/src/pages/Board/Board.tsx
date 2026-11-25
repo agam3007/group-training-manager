@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, Flag, SlidersHorizontal, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, SlidersHorizontal, X } from "lucide-react";
 import type { BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
 import { createExtraSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, removeSessionWorkout, setAthletePlan, setSessionWorkout, updateExtraSession } from "@/api/sessions";
@@ -17,6 +17,7 @@ import { ExtraDialog, SessionDialog } from "./BoardDialogs";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import ProgramBar, { type SkeletonSlot } from "./ProgramBar";
 import PublishControl from "./PublishControl";
+import WeekExportDialog from "./WeekExport";
 import { CopyWeekDialog, WeekMeta } from "./WeekTools";
 import EventDialog from "./EventDialog";
 import DayCards from "./DayCards";
@@ -88,6 +89,7 @@ export default function Board() {
   const [events, setEvents] = useState<BoardEvent[]>([]);
   const [eventDlg, setEventDlg] = useState<{ event?: BoardEvent; date: string } | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   // two looks of the same week: the time grid or day cards (the choice is remembered)
   const [view, setView] = useState<"grid" | "cards">(() => {
@@ -634,6 +636,9 @@ export default function Board() {
             <Copy size={14} /> {t("wt.copyTitle")}
           </button>
         )}
+        <button className="bd-btn" onClick={() => setExportOpen(true)}>
+          <FileText size={14} /> {t("wx.title")}
+        </button>
         <button
           className="bd-btn bd-btn-icon"
           onClick={() => setEventDlg({ date: toDateInput(sameDay(weekStart, startOfWeek(new Date())) ? new Date() : weekStart) })}
@@ -961,6 +966,15 @@ export default function Board() {
             setEventDlg(null);
             loadEvents();
           }}
+        />
+      )}
+      {exportOpen && (
+        <WeekExportDialog
+          groupId={groupId}
+          groupName={groups.find((g) => g.id === groupId)?.name ?? ""}
+          weekStart={weekStart}
+          sessions={sessions}
+          onClose={() => setExportOpen(false)}
         />
       )}
       {copyOpen && groupId && groups.find((g) => g.id === groupId) && (
