@@ -1,10 +1,12 @@
 /**
- * F0.1 backup: dumps all tables to a timestamped local JSON file.
+ * Backup: dumps EVERY table of the public schema (found automatically, so new tables are never forgotten)
+ * to a timestamped local JSON file, then prunes old backups.
  *
- * Usage: npm run backup
- * Output: server/backups/backup-<timestamp>.json  (gitignored — data is private)
- * Schedule daily (Windows): see docs/DEV.md — register a Task Scheduler entry
- * running `npm run backup` in the server directory.
+ * Usage:  npm run backup
+ * Output: server/backups/backup-<timestamp>.json  (gitignored - data is private)
+ * Keeps:  the newest KEEP backups (default 30; env BACKUP_KEEP)
+ * Schedule daily (Windows): scripts/schedule-backup.ps1
+ * Restore: npm run restore -- <file> [--dry-run]
  */
 import "dotenv/config";
 import fs from "fs";
@@ -12,26 +14,7 @@ import path from "path";
 import { Pool } from "pg";
 
 const BACKUP_DIR = path.join(__dirname, "../backups");
-
-const TABLE_TO_COLLECTION: Record<string, string> = {
-  groups: "groups",
-  athletes: "athletes",
-  athlete_groups: "athleteGroups",
-  trainings: "trainings",
-  folders: "folders",
-  programs: "programs",
-  program_templates: "programTemplates",
-  meso_blocks: "mesoBlocks",
-  planned_weeks: "plannedWeeks",
-  scheduled_workouts: "scheduledWorkouts",
-  plans: "plans",
-  blocks: "blocks",
-  training_assignments: "trainingAssignments",
-  events: "events",
-  event_overrides: "eventOverrides",
-  attendances: "attendances",
-  notes: "notes",
-};
+const KEEP = Number(process.env.BACKUP_KEEP ?? 30);
 
 async function main() {
   const pool = new Pool({
@@ -40,28 +23,38 @@ async function main() {
   });
 
   try {
-    const tenantRows = await pool.query(`SELECT * FROM tenants ORDER BY created_at`);
-    const backup: Record<string, any> = { _meta: { exportedAt: new Date().toISOString(), tenants: tenantRows.rows } };
-    let total = 0;
+    const { rows: tables } = await pool.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`
+    );
 
-    for (const [table, collection] of Object.entries(TABLE_TO_COLLECTION)) {
-      const isJoin = table === "athlete_groups";
-      const rows = isJoin
-        ? await pool.query(`SELECT id, athlete_id, group_id, created_at FROM ${table} ORDER BY created_at`)
-        : await pool.query(`SELECT id, data, created_at, updated_at FROM ${table} ORDER BY created_at`);
-      backup[collection] = rows.rows.map((r: any) =>
-        isJoin
-          ? { id: r.id, athleteId: r.athlete_id, groupId: r.group_id, createdAt: r.created_at }
-          : { ...r.data, id: r.id, createdAt: r.created_at, updatedAt: r.updated_at }
-      );
-      total += rows.rows.length;
+    const data: Record<string, unknown[]> = {};
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const { table_name } of tables) {
+      const { rows } = await pool.query(`SELECT to_jsonb(t) AS r FROM "${table_name}" t`);
+      data[table_name] = rows.map((x) => x.r);
+      counts[table_name] = rows.length;
+      total += rows.length;
     }
 
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const file = path.join(BACKUP_DIR, `backup-${stamp}.json`);
-    fs.writeFileSync(file, JSON.stringify(backup, null, 2));
-    console.log(`Backup OK: ${total} rows -> ${file}`);
+    fs.writeFileSync(file, JSON.stringify({ _meta: { exportedAt: new Date().toISOString(), version: 2, counts }, tables: data }));
+
+    // sanity: refuse to call an empty dump a success
+    if (total === 0) throw new Error("backup contains 0 rows - refusing to report success");
+    console.log(`Backup OK: ${tables.length} tables, ${total} rows -> ${file}`);
+
+    const old = fs
+      .readdirSync(BACKUP_DIR)
+      .filter((f) => /^backup-.*\.json$/.test(f))
+      .sort()
+      .reverse()
+      .slice(KEEP);
+    for (const f of old) fs.unlinkSync(path.join(BACKUP_DIR, f));
+    if (old.length) console.log(`Pruned ${old.length} old backup(s) (keeping ${KEEP}).`);
   } catch (err) {
     console.error("Backup failed:", err);
     process.exitCode = 1;
