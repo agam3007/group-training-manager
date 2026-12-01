@@ -136,6 +136,15 @@ const PATCHES = [
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_professionals_tenant ON professionals(tenant_id)`,
+  // reusable workout blocks (fixed warm-up, technique block, cool-down...)
+  `CREATE TABLE IF NOT EXISTS workout_blocks (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_workout_blocks_tenant ON workout_blocks(tenant_id)`,
 ];
 
 export async function ensureSchema(): Promise<void> {

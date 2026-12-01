@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import type { WorkoutStep, TrainingType } from "@/shared/types";
 import { parseWorkoutText, workoutStepsToText } from "../../utils/"; // Update path as needed
+import { useLang } from "@/i18n/LanguageContext";
 import "./WorkoutTextEditor.css";
+
+const DIR_KEY = "gtm_editor_dir";
 
 interface Props {
   steps: WorkoutStep[];
@@ -10,24 +13,46 @@ interface Props {
 }
 
 export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
-  const [text, setText] = useState<string>(() => workoutStepsToText(steps as any));
+  const { t, dir: uiDir } = useLang();
+  // writing direction of the text box: remembered per browser, defaults to the app language
+  const [dir, setDir] = useState<"rtl" | "ltr">(() => {
+    try {
+      const saved = localStorage.getItem(DIR_KEY);
+      if (saved === "rtl" || saved === "ltr") return saved;
+    } catch {
+      /* storage unavailable */
+    }
+    return uiDir === "rtl" ? "rtl" : "ltr";
+  });
+  const flipDir = () => {
+    const next = dir === "rtl" ? "ltr" : "rtl";
+    setDir(next);
+    try {
+      localStorage.setItem(DIR_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const [text, setText] = useState<string>(() => workoutStepsToText(steps as any).trim());
   const [errors, setErrors] = useState<string[]>([]);
-  const [isTyping, setIsTyping] = useState(false);
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
+  // steps this editor produced itself: only a change from outside (added block, dropped preset) rewrites the text
+  const ownSteps = useRef<WorkoutStep[]>(steps);
 
   useEffect(() => {
-    const currentText = workoutStepsToText(steps as any);
-    if (isTyping) return;
-    if (currentText === text) return;
-    setText(currentText);
+    if (steps === ownSteps.current) return;
+    ownSteps.current = steps;
+    setText(workoutStepsToText(steps as any).trim());
   }, [steps]);
 
   const handleParse = (value: string) => {
+    if (typingTimeout.current) clearTimeout(typingTimeout.current);
     if (!value.trim()) {
-      setSteps([]);
+      const none: WorkoutStep[] = [];
+      ownSteps.current = none;
+      setSteps(none);
       setErrors([]);
-      setIsTyping(false);
       return;
     }
 
@@ -36,6 +61,7 @@ export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
       setErrors(parseErrors);
 
       if (parseErrors.length === 0) {
+        ownSteps.current = blocks as any;
         setSteps(blocks as any);
       }
     } catch (error) {
@@ -43,7 +69,6 @@ export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
         setErrors([error.message]);
       }
     }
-    setIsTyping(false);
   };
 
   useEffect(() => {
@@ -56,6 +81,9 @@ export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
     <div className="workout-text-editor">
       <div className="editor-header">
         <h4>Workout Text</h4>
+        <button type="button" className="editor-dir-btn" onClick={flipDir} title={t("editor.flipDir")} aria-label={t("editor.flipDir")}>
+          {dir === "rtl" ? "RTL ⇄ LTR" : "LTR ⇄ RTL"}
+        </button>
       </div>
 
       <div className="editor-input-container">
@@ -63,15 +91,14 @@ export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
           ref={textAreaRef}
           value={text}
           onChange={(e) => {
-            setText(e.target.value);
-            setIsTyping(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              handleParse(text);
-            }
+            const value = e.target.value;
+            setText(value);
+            // the stats follow the typing; the text itself is never rewritten while the coach types
+            if (typingTimeout.current) clearTimeout(typingTimeout.current);
+            typingTimeout.current = setTimeout(() => handleParse(value), 500);
           }}
           onBlur={() => handleParse(text)}
+          dir={dir}
           className="editor-textarea"
           placeholder="WU:\n10*100m Z2 R:30\n\nMAIN:\n3*5*100m Z4 R:15 paddles (fast turns)"
         />
@@ -90,7 +117,7 @@ export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
         <details>
           <summary>📝 Format Help</summary>
           <div className="tips-content">
-            <p><strong>Blocks:</strong> WU, CD, Main Set, Technique</p>
+            <p><strong>Sections:</strong> WU / Warmup, Main set, Technique, Drill, CD / Cooldown (or חימום, עיקרי, טכניקה, שחרור). Lines can start with “- ”. A header like <code>Main set 4x</code> repeats the lines under it.</p>
             <p><strong>Sets & Reps:</strong> <code>10*100m</code> or <code>3*5*100m</code></p>
             <p><strong>Zones & Rest:</strong> Z1-Z5, R:30s, R:2min</p>
             <p><strong>Equipment:</strong> Add words like <code>paddles</code>, <code>fins</code>, <code>pullbuoy</code> anywhere.</p>

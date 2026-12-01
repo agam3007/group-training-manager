@@ -34,6 +34,8 @@ export interface EnduranceSet {
   intensity?: string; 
   equipment?: string;
   stroke?: string;
+  /** the stroke word as the coach wrote it (e.g. a Hebrew name); shown back instead of the code */
+  strokeLabel?: string;
   tags?: string[];
   movement?: string;
   notes?: string;
@@ -62,11 +64,16 @@ export interface Training {
   notes?: string;
   duration?: number;
   folderId?: string;
+  /** coaching plan, all optional */
+  goal?: string;
+  skills?: string;
+  emphasis?: string;
+  successCriteria?: string;
 }
 
 export type TrainingSnapshot = Pick<
   Training,
-  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate"
+  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria"
 >;
 
 export type TrainingAssignment = {

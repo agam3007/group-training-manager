@@ -373,3 +373,9 @@
   padding: 4px 10px;
   cursor: pointer;
 }
+
+.tp-kind { margin-inline: auto 12px; border: 1px solid var(--border, #d6dbe4); border-radius: 10px; padding: 7px 10px; background: var(--surface, #fff); color: inherit; font-size: 13px; font-weight: 700; }
+
+.tp-coaching { display: flex; flex-direction: column; gap: 8px; }
+.tp-coaching-field { display: flex; flex-direction: column; gap: 3px; }
+.tp-coaching-field > span { font-size: 12px; font-weight: 700; color: var(--text-muted, #64748b); }

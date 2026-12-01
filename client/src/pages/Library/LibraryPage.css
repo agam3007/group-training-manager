@@ -55,3 +55,5 @@
 .lb-use p { margin: 4px 0 0; }
 .lb-use small { color: var(--text-muted); font-weight: 700; }
 .lb-stars { color: var(--warning); letter-spacing: 1px; }
+
+.lb-plan { margin: 6px 0; font-size: 12.5px; color: var(--text); white-space: pre-wrap; }

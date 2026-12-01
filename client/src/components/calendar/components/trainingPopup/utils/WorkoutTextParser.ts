@@ -11,8 +11,52 @@ const BLOCK_ALIASES: Record<string, SetType> = {
   cd: "cooldown", cooldown: "cooldown",
   d: "drill", drill: "drill",
   main: "main", "main set": "main", set: "main",
-  technique: "technique", "pre set": "technique", prep: "technique", tech: "technique"
+  technique: "technique", "pre set": "technique", prep: "technique", tech: "technique",
+  "warm-up": "warmup", "warm up": "warmup", "cool-down": "cooldown", "cool down": "cooldown",
+  drills: "drill",
+  // Hebrew
+  "חימום": "warmup", "שחרור": "cooldown", "קירור": "cooldown", "עיקרי": "main", "סט עיקרי": "main",
+  "חלק עיקרי": "main", "טכניקה": "technique", "תרגילים": "drill", "תרגיל": "drill",
 };
+
+// aliases that only count as a header when they are the whole line (too common as ordinary words)
+const WHOLE_LINE_ONLY = new Set(["d", "set", "prep", "drill", "drills"]);
+const ALIAS_KEYS = Object.keys(BLOCK_ALIASES).sort((a, b) => b.length - a.length);
+
+interface HeaderMatch { type: SetType; repeat?: number; rest: string }
+
+/** "Warmup", "WU:", "Main set 4x", "חימום", "WU 400m" -> section type, optional repeat count, optional content on the same line. */
+function matchHeader(line: string): HeaderMatch | null {
+  const l = line.trim();
+  for (const key of ALIAS_KEYS) {
+    if (l.length < key.length || l.slice(0, key.length).toLowerCase() !== key) continue;
+    const after = l.slice(key.length);
+    if (after && /^[\p{L}\p{N}_]/u.test(after)) continue; // not a whole word
+    const only = after.match(/^\s*[:\-]?\s*(?:(\d+)\s*[xX*×])?\s*:?\s*$/);
+    if (only) return { type: BLOCK_ALIASES[key], repeat: only[1] ? parseInt(only[1], 10) : undefined, rest: "" };
+    if (WHOLE_LINE_ONLY.has(key)) continue;
+    const content = after.replace(/^\s*[:\-]\s*/, "").trim();
+    if (after.trimStart().startsWith(":") || /^\d/.test(content)) return { type: BLOCK_ALIASES[key], rest: content };
+  }
+  return null;
+}
+
+const HE_WORDS: [string, string][] = [
+  ["מנוחה", "R:"], ["רסט", "R:"],
+  ["מטרים", "m"], ["מטר", "m"], ["קילומטר", "km"], ["קמ", "km"],
+  ["דקות", "min"], ["דק", "min"], ["דקה", "min"], ["שניות", "s"], ["שניה", "s"], ["שנייה", "s"],
+  ["קל", "easy"], ["מהיר", "fast"], ["חזק", "hard"], ["ספרינט", "sprint"], ["איטי", "slow"], ["מקסימום", "max"],
+];
+
+/** Removes list bullets and turns Hebrew units/words and percentages into what the line parser knows. */
+function normalizeLine(line: string): string {
+  let l = line.trim().replace(/^(?:[-*•–]\s+)+/, "");
+  l = l.replace(/(?<![\p{L}])(דק|שנ)['׳’]/gu, (_m, w) => (w === "דק" ? "min" : "s"));
+  for (const [he, en] of HE_WORDS) l = l.replace(new RegExp(String.raw`(?<![\p{L}])${he}(?![\p{L}])`, "gu"), en);
+  // time marks: 10'' = seconds, 10' = minutes
+  l = l.replace(/(\d)\s*(?:''|”|″|")/g, "$1s").replace(/(\d)\s*(?:'|’|′)(?![\p{L}\d'])/gu, "$1min");
+  return l.trim();
+}
 
 const EQUIPMENT_TAGS = [
   "paddles", "pullbuoy", "fins", "snorkel", 
@@ -24,8 +68,13 @@ const STROKE_ALIASES: Record<string, string> = {
   backstroke: "BK", back: "BK", bk: "BK",
   breaststroke: "BR", breast: "BR", br: "BR",
   butterfly: "FLY", fly: "FLY", fl: "FLY",
-  medley: "IM", im: "IM", mix: "MIX"
+  medley: "IM", im: "IM", mix: "MIX",
+  // Hebrew
+  "חתירה": "FR", "קרול": "FR", "חופשי": "FR", "גב": "BK", "חזה": "BR", "פרפר": "FLY", "מעורב": "IM",
 };
+
+/** Whole-word match for a list of words in any alphabet (a plain word-boundary check fails for Hebrew). */
+const wordsRegex = (keys: string[]) => new RegExp(String.raw`(?<![\p{L}\d])(${keys.join("|")})(?![\p{L}\d])`, "giu");
 
 const MOVEMENT_ALIASES: Record<string, string> = {
   run: "Run", running: "Run",
@@ -60,25 +109,38 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
   const errors: string[] = [];
   
   // 🎯 הוגדר כ-SetType
-  let currentBlockType: SetType = "warmup";
+  let currentBlockType: SetType = "main";
 
   if (!text.trim()) return { blocks, errors };
 
   const lines = text.split(/\n/).map((line) => line.trim());
   let currentGroupBlock: EnduranceSet | null = null;
 
-  lines.forEach((line, idx) => {
-    if (!line) {
+  const makeStep = (type: SetType, extra: Partial<EnduranceSet>): EnduranceSet =>
+    ({ id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`, setType: type, reps: 1, tags: [], notes: "", ...extra }) as EnduranceSet;
+
+  lines.forEach((rawLine, idx) => {
+    if (!rawLine) {
       currentGroupBlock = null;
       return;
     }
 
     try {
-      const headerMatch = line.toLowerCase().replace(/[:\-]/g, "").trim();
-      if (BLOCK_ALIASES[headerMatch]) {
-        currentBlockType = BLOCK_ALIASES[headerMatch];
-        currentGroupBlock = null; 
-        return;
+      let line = normalizeLine(rawLine);
+      if (!line) return;
+
+      const header = matchHeader(line);
+      if (header) {
+        currentBlockType = header.type;
+        currentGroupBlock = null;
+        if (header.repeat && header.repeat > 1 && !header.rest) {
+          // "Main set 4x": the lines under it are one repeated group
+          const group = makeStep(header.type, { mode: "text", reps: header.repeat });
+          currentGroupBlock = group;
+          blocks.push(group);
+        }
+        if (!header.rest) return;
+        line = header.rest;
       }
 
       const block = parseWorkoutLine(line, sport, currentBlockType);
@@ -124,7 +186,8 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
         }
 
         const prevBlock = blocks[blocks.length - 1];
-        if (prevBlock && block.reps === 1 && prevBlock.mode === block.mode) {
+        // a plain line right under a repeated line ("4x100m" then "100m FR") is its breakdown; two plain lines are two steps
+        if (prevBlock && block.reps === 1 && ((prevBlock.reps ?? 1) > 1 || (prevBlock.sets ?? 1) > 1) && prevBlock.mode === block.mode) {
           const isMatch = block.mode === "distance" 
             ? prevBlock.distance === block.distance 
             : prevBlock.duration === block.duration;
@@ -176,7 +239,7 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
   const rawNote = workStr.trim();
   const hasParentheses = /[()]/.test(rawNote); 
 
-  const restRegex = /\b(?:R:|REST\s*)(\d+(?:\.\d+)?)\s*(MIN|M|S|SEC)?\b/gi;
+  const restRegex = /\b(?:R\s*:?|REST\s*:?)\s*(\d+(?:\.\d+)?)\s*(MIN|M|S|SEC)?\b/gi;
   const restMatches = [...workStr.matchAll(restRegex)];
   if (restMatches.length > 0) {
     const lastRest = restMatches[restMatches.length - 1];
@@ -186,18 +249,18 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     workStr = workStr.replace(restRegex, "");
   }
 
-  const intensityRegex = /\b(Z[1-5]|EASY|THRESHOLD|HARD|ALLOUT|MAX|FAST|SPRINT|SLOW)\b/gi;
+  const intensityRegex = /\b(Z[1-5]|V[1-5]|EASY|THRESHOLD|HARD|ALLOUT|MAX|FAST|SPRINT|SLOW)\b/gi;
   const intensityMatches = workStr.match(intensityRegex);
   if (intensityMatches) {
     set.intensity = intensityMatches[0].toUpperCase();
     workStr = workStr.replace(intensityRegex, "");
   }
 
-  const strokeKeys = Object.keys(STROKE_ALIASES).join("|");
-  const strokeRegex = new RegExp(`\\b(${strokeKeys})\\b`, "gi");
+  const strokeRegex = wordsRegex(Object.keys(STROKE_ALIASES));
   const strokeMatch = workStr.match(strokeRegex);
   if (strokeMatch) {
     set.stroke = STROKE_ALIASES[strokeMatch[0].toLowerCase()];
+    if (/[֐-׿]/.test(strokeMatch[0])) set.strokeLabel = strokeMatch[0];
     workStr = workStr.replace(strokeRegex, "");
   }
 
@@ -217,8 +280,15 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     }
   });
 
-  const metricRegex = /(\d+:\d+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(m|km|mi|min|s|sec|h)\b)?/gi;
-  const metricMatches = [...workStr.matchAll(metricRegex)];
+  const pct = workStr.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (pct) {
+    if (!set.intensity) set.intensity = `${pct[1]}%`;
+    workStr = workStr.replace(/(\d+(?:\.\d+)?)\s*%(?:\s*ftp)?/gi, "");
+  }
+
+  const metricRegex = /(?<![\p{L}\d.:])(\d+:\d+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(m|km|mi|min|s|sec|h)\b)?/giu;
+  // a bare number after the first one is part of the description ("breathe every 2"), unless it is inside a ( ) breakdown
+  const metricMatches = [...workStr.matchAll(metricRegex)].filter((m, i) => i === 0 || !!m[2] || m[1].includes(":") || hasParentheses);
   const isComposite = metricMatches.length > 1;
 
   if (isComposite || hasParentheses) {
@@ -371,7 +441,7 @@ export function workoutStepsToText(steps: EnduranceSet[]): string {
       }
     }
 
-    if (step.stroke) line += ` ${step.stroke}`;
+    if (step.stroke) line += ` ${step.strokeLabel ?? step.stroke}`;
     if (step.movement) line += ` ${step.movement}`;
     if (step.intensity) line += ` ${step.intensity}`;
     if (step.rest && step.rest > 0) line += ` R:${step.rest}s`;
@@ -388,7 +458,7 @@ export function workoutStepsToText(steps: EnduranceSet[]): string {
             cleanedNote = cleanedNote.replace(new RegExp(`\\b(${Object.keys(MOVEMENT_ALIASES).join('|')})\\b`, 'gi'), '');
           }
           if (step.stroke) {
-            cleanedNote = cleanedNote.replace(new RegExp(`\\b(${Object.keys(STROKE_ALIASES).join('|')})\\b`, 'gi'), '');
+            cleanedNote = cleanedNote.replace(wordsRegex(Object.keys(STROKE_ALIASES)), '');
           }
         }
         

@@ -6,6 +6,7 @@ import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 import WorkoutFeedback from "./WorkoutFeedback";
+import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { fmtTime, fromInputs, toDateInput, toTimeInput } from "./boardUtils";
 
 interface SessionDialogProps {
@@ -165,6 +166,7 @@ export function SessionDialog({
             </span>
           )}
         </div>
+        {occ.plannedTraining && occ.status !== "cancelled" && <CoachingPlan plan={occ.plannedTraining} />}
         {occ.note && <div className="bd-note">{occ.note}</div>}
 
         {occ.plannedTraining && occ.status !== "cancelled" && !occ.source && new Date(occ.startTime).getTime() <= Date.now() && (

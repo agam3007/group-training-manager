@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Folder as FolderIcon, FolderPlus, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
-import type { Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
+import type { BlockKind, Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
 import { createTraining, deleteTraining, getTrainings, updateTraining } from "@/api/training";
 import { createFolder, getFolders } from "@/api/folder";
 import { getLibraryStats, getLibraryUses } from "@/api/library";
 import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
 import { useLang } from "@/i18n/LanguageContext";
+import BlocksTab from "./BlocksTab";
+import { createWorkoutBlock } from "@/api/workoutBlock";
+import { BLOCKS_CHANGED, applyKind, kindOfSet } from "@/components/calendar/components/trainingPopup/components/blockTools";
 import "./LibraryPage.css";
 
 type Sport = "" | "swim" | "bike" | "run" | "multi";
@@ -45,6 +48,9 @@ export default function LibraryPage() {
   const [editor, setEditor] = useState<{ training: Training; isNew: boolean } | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tab, setTab] = useState<"workouts" | "blocks">("workouts");
+  const [blocksKey, setBlocksKey] = useState(0);
+  const [newKind, setNewKind] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -138,14 +144,21 @@ export default function LibraryPage() {
       <div className="lb-head">
         <h1>{t("lb.title")}</h1>
         {counts[GOOD] > 0 && <span className="lb-pill good">{counts[GOOD]} {t("lb.good")}</span>}
-        <button className="lb-btn primary" onClick={() => setEditor({ training: blank(), isNew: true })}>
-          <Plus size={15} /> {t("lb.new")}
+        <button className={`lb-chip ${tab === "workouts" ? "on" : ""}`} onClick={() => setTab("workouts")}>
+          {t("lb.tabWorkouts")}
+        </button>
+        <button className={`lb-chip ${tab === "blocks" ? "on" : ""}`} onClick={() => setTab("blocks")}>
+          {t("lb.tabBlocks")}
+        </button>
+        <button className="lb-btn primary" onClick={() => { setNewKind(""); setEditor({ training: blank(), isNew: true }); }}>
+          <Plus size={15} /> {t("lb.add")}
         </button>
       </div>
-      <p className="lb-sub">{t("lb.sub")}</p>
-      {failed && <div className="lb-error">{t("board.loadFailed")}</div>}
+      {tab === "blocks" && <BlocksTab key={blocksKey} />}
+      {tab === "workouts" && <p className="lb-sub">{t("lb.sub")}</p>}
+      {tab === "workouts" && failed && <div className="lb-error">{t("board.loadFailed")}</div>}
 
-      <div className="lb-body">
+      {tab === "workouts" && <div className="lb-body">
         <aside className="lb-folders">
           <div className="lb-folders-head">
             <b>{t("lb.folders")}</b>
@@ -274,6 +287,13 @@ export default function LibraryPage() {
                 ))}
               {!selected.description?.trim() && <p className="lb-hint">{t("lb.noDescription")}</p>}
             </div>
+            {(["goal", "skills", "emphasis", "successCriteria"] as const).map((k) =>
+              selected[k] ? (
+                <p key={k} className="lb-plan">
+                  <b>{t(`coach.${k === "successCriteria" ? "success" : k}`)}:</b> {selected[k]}
+                </p>
+              ) : null
+            )}
             {selected.notes && <p className="lb-hint">{selected.notes}</p>}
             <div className="lb-badges">
               {stat?.uses ? <span className="lb-pill good">{stat.uses} {t("lb.uses")}</span> : null}
@@ -300,7 +320,7 @@ export default function LibraryPage() {
             <p className="lb-hint">{t("lb.feedbackNote")}</p>
           </aside>
         )}
-      </div>
+      </div>}
 
       {editor && (
         <TrainingPopup
@@ -312,6 +332,21 @@ export default function LibraryPage() {
             try {
               await createTraining({ ...tr, creationDate: undefined, folderId: folder !== ALL && folder !== GOOD && folder !== NONE ? folder : tr.folderId });
               load();
+            } catch {
+              setFailed(true);
+            }
+          }}
+          blockKind={editor.isNew ? newKind : undefined}
+          onBlockKindChange={editor.isNew ? setNewKind : undefined}
+          onSaveAsBlock={async (tr) => {
+            setEditor(null);
+            try {
+              const kinds = [...new Set(tr.steps.map((s) => kindOfSet(s.setType)))];
+              const kind = (newKind || (kinds.length === 1 ? kinds[0] : "other")) as BlockKind;
+              await createWorkoutBlock({ name: tr.title.trim() || t("lb.newBlock"), kind, sport: tr.type, steps: applyKind(tr.steps, kind), notes: tr.notes, goal: tr.goal, skills: tr.skills, emphasis: tr.emphasis, successCriteria: tr.successCriteria });
+              setBlocksKey((k) => k + 1);
+              window.dispatchEvent(new Event(BLOCKS_CHANGED));
+              setTab("blocks");
             } catch {
               setFailed(true);
             }

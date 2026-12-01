@@ -359,3 +359,13 @@ CREATE TABLE IF NOT EXISTS session_reports (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_session_reports_tenant ON session_reports(tenant_id);
+
+-- ---------- WORKOUT BLOCKS (reusable parts: warm-up, technique, cool-down...) ----------
+CREATE TABLE IF NOT EXISTS workout_blocks (
+  id         text PRIMARY KEY,
+  tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  data       jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_workout_blocks_tenant ON workout_blocks(tenant_id);

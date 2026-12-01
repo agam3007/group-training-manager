@@ -157,3 +157,6 @@
   font-family: "Courier New", monospace;
   color: #2f80ed;
 }
+
+.editor-dir-btn { border: 1px solid #d6dbe4; background: #fff; color: #1f2937; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.editor-dir-btn:hover { border-color: #2f80ed; }

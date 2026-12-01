@@ -1,11 +1,14 @@
 import type { Training, TrainingType, WorkoutStep, SetType, EnduranceSet } from "@/shared/types";
 import { useState, useMemo } from "react";
+import { useLang } from "@/i18n/LanguageContext";
 
 import {
   WorkoutVisualizer,
   WorkoutTextEditor,
   SportMetricSelector,
+  BlockTools,
 } from "./components";
+import { BLOCK_KINDS } from "./components/blockTools";
 import "./TrainingPopup.css";
 
 /** A multi-sport workout is a sequence of segments; each has its own sport and its own steps. */
@@ -38,6 +41,11 @@ interface Props {
   isGroupSchedule?: boolean;
   mode?: PopupMode;
   onSaveAsNew?: (training: Training) => void;
+  /** Library "new" mode only: saves the written steps as a reusable block instead of a workout. */
+  onSaveAsBlock?: (training: Training) => void;
+  /** Block kind picker in the header (library block create/edit). "" = decide from the content when saving. */
+  blockKind?: string;
+  onBlockKindChange?: (kind: string) => void;
   onUpdateExisting?: (training: Training) => void;
   onDeleteTraining?: (training: Training) => void | Promise<void>;
 }
@@ -51,9 +59,13 @@ export default function TrainingPopup({
   isGroupSchedule,
   mode = "normal",
   onSaveAsNew,
+  onSaveAsBlock,
+  blockKind,
+  onBlockKindChange,
   onUpdateExisting,
   onDeleteTraining,
 }: Props) {
+  const { t } = useLang();
   const [title, setTitle] = useState(training.title || "");
   const [description, setDescription] = useState(training.description || "");
   const [segments, setSegments] = useState<Segment[]>(() => toSegments(training));
@@ -76,6 +88,10 @@ export default function TrainingPopup({
     setActiveSeg(0);
   };
   const [notes, setNotes] = useState(training.notes || "");
+  const [goal, setGoal] = useState(training.goal || "");
+  const [skills, setSkills] = useState(training.skills || "");
+  const [emphasis, setEmphasis] = useState(training.emphasis || "");
+  const [successCriteria, setSuccessCriteria] = useState(training.successCriteria || "");
   const [editingTitle, setEditingTitle] = useState(false);
   const [metrics, setMetrics] = useState({
     runFormat: "distance" as "time" | "distance",
@@ -85,6 +101,20 @@ export default function TrainingPopup({
     usePace: false,
     usePower: false,
   });
+
+  // a block brings its coaching plan along: filled into an empty field, otherwise added under the existing text with the block name
+  const addPlanFrom = (b: { name: string; goal?: string; skills?: string; emphasis?: string; successCriteria?: string }) => {
+    const merge = (cur: string, add?: string) => {
+      const a = (add ?? "").trim();
+      if (!a || cur.includes(a)) return cur;
+      return cur.trim() ? `${cur.trim()}
+${b.name}: ${a}` : a;
+    };
+    setGoal((c) => merge(c, b.goal));
+    setSkills((c) => merge(c, b.skills));
+    setEmphasis((c) => merge(c, b.emphasis));
+    setSuccessCriteria((c) => merge(c, b.successCriteria));
+  };
 
   // ========================
   // 🎯 CALCULATION LOGIC
@@ -242,6 +272,10 @@ export default function TrainingPopup({
     // one segment: plain workout (no per-step sport); several: every step carries its segment's sport
     steps: segments.length > 1 ? segments.flatMap((s) => s.steps.map((st) => ({ ...st, sport: s.sport }))) : steps.map(({ sport: _s, ...st }) => st as WorkoutStep),
     notes,
+    goal,
+    skills,
+    emphasis,
+    successCriteria,
     creationDate: training.creationDate,
     id: training.id,
   });
@@ -277,6 +311,16 @@ export default function TrainingPopup({
               />
             )}
           </div>
+          {onBlockKindChange && (
+            <select className="tp-kind" value={blockKind ?? ""} onChange={(e) => onBlockKindChange(e.target.value)} aria-label={t("blk.type")}>
+              <option value="">{t("blk.kindAuto")}</option>
+              {BLOCK_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`blk.kind.${k}`)}
+                </option>
+              ))}
+            </select>
+          )}
           <button className="close-btn" onClick={onClose}>✕</button>
         </div>
 
@@ -301,6 +345,15 @@ export default function TrainingPopup({
                     )}
                   </div>
                   <WorkoutTextEditor steps={s.steps} setSteps={(next: any) => setSegSteps(s.id, next)} sport={s.sport} />
+                  <BlockTools
+                    steps={s.steps}
+                    sport={s.sport}
+                    title={title}
+                    onInsert={(add, atStart, block) => {
+                      setSegSteps(s.id, (prev) => (atStart ? [...add, ...prev] : [...prev, ...add]));
+                      addPlanFrom(block);
+                    }}
+                  />
                 </div>
               ))}
               <div className="tp-add-segment">
@@ -342,6 +395,28 @@ export default function TrainingPopup({
                       <div className="zone-fill" style={{ width: `${percent}%` }} />
                     </div>
                     <div className="zone-percent">{percent.toFixed(1)}%</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* COACHING PLAN: goal, skills, emphasis, success criteria */}
+              <div className="section tp-coaching">
+                <label>{t("coach.title")}</label>
+                {([
+                  ["goal", goal, setGoal],
+                  ["skills", skills, setSkills],
+                  ["emphasis", emphasis, setEmphasis],
+                  ["success", successCriteria, setSuccessCriteria],
+                ] as const).map(([k, value, set]) => (
+                  <div key={k} className="tp-coaching-field">
+                    <span>{t(`coach.${k}`)}</span>
+                    <textarea
+                      className="input notes-textarea"
+                      placeholder={t(`coach.${k}.hint`)}
+                      value={value}
+                      onChange={(e) => set(e.target.value)}
+                      rows={2}
+                    />
                   </div>
                 ))}
               </div>
@@ -392,8 +467,19 @@ export default function TrainingPopup({
           <button className="cancel-btn" onClick={onClose}>Cancel</button>
 
           {mode === "libraryNew" ? (
-            <button className="save-btn" onClick={() => onSave(buildUpdatedTraining())}>
-              Save to Library
+            <>
+              {onSaveAsBlock && (
+                <button className="cancel-btn" onClick={() => onSaveAsBlock(buildUpdatedTraining())} disabled={steps.length === 0}>
+                  {t("blk.saveAs")}
+                </button>
+              )}
+              <button className="save-btn" onClick={() => onSave(buildUpdatedTraining())}>
+                Save to Library
+              </button>
+            </>
+          ) : mode === "libraryEdit" && onBlockKindChange ? (
+            <button className="save-btn" onClick={() => onUpdateExisting?.(buildUpdatedTraining())}>
+              {t("blk.saveBlock")}
             </button>
           ) : mode === "libraryEdit" ? (
             <>

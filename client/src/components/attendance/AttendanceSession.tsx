@@ -9,6 +9,7 @@ import { getEventAttendance, recordBulkAttendance } from "@/api/attendance";
 import { getSessionReport, removeSessionReport, setSessionReport } from "@/api/sessions";
 import { createNote, getNotesByTarget, updateNote } from "@/api/notes";
 import { useLang } from "@/i18n/LanguageContext";
+import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import "./AttendanceSession.css";
 
 // null = not marked yet. Only marked athletes are saved.
@@ -301,6 +302,7 @@ export default function AttendanceSession({ event, onClose }: Props) {
                   <>
                     <div className="as-planned-name">{planned.title}</div>
                     {planned.description && <div className="as-planned-text">{planned.description}</div>}
+                    <CoachingPlan plan={planned} />
                   </>
                 ) : (
                   <div className="as-muted">{t("poolside.noPlan")}</div>

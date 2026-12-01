@@ -34,6 +34,11 @@ router.post("/", async (req, res) => {
     equipment: req.body.equipment || [],
     steps: req.body.steps || [],
     notes: req.body.notes || "",
+    goal: req.body.goal || "",
+    skills: req.body.skills || "",
+    emphasis: req.body.emphasis || "",
+    successCriteria: req.body.successCriteria || "",
+    folderId: req.body.folderId,
     creationDate: new Date(),
   };
 
@@ -81,6 +86,10 @@ router.delete("/:id", async (req, res) => {
     steps: deleted.steps || [],
     notes: deleted.notes || "",
     duration: deleted.duration,
+    goal: deleted.goal,
+    skills: deleted.skills,
+    emphasis: deleted.emphasis,
+    successCriteria: deleted.successCriteria,
     creationDate: deleted.creationDate,
   };
 
