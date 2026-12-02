@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Folder as FolderIcon, FolderPlus, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
 import type { Level, Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
 import { createTraining, deleteTraining, getTrainings, updateTraining } from "@/api/training";
 import { createFolder, getFolders } from "@/api/folder";
@@ -51,6 +51,18 @@ export default function LibraryPage() {
   const [editor, setEditor] = useState<{ training: Training; isNew: boolean } | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [dropOn, setDropOn] = useState("");
+  // the "move to folder" menu closes on any click outside it
+  useEffect(() => {
+    if (!moveOpen) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest(".lb-move")) setMoveOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [moveOpen]);
+  useEffect(() => setMoveOpen(false), [selectedId]);
   const [tab, setTab] = useState<"workouts" | "blocks">("workouts");
   const [blocksKey, setBlocksKey] = useState(0);
   const [blockFolder, setBlockFolder] = useState(BLOCK_ALL);
@@ -128,6 +140,22 @@ export default function LibraryPage() {
       setFailed(true);
     }
   };
+  /** Moves a workout to a folder (NONE = out of any folder). */
+  const moveTo = async (id: string, target: string) => {
+    setMoveOpen(false);
+    setDropOn("");
+    const tr = trainings.find((x) => x.id === id);
+    if (!tr || target === ALL || target === GOOD) return;
+    const current = tr.folderId && folders.some((fo) => fo.id === tr.folderId) ? tr.folderId : NONE;
+    if (current === target) return;
+    try {
+      // null clears the folder (the folder_id column is a foreign key, so "" would fail)
+      await updateTraining(id, { folderId: target === NONE ? null : target });
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
   const remove = async () => {
     if (!selected) return;
     setConfirmDelete(false);
@@ -176,7 +204,21 @@ export default function LibraryPage() {
             ...folders.map((f) => ({ id: f.id, name: f.name })),
             { id: NONE, name: t("lb.noFolder") },
           ].map((f) => (
-            <button key={f.id} className={`lb-folder ${folder === f.id ? "on" : ""}`} onClick={() => setFolder(f.id)}>
+            <button
+              key={f.id}
+              className={`lb-folder ${folder === f.id ? "on" : ""} ${dropOn === f.id ? "drop" : ""}`}
+              onClick={() => setFolder(f.id)}
+              onDragOver={(e) => {
+                if (f.id === ALL || f.id === GOOD) return;
+                e.preventDefault();
+                setDropOn(f.id);
+              }}
+              onDragLeave={() => setDropOn("")}
+              onDrop={(e) => {
+                e.preventDefault();
+                moveTo(e.dataTransfer.getData("trainingId"), f.id);
+              }}
+            >
               <FolderIcon size={15} />
               <span>{f.name}</span>
               <i>{counts[f.id] ?? 0}</i>
@@ -196,6 +238,7 @@ export default function LibraryPage() {
               }}
             />
           )}
+          <p className="lb-hint lb-drag-hint">{t("lb.dragHintWorkout")}</p>
         </aside>
 
         <main className="lb-main">
@@ -238,7 +281,17 @@ export default function LibraryPage() {
             const sp = sportOf(x);
             const z = zonesOf(x);
             return (
-              <button key={x.id} className={`lb-card ${selectedId === x.id ? "on" : ""}`} onClick={() => setSelectedId(x.id === selectedId ? "" : x.id)}>
+              <button
+                key={x.id}
+                className={`lb-card lb-drag ${selectedId === x.id ? "on" : ""}`}
+                onClick={() => setSelectedId(x.id === selectedId ? "" : x.id)}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("trainingId", x.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragEnd={() => setDropOn("")}
+              >
                 <span className="lb-icon-sport">{ICON[sp]}</span>
                 <span className="lb-card-main">
                   <b>{x.title || t("board.untitled")}</b>
@@ -273,6 +326,25 @@ export default function LibraryPage() {
               <button className="lb-btn" onClick={() => setEditor({ training: selected, isNew: false })}>
                 <Pencil size={14} /> {t("wt.edit")}
               </button>
+              <span className="lb-move">
+                <button className="lb-icon" onClick={() => setMoveOpen((v) => !v)} aria-label={t("lb.moveTo")} title={t("lb.moveTo")} aria-expanded={moveOpen}>
+                  <FolderInput size={16} />
+                </button>
+                {moveOpen && (
+                  <span className="lb-move-menu" role="menu">
+                    <b>{t("lb.moveTo")}</b>
+                    {[...folders.map((f) => ({ id: f.id, name: f.name })), { id: NONE, name: t("lb.noFolder") }].map((f) => {
+                      const cur = selected.folderId && folders.some((fo) => fo.id === selected.folderId) ? selected.folderId : NONE;
+                      return (
+                        <button key={f.id} role="menuitem" className={cur === f.id ? "on" : ""} onClick={() => moveTo(selected.id, f.id)}>
+                          {f.name}
+                        </button>
+                      );
+                    })}
+                    {folders.length === 0 && <small>{t("lb.noFoldersYet")}</small>}
+                  </span>
+                )}
+              </span>
               <button className="lb-icon danger" onClick={() => setConfirmDelete(true)} aria-label={t("common.delete")}>
                 <Trash2 size={15} />
               </button>

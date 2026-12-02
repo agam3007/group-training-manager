@@ -35,9 +35,9 @@
 
 ## 6. פתוח / לא נבדק
 
-1. **Enter/Backspace ברשימות** לא נבדקו אוטומטית (ה-harness נתקע עם אירועי מקלדת) — לבקש מהמשתמשת אישור שזה עובד.
-2. **העברת אימון קיים לתיקייה** אין במסך הספרייה (רק בחירה לפני יצירה). הוצע להוסיף גרירה/תפריט כמו בבלוקים — לא נענה.
-3. כמה נתיבי שיבוץ ישנים בלקוח (`Calendar.tsx`, `ProgramCalendarView.tsx`) בונים תמונת מצב בלי שדות התכנון/רמה.
+1. ~~Enter/Backspace ברשימות~~ — **נבדק** בדפדפן אמיתי דרך פרוטוקול DevTools (הקשות אמיתיות, הדבקה, חצים): עובד.
+2. ~~העברת אימון קיים לתיקייה~~ — **נבנה**: גרירת כרטיס לתיקייה + תפריט "העבר לתיקייה" בפאנל הפרטים; "ללא תיקייה" שולח `folderId: null` (העמודה היא מפתח זר, `""` היה נכשל). נבדק מול שרת מדומה בלבד.
+3. (לא מעניין את המשתמשת, לא לטפל) כמה נתיבי שיבוץ ישנים בלקוח (`Calendar.tsx`, `ProgramCalendarView.tsx`) בונים תמונת מצב בלי שדות התכנון/רמה.
 4. **שינויים לא שלי שלא נכנסו ל-commit:** `client/src/components/layout/sideBar/SideBar.css`, `client/src/pages/Admin/Admin.css`, `client/src/pages/Admin/Admin.tsx` (היו משונים לפני תחילת הסשן; לא ידוע מי/מה) + `package-lock.json` ריק בשורש.
 5. מסמך 20 §5 (חובות הפיילוט) ו-§6 (החלטות פתוחות) — ללא שינוי.
 
@@ -47,6 +47,7 @@
 - **CSS גלובלי:** `TrainingPopup.css` מגדיר מחלקות כלליות (`.save-btn`, `.cancel-btn`, `.close-btn`, `.section`, `.input`) שגם `Calendar.tsx`, `GroupSchedulePopup` ו-`ProgramSetupModal` משתמשים בהן — לא למחוק; מחלקות חדשות בקידומת.
 - **אייקון lucide בתוך כפתור flex** קיבל רוחב 0 — לתת `width/height` מפורשים ל-`svg`.
 - **Chrome headless לא יורד מתחת לרוחב ~504px**; בדיקת מובייל ברוחב 540. `--dump-dom` עם הדמיית מקלדת נתקע — להריץ עם `timeout 60`.
+- **בדיקת אינטראקציה אמיתית בלי ספריות:** Chrome headless עם `--remote-debugging-port` + סקריפט Node (WebSocket מובנה ב-Node 22) ששולח `Input.dispatchKeyEvent` / `Input.insertText` ו-`Runtime.evaluate`; גרירה/הדבקה דרך `DragEvent`/`ClipboardEvent` עם `DataTransfer`. הסקריפט מהסשן: `cdp-test.mjs` (ב-scratchpad, לא בריפו).
 - **harness ויזואלי מהיר:** `client/harness-editor.html` + `client/src/__harness/H.tsx` מול שרת ה-Vite הרץ (5173), `window.fetch` מדומה כשצריך נתונים; למחוק מיד אחרי הצילום.
 - **`\b` ב-regex לא עובד לעברית** — להשתמש ב-`(?<![\p{L}\d])…(?![\p{L}\d])` עם דגל `u` (`wordsRegex` בפארסר). בתוך template literal לבנות עם `String.raw`.
 - **`summary.totalDuration` בעורך הוא בדקות** (`formatTime` מקבל שניות).
