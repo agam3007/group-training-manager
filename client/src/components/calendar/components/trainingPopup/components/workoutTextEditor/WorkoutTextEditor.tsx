@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import type { WorkoutStep, TrainingType } from "@/shared/types";
 import { parseWorkoutText, workoutStepsToText } from "../../utils/"; // Update path as needed
+import { PilcrowLeft, PilcrowRight } from "lucide-react";
 import { useLang } from "@/i18n/LanguageContext";
 import "./WorkoutTextEditor.css";
 
@@ -10,9 +11,14 @@ interface Props {
   steps: WorkoutStep[];
   setSteps: React.Dispatch<React.SetStateAction<WorkoutStep[]>>;
   sport: TrainingType;
+  /** extra links shown in the row under the text (block actions) */
+  children?: ReactNode;
+  /** row above the text (sport picker); the writing-direction toggle sits at its end */
+  head?: ReactNode;
 }
 
-export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
+export default function WorkoutTextEditor({ steps, setSteps, sport, children, head }: Props) {
+  const [help, setHelp] = useState(false);
   const { t, dir: uiDir } = useLang();
   // writing direction of the text box: remembered per browser, defaults to the app language
   const [dir, setDir] = useState<"rtl" | "ltr">(() => {
@@ -78,60 +84,64 @@ export default function WorkoutTextEditor({ steps, setSteps, sport }: Props) {
   }, []);
 
   return (
-    <div className="workout-text-editor">
-      <div className="editor-header">
-        <h4>Workout Text</h4>
-        <button type="button" className="editor-dir-btn" onClick={flipDir} title={t("editor.flipDir")} aria-label={t("editor.flipDir")}>
-          {dir === "rtl" ? "RTL ⇄ LTR" : "LTR ⇄ RTL"}
+    <div className="tp-editor">
+      <div className="tp-seg-head">
+        {head}
+        <button
+          type="button"
+          className="tp-icon-btn tp-push"
+          onClick={flipDir}
+          title={`${t("editor.flipDir")} (${dir.toUpperCase()})`}
+          aria-label={t("editor.flipDir")}
+        >
+          {dir === "rtl" ? <PilcrowLeft size={17} /> : <PilcrowRight size={17} />}
         </button>
       </div>
-
-      <div className="editor-input-container">
-        <textarea
-          ref={textAreaRef}
-          value={text}
-          onChange={(e) => {
-            const value = e.target.value;
-            setText(value);
-            // the stats follow the typing; the text itself is never rewritten while the coach types
-            if (typingTimeout.current) clearTimeout(typingTimeout.current);
-            typingTimeout.current = setTimeout(() => handleParse(value), 500);
-          }}
-          onBlur={() => handleParse(text)}
-          dir={dir}
-          className="editor-textarea"
-          placeholder="WU:\n10*100m Z2 R:30\n\nMAIN:\n3*5*100m Z4 R:15 paddles (fast turns)"
-        />
-      </div>
+      <textarea
+        ref={textAreaRef}
+        value={text}
+        onChange={(e) => {
+          const value = e.target.value;
+          setText(value);
+          // the stats follow the typing; the text itself is never rewritten while the coach types
+          if (typingTimeout.current) clearTimeout(typingTimeout.current);
+          typingTimeout.current = setTimeout(() => handleParse(value), 500);
+        }}
+        onBlur={() => handleParse(text)}
+        dir={dir}
+        className="tp-text"
+        placeholder={t("tp.placeholder")}
+      />
 
       {errors.length > 0 && (
-        <div className="error-box">
-          <div className="error-title">⚠️ Parsing Issues:</div>
+        <div className="tp-errors">
           {errors.map((error, idx) => (
-            <div key={idx} className="error-item">{error}</div>
+            <div key={idx}>{error}</div>
           ))}
         </div>
       )}
 
-      <div className="editor-tips">
-        <details>
-          <summary>📝 Format Help</summary>
-          <div className="tips-content">
-            <p><strong>Sections:</strong> WU / Warmup, Main set, Technique, Drill, CD / Cooldown (or חימום, עיקרי, טכניקה, שחרור). Lines can start with “- ”. A header like <code>Main set 4x</code> repeats the lines under it.</p>
-            <p><strong>Sets & Reps:</strong> <code>10*100m</code> or <code>3*5*100m</code></p>
-            <p><strong>Zones & Rest:</strong> Z1-Z5, R:30s, R:2min</p>
-            <p><strong>Equipment:</strong> Add words like <code>paddles</code>, <code>fins</code>, <code>pullbuoy</code> anywhere.</p>
-            <p><strong>Notes:</strong> Any extra text is saved as a note automatically.</p>
-            <p className="example">
-              Example:<br/>
-              <code>WU:</code><br/>
-              <code>400m Z1</code><br/>
-              <code>MAIN:</code><br/>
-              <code>3 * 5 * 100m Z4 R:15 paddles (focus on breathing)</code>
-            </p>
-          </div>
-        </details>
+      <div className="tp-links">
+        {children}
+        <button type="button" className={`tp-mini${help ? " on" : ""}`} onClick={() => setHelp((h) => !h)} aria-expanded={help}>
+          {t("tp.howTo")}
+        </button>
       </div>
+
+      {help && (
+        <div className="tp-help">
+          <p>{t("tp.help.sections")}</p>
+          <p>{t("tp.help.sets")}</p>
+          <p>{t("tp.help.rest")}</p>
+          <p>{t("tp.help.notes")}</p>
+          <pre dir="ltr">{`WU:
+400 Z1
+
+Main set 4x
+- 100 Z4 R:20
+- 50 easy`}</pre>
+        </div>
+      )}
     </div>
   );
 }

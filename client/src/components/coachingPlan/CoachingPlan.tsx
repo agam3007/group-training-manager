@@ -6,9 +6,11 @@ interface Plan {
   skills?: string;
   emphasis?: string;
   successCriteria?: string;
+  levels?: string[];
+  audience?: string;
 }
 
-const FIELDS: [keyof Plan, string][] = [
+const FIELDS: ["goal" | "skills" | "emphasis" | "successCriteria", string][] = [
   ["goal", "coach.goal"],
   ["skills", "coach.skills"],
   ["emphasis", "coach.emphasis"],
@@ -19,14 +21,32 @@ const FIELDS: [keyof Plan, string][] = [
 export default function CoachingPlan({ plan }: { plan?: Plan | null }) {
   const { t } = useLang();
   const filled = FIELDS.filter(([k]) => plan?.[k]?.trim());
-  if (!plan || filled.length === 0) return null;
+  const who = [(plan?.levels ?? []).map((l) => t(`lvl.${l}`)).join(", "), plan?.audience?.trim() ?? ""].filter(Boolean).join(" · ");
+  if (!plan || (filled.length === 0 && !who)) return null;
   return (
     <div className="cp">
-      {filled.map(([k, label]) => (
-        <p key={k}>
-          <b>{t(label)}:</b> {plan[k]}
+      {who && (
+        <p>
+          <b>{t("coach.level")}:</b> {who}
         </p>
-      ))}
+      )}
+      {filled.map(([k, label]) => {
+        const lines = (plan[k] ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+        return k !== "goal" && lines.length > 1 ? (
+          <div key={k}>
+            <b>{t(label)}:</b>
+            <ol>
+              {lines.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <p key={k}>
+            <b>{t(label)}:</b> {plan[k]}
+          </p>
+        );
+      })}
     </div>
   );
 }

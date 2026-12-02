@@ -32,6 +32,8 @@ export async function saveOccurrenceWorkout(opts: {
       skills: t.skills ?? "",
       emphasis: t.emphasis ?? "",
       successCriteria: t.successCriteria ?? "",
+      levels: t.levels ?? [],
+      audience: t.audience ?? "",
       duration: t.duration,
       creationDate: t.creationDate ?? now,
     },

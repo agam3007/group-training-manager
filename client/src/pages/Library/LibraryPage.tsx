@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Folder as FolderIcon, FolderPlus, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
-import type { BlockKind, Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
+import type { Level, Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
 import { createTraining, deleteTraining, getTrainings, updateTraining } from "@/api/training";
 import { createFolder, getFolders } from "@/api/folder";
 import { getLibraryStats, getLibraryUses } from "@/api/library";
 import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
 import { useLang } from "@/i18n/LanguageContext";
-import BlocksTab from "./BlocksTab";
+import BlocksTab, { BLOCK_ALL, BLOCK_NONE } from "./BlocksTab";
+import { LEVELS } from "@/shared/types";
+import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { createWorkoutBlock } from "@/api/workoutBlock";
-import { BLOCKS_CHANGED, applyKind, kindOfSet } from "@/components/calendar/components/trainingPopup/components/blockTools";
+import { BLOCKS_CHANGED, applyKind, kindFromSteps } from "@/components/calendar/components/trainingPopup/components/blockTools";
 import "./LibraryPage.css";
 
 type Sport = "" | "swim" | "bike" | "run" | "multi";
@@ -42,6 +44,7 @@ export default function LibraryPage() {
   const [folder, setFolder] = useState(ALL);
   const [sport, setSport] = useState<Sport>("");
   const [maxMin, setMaxMin] = useState(0);
+  const [level, setLevel] = useState<Level | "">("");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [uses, setUses] = useState<LibraryUse[]>([]);
@@ -50,13 +53,13 @@ export default function LibraryPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tab, setTab] = useState<"workouts" | "blocks">("workouts");
   const [blocksKey, setBlocksKey] = useState(0);
-  const [newKind, setNewKind] = useState("");
+  const [blockFolder, setBlockFolder] = useState(BLOCK_ALL);
 
   const load = useCallback(async () => {
     try {
       const [tr, fo, st] = await Promise.all([getTrainings(), getFolders(), getLibraryStats().catch(() => [] as LibraryStat[])]);
       setTrainings(tr);
-      setFolders(fo);
+      setFolders(fo.filter((f: Folder) => f.scope !== "blocks"));
       setStats(Object.fromEntries(st.map((s) => [s.trainingId, s])));
       setFailed(false);
     } catch {
@@ -104,12 +107,13 @@ export default function LibraryPage() {
         }
         if (sport && sportOf(x) !== sport) return false;
         if (maxMin && (x.duration ?? 0) > maxMin) return false;
+        if (level && !(x.levels ?? []).includes(level)) return false;
         if (q && !`${x.title} ${x.description}`.toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => (stats[b.id]?.avgRating ?? 0) - (stats[a.id]?.avgRating ?? 0) || a.title.localeCompare(b.title));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trainings, folders, stats, folder, sport, maxMin, search]);
+  }, [trainings, folders, stats, folder, sport, maxMin, level, search]);
 
   const blank = (): Training => ({ id: crypto.randomUUID(), title: "", description: "", type: "swim", equipment: [], steps: [], notes: "", creationDate: new Date() });
 
@@ -150,11 +154,11 @@ export default function LibraryPage() {
         <button className={`lb-chip ${tab === "blocks" ? "on" : ""}`} onClick={() => setTab("blocks")}>
           {t("lb.tabBlocks")}
         </button>
-        <button className="lb-btn primary" onClick={() => { setNewKind(""); setEditor({ training: blank(), isNew: true }); }}>
+        <button className="lb-btn primary" onClick={() => setEditor({ training: blank(), isNew: true })}>
           <Plus size={15} /> {t("lb.add")}
         </button>
       </div>
-      {tab === "blocks" && <BlocksTab key={blocksKey} />}
+      {tab === "blocks" && <BlocksTab key={blocksKey} folder={blockFolder} onFolderChange={setBlockFolder} />}
       {tab === "workouts" && <p className="lb-sub">{t("lb.sub")}</p>}
       {tab === "workouts" && failed && <div className="lb-error">{t("board.loadFailed")}</div>}
 
@@ -214,6 +218,14 @@ export default function LibraryPage() {
                 </option>
               ))}
             </select>
+            <select value={level} onChange={(e) => setLevel(e.target.value as Level | "")} aria-label={t("coach.level")}>
+              <option value="">{t("lb.levelAll")}</option>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {t(`lvl.${l}`)}
+                </option>
+              ))}
+            </select>
             <label className="lb-search">
               <Search size={15} />
               <input value={search} placeholder={t("lb.search")} onChange={(e) => setSearch(e.target.value)} />
@@ -234,6 +246,7 @@ export default function LibraryPage() {
                     {x.duration ? `${x.duration} ${t("plan.min")} · ` : ""}
                     {(x.steps ?? []).length} {t("lb.steps")} · {t(`lib.sport.${sp}`)}
                     {z ? ` · ${z}` : ""}
+                    {x.levels?.length ? ` · ${x.levels.map((l) => t(`lvl.${l}`)).join(", ")}` : ""}
                   </span>
                   {s?.successful && <span className="lb-pill good">{t("lb.goodTag")}</span>}
                 </span>
@@ -287,13 +300,7 @@ export default function LibraryPage() {
                 ))}
               {!selected.description?.trim() && <p className="lb-hint">{t("lb.noDescription")}</p>}
             </div>
-            {(["goal", "skills", "emphasis", "successCriteria"] as const).map((k) =>
-              selected[k] ? (
-                <p key={k} className="lb-plan">
-                  <b>{t(`coach.${k === "successCriteria" ? "success" : k}`)}:</b> {selected[k]}
-                </p>
-              ) : null
-            )}
+            <CoachingPlan plan={selected} />
             {selected.notes && <p className="lb-hint">{selected.notes}</p>}
             <div className="lb-badges">
               {stat?.uses ? <span className="lb-pill good">{stat.uses} {t("lb.uses")}</span> : null}
@@ -336,14 +343,11 @@ export default function LibraryPage() {
               setFailed(true);
             }
           }}
-          blockKind={editor.isNew ? newKind : undefined}
-          onBlockKindChange={editor.isNew ? setNewKind : undefined}
           onSaveAsBlock={async (tr) => {
             setEditor(null);
             try {
-              const kinds = [...new Set(tr.steps.map((s) => kindOfSet(s.setType)))];
-              const kind = (newKind || (kinds.length === 1 ? kinds[0] : "other")) as BlockKind;
-              await createWorkoutBlock({ name: tr.title.trim() || t("lb.newBlock"), kind, sport: tr.type, steps: applyKind(tr.steps, kind), notes: tr.notes, goal: tr.goal, skills: tr.skills, emphasis: tr.emphasis, successCriteria: tr.successCriteria });
+              const kind = kindFromSteps(tr.steps);
+              await createWorkoutBlock({ name: tr.title.trim() || t("lb.newBlock"), kind, sport: tr.type, steps: applyKind(tr.steps, kind), notes: tr.notes, goal: tr.goal, skills: tr.skills, emphasis: tr.emphasis, successCriteria: tr.successCriteria, levels: tr.levels, audience: tr.audience, duration: tr.duration, folderId: tab === "blocks" && blockFolder !== BLOCK_ALL && blockFolder !== BLOCK_NONE ? blockFolder : undefined });
               setBlocksKey((k) => k + 1);
               window.dispatchEvent(new Event(BLOCKS_CHANGED));
               setTab("blocks");

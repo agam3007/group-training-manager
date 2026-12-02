@@ -53,6 +53,10 @@ export interface StrengthExercise {
 
 export type WorkoutStep = EnduranceSet;
 
+/** who a workout or block is meant for */
+export type Level = "beginner" | "intermediate" | "advanced" | "competitive";
+export const LEVELS: Level[] = ["beginner", "intermediate", "advanced", "competitive"];
+
 export interface Training {
   creationDate: Date;
   id: string;
@@ -69,11 +73,14 @@ export interface Training {
   skills?: string;
   emphasis?: string;
   successCriteria?: string;
+  /** levels it fits (several allowed) and free text on who it is for */
+  levels?: Level[];
+  audience?: string;
 }
 
 export type TrainingSnapshot = Pick<
   Training,
-  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria"
+  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria" | "levels" | "audience"
 >;
 
 export type TrainingAssignment = {

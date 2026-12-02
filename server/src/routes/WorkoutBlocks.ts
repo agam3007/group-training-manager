@@ -18,6 +18,10 @@ function clean(body: any, id: string, createdAt?: string) {
     skills: body.skills ?? "",
     emphasis: body.emphasis ?? "",
     successCriteria: body.successCriteria ?? "",
+    levels: Array.isArray(body.levels) ? body.levels.filter((l: any) => ["beginner", "intermediate", "advanced", "competitive"].includes(l)) : [],
+    audience: body.audience ?? "",
+    duration: Number(body.duration) > 0 ? Number(body.duration) : undefined,
+    folderId: typeof body.folderId === "string" && body.folderId ? body.folderId : undefined,
     createdAt: createdAt ?? new Date().toISOString(),
   };
 }

@@ -379,3 +379,156 @@
 .tp-coaching { display: flex; flex-direction: column; gap: 8px; }
 .tp-coaching-field { display: flex; flex-direction: column; gap: 3px; }
 .tp-coaching-field > span { font-size: 12px; font-weight: 700; color: var(--text-muted, #64748b); }
+
+/* ==================== editor redesign (wireframe workout-editor.html v2) ==================== */
+/* Matches the app dialogs (Board bd-dialog / bd-field / bd-btn / bd-link) */
+.tp {
+  width: min(100%, 1080px);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.tp-head { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 14px; }
+.tp-title { flex: 1; }
+.tp-title .tp-input { font-size: 15px; font-weight: 800; }
+.tp-x { align-self: flex-start; border: none; background: transparent; color: var(--text-faint); font-size: 18px; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.tp-x:hover { background: var(--surface-hover); color: var(--text); }
+
+.tp-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
+.tp-input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-sizing: border-box;
+  width: 100%;
+}
+.tp-input:focus { outline: none; border-color: var(--accent); }
+textarea.tp-input { resize: vertical; min-height: 44px; }
+
+.tp-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+@media (max-width: 860px) { .tp-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* segments (several only for multi-sport) */
+.tp-seg { margin-bottom: 12px; }
+.tp-seg.multi { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.tp-seg.multi.active { border-color: var(--accent); }
+.tp-seg-head { display: flex; align-items: center; gap: 8px; }
+.tp-push { margin-inline-start: auto; }
+
+/* sport picker: segmented, chosen sport shows its name */
+.tp-sport { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.tp-sport button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.tp-sport button:hover:not(.on) { background: var(--surface-hover); }
+.tp-sport button.on { background: var(--accent); color: var(--accent-text); }
+
+/* text editor */
+.tp-editor { margin-top: 8px; }
+.tp-text {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  resize: vertical;
+}
+.tp-text:focus { outline: none; border-color: var(--accent); }
+.tp-text::placeholder { color: var(--text-faint); }
+.tp-errors { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-size: 12px; font-weight: 800; }
+.tp-links { display: flex; align-items: center; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+.tp-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: none; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+.tp-link:disabled { opacity: 0.5; cursor: default; }
+.tp-link.muted { color: var(--text-muted); }
+.tp-help { margin-top: 8px; padding: 9px 12px; border-radius: 12px; background: var(--surface-hover); font-size: 12px; font-weight: 700; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px; }
+.tp-help p { margin: 0; }
+.tp-help pre { margin: 4px 0 0; font: inherit; font-size: 12px; color: var(--text); white-space: pre-wrap; text-align: left; }
+
+/* intensity strip = WorkoutVisualizer compact */
+.workout-visualizer.compact { margin-top: 10px; gap: 0; height: auto; }
+.workout-visualizer.compact .visualizer-container { flex: none; min-height: 0; height: 56px; padding: 6px 8px; border: none; border-radius: 10px; background: var(--surface-hover); }
+.workout-visualizer.compact .workout-block { border-radius: 3px 3px 0 0; }
+.workout-visualizer.compact .empty-state { min-height: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border: none; background: transparent; padding: 0; }
+.workout-visualizer.compact .empty-state p { margin: 0; font-size: 11.5px; font-weight: 700; color: var(--text-faint); }
+
+.tp-add-seg { display: flex; align-items: center; gap: 10px; font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
+
+/* side */
+.tp-sum { display: flex; flex-wrap: wrap; gap: 8px; padding: 9px 12px; border-radius: 12px; background: var(--surface-hover); font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.tp-sum b { color: var(--text); }
+.tp-zone { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
+.tp-zone > span { min-width: 26px; }
+.tp-zone-bar { flex: 1; height: 6px; border-radius: 6px; background: var(--surface-hover); overflow: hidden; }
+.tp-zone-bar i { display: block; height: 100%; }
+.tp-zone small { width: 32px; text-align: end; color: var(--text-faint); font-weight: 800; }
+.tp-box { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+.tp-box-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 800; color: var(--text); }
+.tp-box-head small { font-size: 11px; font-weight: 800; color: var(--text-faint); }
+
+/* actions = bd-dlg-actions / bd-btn */
+.tp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tp-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.tp-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.tp-btn:disabled { opacity: 0.55; cursor: default; }
+.tp-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.tp-btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.tp-btn.danger { color: var(--danger); border-color: var(--danger); }
+.tp { box-sizing: border-box; }
+.tp-head .tp-field, .tp-main, .tp-side { min-width: 0; }
+@media (max-width: 600px) {
+  .popup:has(> .tp) { padding: 8px; }
+  .tp { padding: 16px 14px; max-height: 96vh; }
+  .tp-head { flex-wrap: wrap; }
+  .tp-title { flex-basis: 70%; }
+}
+@media (max-width: 600px) {
+  .tp { position: relative; }
+  .tp-head { padding-inline-end: 28px; }
+  .tp-x { position: absolute; top: 8px; inset-inline-end: 8px; }
+}
+
+/* small action buttons under the text (bd-btn, compact) */
+.tp-mini { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.tp-mini:hover:not(:disabled) { background: var(--surface-hover); }
+.tp-mini:disabled { opacity: 0.5; cursor: default; }
+.tp-mini.accent, .tp-mini.on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+.tp-links { gap: 8px; }
+
+/* writing-direction toggle: icon only, at the end of the sport row */
+.tp-editor { margin-top: 0; }
+.tp-editor > .tp-seg-head { margin-bottom: 8px; }
+.tp-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-muted); cursor: pointer; }
+.tp-icon-btn:hover { background: var(--surface-hover); color: var(--accent); }
+.tp-icon-btn svg { flex: none; width: 17px; height: 17px; }
+
+/* numbered list field (skills) */
+.tp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tp-list li { display: flex; align-items: center; gap: 6px; }
+.tp-list-num { min-width: 18px; font-size: 12px; font-weight: 800; color: var(--text-faint); text-align: end; }
+.tp-list .tp-input { padding: 6px 9px; }
+
+/* level toggles (several allowed) */
+.tp-levels { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-levels button { padding: 5px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.tp-levels button:hover:not(.on) { background: var(--surface-hover); }
+.tp-levels button.on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+
+/* estimated duration next to the name */
+.tp-duration { width: 120px; flex: none; }
+@media (max-width: 600px) { .tp-duration { width: auto; flex: 1; } }
+.tp-input::placeholder { color: var(--text-faint); font-weight: 600; }

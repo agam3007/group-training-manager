@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { SetType, WorkoutStep } from "@/shared/types";
+import { useLang } from "@/i18n/LanguageContext";
 import "./WorkoutVisualizer.css";
 
 interface Props {
@@ -8,9 +9,11 @@ interface Props {
   totalDuration?: number;
   onStepClick?: (step: WorkoutStep) => void;
   onDropPreset?: (presetType: SetType, index: number) => void;
+  /** a low strip (inside the editor) instead of the tall chart */
+  compact?: boolean;
 }
 
-const INTENSITY_COLORS: Record<string, string> = {
+export const INTENSITY_COLORS: Record<string, string> = {
   Z1: "#90EE90", // Light green - Zone 1 (Active Recovery)
   Z2: "#FFD700", // Gold - Zone 2 (Endurance)
   Z3: "#FFA500", // Orange - Zone 3 (Tempo)
@@ -32,11 +35,11 @@ const INTENSITY_MULTIPLIERS: Record<string, number> = {
   "Hard": 1.6,
 };
 
-export default function WorkoutVisualizer({ steps, sport, onDropPreset }: Props) {
+export default function WorkoutVisualizer({ steps, sport, onDropPreset, compact }: Props) {
+  const { t } = useLang();
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const visualBlocks = useMemo(() => {
-    console.log("Generating visual blocks for steps:", steps); // Debugging log to verify input steps
     const blocks: any[] = [];
 
     steps.forEach((step: any) => {
@@ -116,9 +119,8 @@ export default function WorkoutVisualizer({ steps, sport, onDropPreset }: Props)
     setDragOverIndex(null);
     if (presetType) onDropPreset?.(presetType, index);
   };
-console.log("Visual Blocks:", visualBlocks); // Debugging log to verify block data and tooltips
   return (
-    <div className="workout-visualizer">
+    <div className={`workout-visualizer${compact ? " compact" : ""}`}>
       <div className="visualizer-container">
         {visualBlocks.length === 0 ? (
           <div 
@@ -127,7 +129,7 @@ console.log("Visual Blocks:", visualBlocks); // Debugging log to verify block da
             onDragLeave={handleDragLeave}
             onDrop={(e) => handleDrop(e, 0)}
           >
-            <p>Drag presets or add text above to visualize the workout</p>
+            <p>{t("tp.vizEmpty")}</p>
           </div>
         ) : (
           <div className="blocks-container">
@@ -143,7 +145,7 @@ console.log("Visual Blocks:", visualBlocks); // Debugging log to verify block da
               // --- REST BLOCK RENDER ---
               if (block.isRest) {
                 // Complete Rest -> Flat thin line. Active Rest -> Low grey block
-                const height = block.isCompleteRest ? 2 : 20; 
+                const height = block.isCompleteRest ? 2 : compact ? 6 : 20;
                 const bgColor = block.isCompleteRest ? "#9CA3AF" : "linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)";
                 
                 return (
@@ -171,7 +173,7 @@ console.log("Visual Blocks:", visualBlocks); // Debugging log to verify block da
 
               // --- ACTIVE WORK BLOCK RENDER ---
               const multiplier = INTENSITY_MULTIPLIERS[block.intensity] || 1;
-              const height = 30 + (multiplier * 30); // Base height + scaling
+              const height = compact ? 8 + multiplier * 18 : 30 + multiplier * 30; // Base height + scaling
               const color = INTENSITY_COLORS[block.intensity] || "#999";
 
               return (

@@ -49,7 +49,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
     // Load folders from API
     (async () => {
       try {
-        const foldersData = await getFolders();
+        const foldersData = (await getFolders()).filter((f) => f.scope !== "blocks");
         setFolders(foldersData);
 
         // Open all folders by default

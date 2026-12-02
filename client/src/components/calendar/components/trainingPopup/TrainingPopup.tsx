@@ -1,4 +1,5 @@
-import type { Training, TrainingType, WorkoutStep, SetType, EnduranceSet } from "@/shared/types";
+import type { Training, TrainingType, WorkoutStep, SetType, EnduranceSet, Level } from "@/shared/types";
+import { LEVELS } from "@/shared/types";
 import { useState, useMemo } from "react";
 import { useLang } from "@/i18n/LanguageContext";
 
@@ -8,7 +9,8 @@ import {
   SportMetricSelector,
   BlockTools,
 } from "./components";
-import { BLOCK_KINDS } from "./components/blockTools";
+import { INTENSITY_COLORS } from "./components/workoutVisualizer/WorkoutVisualizer";
+import ListField from "./components/listField/ListField";
 import "./TrainingPopup.css";
 
 /** A multi-sport workout is a sequence of segments; each has its own sport and its own steps. */
@@ -43,9 +45,8 @@ interface Props {
   onSaveAsNew?: (training: Training) => void;
   /** Library "new" mode only: saves the written steps as a reusable block instead of a workout. */
   onSaveAsBlock?: (training: Training) => void;
-  /** Block kind picker in the header (library block create/edit). "" = decide from the content when saving. */
-  blockKind?: string;
-  onBlockKindChange?: (kind: string) => void;
+  /** Editing a saved block (library): one "save block" action. */
+  isBlock?: boolean;
   onUpdateExisting?: (training: Training) => void;
   onDeleteTraining?: (training: Training) => void | Promise<void>;
 }
@@ -60,8 +61,7 @@ export default function TrainingPopup({
   mode = "normal",
   onSaveAsNew,
   onSaveAsBlock,
-  blockKind,
-  onBlockKindChange,
+  isBlock,
   onUpdateExisting,
   onDeleteTraining,
 }: Props) {
@@ -79,10 +79,6 @@ export default function TrainingPopup({
     );
   const setSegSport = (id: string, sport: TrainingType) =>
     setSegments((prev) => prev.map((s) => (s.id === id ? { ...s, sport } : s)));
-  const addSegment = (sport: TrainingType) => {
-    setSegments((prev) => [...prev, { id: crypto.randomUUID(), sport, steps: [] }]);
-    setActiveSeg(segments.length);
-  };
   const removeSegment = (id: string) => {
     setSegments((prev) => (prev.length > 1 ? prev.filter((s) => s.id !== id) : prev));
     setActiveSeg(0);
@@ -92,7 +88,10 @@ export default function TrainingPopup({
   const [skills, setSkills] = useState(training.skills || "");
   const [emphasis, setEmphasis] = useState(training.emphasis || "");
   const [successCriteria, setSuccessCriteria] = useState(training.successCriteria || "");
-  const [editingTitle, setEditingTitle] = useState(false);
+  const [levels, setLevels] = useState<Level[]>(training.levels ?? []);
+  const [audience, setAudience] = useState(training.audience || "");
+  const [duration, setDuration] = useState(training.duration ? String(training.duration) : "");
+  const [showDesc, setShowDesc] = useState(!!(training.description || training.notes));
   const [metrics, setMetrics] = useState({
     runFormat: "distance" as "time" | "distance",
     bikeMetric: "power" as "time" | "distance" | "power" | "hr",
@@ -111,9 +110,15 @@ export default function TrainingPopup({
 ${b.name}: ${a}` : a;
     };
     setGoal((c) => merge(c, b.goal));
-    setSkills((c) => merge(c, b.skills));
-    setEmphasis((c) => merge(c, b.emphasis));
-    setSuccessCriteria((c) => merge(c, b.successCriteria));
+    // list fields: the block's items are added as extra items (no duplicates)
+    const mergeList = (cur: string, add?: string) => {
+      const have = cur.split("\n").map((x) => x.trim()).filter(Boolean);
+      const extra = (add ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !have.includes(x));
+      return [...have, ...extra].join("\n");
+    };
+    setSkills((c) => mergeList(c, b.skills));
+    setEmphasis((c) => mergeList(c, b.emphasis));
+    setSuccessCriteria((c) => mergeList(c, b.successCriteria));
   };
 
   // ========================
@@ -276,6 +281,9 @@ ${b.name}: ${a}` : a;
     skills,
     emphasis,
     successCriteria,
+    levels,
+    audience,
+    duration: Number(duration) > 0 ? Number(duration) : undefined,
     creationDate: training.creationDate,
     id: training.id,
   });
@@ -287,64 +295,63 @@ ${b.name}: ${a}` : a;
     onClose();
   };
 
+  const planCount = [goal, skills, emphasis, successCriteria].filter((v) => v.replace(/\n/g, "").trim()).length;
+  const zoneColor = (z: string) =>
+    INTENSITY_COLORS[z] ?? INTENSITY_COLORS[z.charAt(0).toUpperCase() + z.slice(1).toLowerCase()] ?? "var(--accent)";
+  const build = buildUpdatedTraining;
+
   return (
     <div className="popup" onClick={onClose}>
-      <div className="training-popup" onClick={(e) => e.stopPropagation()}>
-        
-        {/* HEADER */}
-        <div className="training-header">
-          <div className="training-title-edit">
-            {!editingTitle ? (
-              <h2 onClick={() => setEditingTitle(true)} className="training-title-text">
-                {title || "New Training"}
-              </h2>
-            ) : (
-              <input
-                autoFocus
-                className="training-title-input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                onBlur={() => setEditingTitle(false)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") setEditingTitle(false);
-                }}
-              />
-            )}
-          </div>
-          {onBlockKindChange && (
-            <select className="tp-kind" value={blockKind ?? ""} onChange={(e) => onBlockKindChange(e.target.value)} aria-label={t("blk.type")}>
-              <option value="">{t("blk.kindAuto")}</option>
-              {BLOCK_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`blk.kind.${k}`)}
-                </option>
-              ))}
-            </select>
-          )}
-          <button className="close-btn" onClick={onClose}>✕</button>
+      <div className="tp" onClick={(e) => e.stopPropagation()}>
+        {/* HEADER: name (+ block kind) */}
+        <div className="tp-head">
+          <label className="tp-field tp-title">
+            {t("tp.name")}
+            <input className="tp-input" value={title} autoFocus={!training.title} placeholder={t("tp.namePh")} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label className="tp-field tp-duration">
+            {t("tp.duration")}
+            <input
+              className="tp-input"
+              type="number"
+              min={0}
+              step={5}
+              inputMode="numeric"
+              value={duration}
+              placeholder={summary.totalDuration > 0 ? String(Math.round(summary.totalDuration)) : ""}
+              title={summary.totalDuration > 0 ? t("tp.durationHint") : undefined}
+              onChange={(e) => setDuration(e.target.value)}
+            />
+          </label>
+          <button className="tp-x" onClick={onClose} aria-label={t("board.close")} title={t("board.close")}>
+            ✕
+          </button>
         </div>
 
-        {/* SPORT TYPE & METRICS */}
-
-        {/* WORKOUT INTERFACE WORKSPACE */}
-        <div className="training-workspace">
-          
-          {/* TWO-COLUMN LAYOUT (Text Editor Left / Stats Right) */}
-          <div className="training-body" style={{ display: "flex", gap: "20px" }}>
-            
-            {/* LEFT: TEXT EDITOR PANEL */}
-            <div className="training-left" style={{ flex: 1 }} onDragOver={handleDragOver} onDrop={handleDrop}>
-              {segments.map((s, i) => (
-                <div key={s.id} className={`tp-segment${i === activeSeg ? " active" : ""}`} onClick={() => setActiveSeg(i)}>
-                  <div className="tp-segment-head">
-                    <SportMetricSelector sport={s.sport} onSportChange={(sp) => setSegSport(s.id, sp)} metrics={metrics} onMetricsChange={setMetrics} />
-                    {segments.length > 1 && (
-                      <button className="tp-segment-remove" onClick={() => removeSegment(s.id)} title="Remove segment">
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                  <WorkoutTextEditor steps={s.steps} setSteps={(next: any) => setSegSteps(s.id, next)} sport={s.sport} />
+        <div className="tp-body">
+          {/* WRITING: one block per sport segment */}
+          <div className="tp-main" onDragOver={handleDragOver} onDrop={handleDrop}>
+            {segments.map((s, i) => (
+              <div
+                key={s.id}
+                className={`tp-seg${segments.length > 1 ? " multi" : ""}${segments.length > 1 && i === activeSeg ? " active" : ""}`}
+                onClick={() => setActiveSeg(i)}
+              >
+                <WorkoutTextEditor
+                  steps={s.steps}
+                  setSteps={(next: any) => setSegSteps(s.id, next)}
+                  sport={s.sport}
+                  head={
+                    <>
+                      <SportMetricSelector sport={s.sport} onSportChange={(sp) => setSegSport(s.id, sp)} metrics={metrics} onMetricsChange={setMetrics} />
+                      {segments.length > 1 && (
+                        <button className="tp-link muted" onClick={() => removeSegment(s.id)}>
+                          {t("tp.removeSeg")}
+                        </button>
+                      )}
+                    </>
+                  }
+                >
                   <BlockTools
                     steps={s.steps}
                     sport={s.sport}
@@ -354,209 +361,175 @@ ${b.name}: ${a}` : a;
                       addPlanFrom(block);
                     }}
                   />
-                </div>
-              ))}
-              <div className="tp-add-segment">
-                <span>Add segment:</span>
-                {(["swim", "bike", "run"] as TrainingType[]).map((sp) => (
-                  <button key={sp} onClick={() => addSegment(sp)}>
-                    {sp === "swim" ? "🏊" : sp === "bike" ? "🚴" : "🏃"}
-                  </button>
-                ))}
+                </WorkoutTextEditor>
+                <WorkoutVisualizer
+                  compact
+                  steps={s.steps}
+                  sport={s.sport}
+                  totalDuration={summary.totalDuration}
+                  onDropPreset={(pt: SetType, idx: number) => insertPresetAt(s.id, pt, idx)}
+                />
               </div>
+            ))}
+          </div>
+
+          {/* SIDE: summary, coaching plan, description & notes */}
+          <div className="tp-side">
+            <div className="tp-sum">
+              <span>
+                <b>{summary.totalDistance > 0 ? summary.totalDistance.toFixed(2) : "—"}</b> {t("tp.km")}
+              </span>
+              ·
+              <span>
+                {/* the summary adds minutes; formatTime takes seconds */}
+                <b>{formatTime(Math.round(summary.totalDuration * 60))}</b> {t("tp.time")}
+              </span>
+              ·
+              <span>
+                <b>{Object.keys(summary.zonePercentages).length}</b> {t("tp.zones")}
+              </span>
             </div>
-
-            {/* RIGHT: REAL-TIME DATA STATS PANEL */}
-            <div className="training-stats-panel" style={{ width: "320px", display: "flex", flexDirection: "column", gap: "20px" }}>
-              
-              {/* PRIMARY HIGH-LEVEL STATS */}
-              <div className="stats" style={{ display: "flex", justifyContent: "space-between" }}>
-                <div>
-                  <b>{summary.totalDistance > 0 ? `${summary.totalDistance.toFixed(2)} km` : "-"}</b>
-                  <span>Distance</span>
+            {Object.entries(summary.zonePercentages).map(([zone, percent]) => (
+              <div key={zone} className="tp-zone">
+                <span>{zone}</span>
+                <div className="tp-zone-bar">
+                  <i style={{ width: `${percent}%`, background: zoneColor(zone) }} />
                 </div>
-                <div>
-                  <b>{formatTime(summary.totalDuration)}</b>
-                  <span>Time</span>
-                </div>
-                <div>
-                  <b>{Object.keys(summary.zonePercentages).length}</b>
-                  <span>Zones</span>
-                </div>
+                <small>{percent.toFixed(0)}%</small>
               </div>
+            ))}
 
-              {/* INTENSITY ZONE BREAKDOWNS */}
-              <div className="zones-section">
-                <span className="zones-title">Intensity Distribution</span>
-                {Object.entries(summary.zonePercentages).map(([zone, percent]) => (
-                  <div key={zone} className="zone-row">
-                    <div className="zone-label">{zone}</div>
-                    <div className="zone-bar">
-                      <div className="zone-fill" style={{ width: `${percent}%` }} />
-                    </div>
-                    <div className="zone-percent">{percent.toFixed(1)}%</div>
-                  </div>
-                ))}
+            <div className="tp-box">
+              <div className="tp-box-head">
+                {t("coach.title")} <small>{planCount}/4</small>
               </div>
-
-              {/* COACHING PLAN: goal, skills, emphasis, success criteria */}
-              <div className="section tp-coaching">
-                <label>{t("coach.title")}</label>
-                {([
+              <label className="tp-field">
+                {t("coach.level")}
+                <select className="tp-input" value={levels[0] ?? ""} onChange={(e) => setLevels(e.target.value ? [e.target.value as Level] : [])}>
+                  <option value="">{t("lvl.none")}</option>
+                  {LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {t(`lvl.${l}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="tp-field">
+                {t("coach.audience")}
+                <input className="tp-input" value={audience} placeholder={t("coach.audience.hint")} onChange={(e) => setAudience(e.target.value)} />
+              </label>
+              {(
+                [
                   ["goal", goal, setGoal],
                   ["skills", skills, setSkills],
                   ["emphasis", emphasis, setEmphasis],
                   ["success", successCriteria, setSuccessCriteria],
-                ] as const).map(([k, value, set]) => (
-                  <div key={k} className="tp-coaching-field">
-                    <span>{t(`coach.${k}`)}</span>
-                    <textarea
-                      className="input notes-textarea"
-                      placeholder={t(`coach.${k}.hint`)}
-                      value={value}
-                      onChange={(e) => set(e.target.value)}
-                      rows={2}
-                    />
-                  </div>
-                ))}
-              </div>
+                ] as const
+              ).map(([k, value, set]) => (
+                <label key={k} className="tp-field">
+                  {t(`coach.${k}`)}
+                  {k !== "goal" ? (
+                    <ListField value={value} onChange={set} placeholder={t(`coach.${k}.hint`)} />
+                  ) : (
+                    <textarea className="tp-input" placeholder={t(`coach.${k}.hint`)} value={value} onChange={(e) => set(e.target.value)} rows={2} />
+                  )}
+                </label>
+              ))}
+            </div>
 
-              {/* COACH EXTRA CONTEXT NOTES */}
-              <div className="section">
-                <label>Description</label>
-                <textarea
-                  className="input notes-textarea"
-                  placeholder="Add a short workout description..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={2}
-                />
+            <div className="tp-box">
+              <div className="tp-box-head">
+                {t("tp.descNotes")}
+                <button className="tp-link" onClick={() => setShowDesc((v) => !v)} aria-expanded={showDesc}>
+                  {showDesc ? t("tp.hide") : t("tp.show")}
+                </button>
               </div>
-
-              <div className="section">
-                <label>Notes</label>
-                <textarea
-                  className="input notes-textarea"
-                  placeholder="Add any additional notes for this workout..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={3}
-                />
-              </div>
-
+              {showDesc && (
+                <>
+                  <label className="tp-field">
+                    {t("tp.description")}
+                    <textarea className="tp-input" placeholder={t("tp.descPh")} value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
+                  </label>
+                  <label className="tp-field">
+                    {t("tp.notes")}
+                    <textarea className="tp-input" placeholder={t("tp.notesPh")} value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
+                  </label>
+                </>
+              )}
             </div>
           </div>
-
-          {/* BOTTOM: DATA VISUALIZATION GRAPHICS ACCORDION */}
-          <div className="training-visualization" style={{ marginTop: "20px", width: "100%" }}>
-            {segments.map((s) => (
-              <WorkoutVisualizer
-                key={s.id}
-                steps={s.steps}
-                sport={s.sport}
-                totalDuration={summary.totalDuration}
-                onDropPreset={(t: SetType, idx: number) => insertPresetAt(s.id, t, idx)}
-              />
-            ))}
-          </div>
-
         </div>
-        
-        {/* FOOTER ACTIONS */}
-        <div className="training-footer">
-          <button className="cancel-btn" onClick={onClose}>Cancel</button>
 
+        {/* ACTIONS: main action first, like every dialog in the app */}
+        <div className="tp-actions">
           {mode === "libraryNew" ? (
             <>
+              <button className="tp-btn primary" onClick={() => onSave(build())}>
+                {t("tp.saveLibrary")}
+              </button>
               {onSaveAsBlock && (
-                <button className="cancel-btn" onClick={() => onSaveAsBlock(buildUpdatedTraining())} disabled={steps.length === 0}>
+                <button className="tp-btn" onClick={() => onSaveAsBlock(build())} disabled={steps.length === 0}>
                   {t("blk.saveAs")}
                 </button>
               )}
-              <button className="save-btn" onClick={() => onSave(buildUpdatedTraining())}>
-                Save to Library
-              </button>
             </>
-          ) : mode === "libraryEdit" && onBlockKindChange ? (
-            <button className="save-btn" onClick={() => onUpdateExisting?.(buildUpdatedTraining())}>
+          ) : mode === "libraryEdit" && isBlock ? (
+            <button className="tp-btn primary" onClick={() => onUpdateExisting?.(build())}>
               {t("blk.saveBlock")}
             </button>
           ) : mode === "libraryEdit" ? (
             <>
+              <button className="tp-btn primary" onClick={() => onUpdateExisting?.(build())}>
+                {t("tp.update")}
+              </button>
+              <button className="tp-btn" onClick={() => onSaveAsNew?.(build())}>
+                {t("tp.saveAsNew")}
+              </button>
               {onDeleteTraining && (
-                <button
-                  className="save-btn danger"
-                  onClick={() => onDeleteTraining(buildUpdatedTraining())}
-                >
-                  Delete From Library
+                <button className="tp-btn danger" onClick={() => onDeleteTraining(build())}>
+                  {t("tp.deleteLibrary")}
                 </button>
               )}
-              <button 
-                className="save-btn secondary" 
-                onClick={() => onSaveAsNew?.(buildUpdatedTraining())}
-              >
-                Save as New Training
-              </button>
-              <button 
-                className="save-btn" 
-                onClick={() => onUpdateExisting?.(buildUpdatedTraining())}
-              >
-                Update Existing
-              </button>
             </>
           ) : mode === "calendarSchedule" ? (
             <>
+              <button className="tp-btn primary" onClick={() => onSaveOneTime?.(build())}>
+                {t("tp.scheduleOnce")}
+              </button>
+              <button className="tp-btn" onClick={() => onSaveLibrary?.(build())}>
+                {t("tp.scheduleSaveLibrary")}
+              </button>
               {onDeleteTraining && (
-                <button
-                  className="save-btn danger"
-                  onClick={() => onDeleteTraining(buildUpdatedTraining())}
-                >
-                  Remove From Calendar
+                <button className="tp-btn danger" onClick={() => onDeleteTraining(build())}>
+                  {t("tp.removeCalendar")}
                 </button>
               )}
-              <button 
-                className="save-btn secondary" 
-                onClick={() => onSaveLibrary?.(buildUpdatedTraining())}
-              >
-                Schedule & Save to Library
-              </button>
-              <button 
-                className="save-btn" 
-                onClick={() => onSaveOneTime?.(buildUpdatedTraining())}
-              >
-                Schedule One-time
-              </button>
             </>
           ) : isGroupSchedule && onSaveOneTime && onSaveLibrary ? (
             <>
-              <button 
-                className="save-btn secondary" 
-                onClick={() => onSaveLibrary(buildUpdatedTraining())}
-              >
-                Save to Library & Schedule
+              <button className="tp-btn primary" onClick={() => onSaveOneTime(build())}>
+                {t("tp.saveScheduleOnce")}
               </button>
-              <button 
-                className="save-btn" 
-                onClick={() => onSaveOneTime(buildUpdatedTraining())}
-              >
-                Save & Schedule (One-time)
+              <button className="tp-btn" onClick={() => onSaveLibrary(build())}>
+                {t("tp.saveLibrarySchedule")}
               </button>
             </>
           ) : (
             <>
+              <button className="tp-btn primary" onClick={save}>
+                {t("tp.add")}
+              </button>
               {onDeleteTraining && (
-                <button
-                  className="save-btn danger"
-                  onClick={() => onDeleteTraining(buildUpdatedTraining())}
-                >
-                  Delete From Library
+                <button className="tp-btn danger" onClick={() => onDeleteTraining(build())}>
+                  {t("tp.deleteLibrary")}
                 </button>
               )}
-              <button className="save-btn" onClick={save}>Add</button>
             </>
           )}
+          <button className="tp-btn" onClick={onClose}>
+            {t("common.cancel")}
+          </button>
         </div>
-
       </div>
     </div>
   );

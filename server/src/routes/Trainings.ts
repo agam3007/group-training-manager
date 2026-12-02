@@ -38,6 +38,9 @@ router.post("/", async (req, res) => {
     skills: req.body.skills || "",
     emphasis: req.body.emphasis || "",
     successCriteria: req.body.successCriteria || "",
+    levels: Array.isArray(req.body.levels) ? req.body.levels.filter((l: any) => ["beginner", "intermediate", "advanced", "competitive"].includes(l)) : [],
+    audience: req.body.audience || "",
+    duration: Number(req.body.duration) > 0 ? Number(req.body.duration) : undefined,
     folderId: req.body.folderId,
     creationDate: new Date(),
   };
@@ -90,6 +93,8 @@ router.delete("/:id", async (req, res) => {
     skills: deleted.skills,
     emphasis: deleted.emphasis,
     successCriteria: deleted.successCriteria,
+    levels: deleted.levels,
+    audience: deleted.audience,
     creationDate: deleted.creationDate,
   };
 

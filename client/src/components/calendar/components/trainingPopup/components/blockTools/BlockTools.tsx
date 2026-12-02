@@ -21,6 +21,12 @@ export const kindOfSet = (setType?: string): BlockKind =>
           ? "main"
           : "other";
 
+/** The block kind the content says: one section type -> that kind, several -> "other". */
+export const kindFromSteps = (steps: WorkoutStep[]): BlockKind => {
+  const kinds = [...new Set(steps.map((s) => kindOfSet(s.setType)))];
+  return kinds.length === 1 ? kinds[0] : "other";
+};
+
 /** A block's kind decides the section its steps belong to ("other" keeps whatever the steps already say). */
 export const applyKind = (steps: WorkoutStep[], kind: BlockKind): WorkoutStep[] =>
   kind === "other" ? steps : steps.map((s) => ({ ...s, setType: kind }));
@@ -126,12 +132,12 @@ export default function BlockTools({ steps, sport, title = "", onInsert }: Props
   );
 
   return (
-    <div className="bt-bar">
-      <button className="bt-btn" onClick={() => setPicker(true)}>
-        ＋ {t("blk.add")}
+    <span className="bt-bar">
+      <button type="button" className="tp-mini accent" onClick={() => setPicker(true)}>
+        + {t("blk.add")}
       </button>
-      <button className="bt-btn" onClick={openSaver} disabled={steps.length === 0}>
-        {t("blk.saveAs")}
+      <button type="button" className="tp-mini" onClick={openSaver} disabled={steps.length === 0}>
+        {t("blk.savePart")}
       </button>
       {justSaved && <span className="bt-ok">{t("blk.saved")}</span>}
 
@@ -202,6 +208,6 @@ export default function BlockTools({ steps, sport, title = "", onInsert }: Props
           </div>
         </div>
       )}
-    </div>
+    </span>
   );
 }

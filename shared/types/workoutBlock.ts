@@ -1,4 +1,4 @@
-import type { TrainingType, WorkoutStep } from "./training";
+import type { Level, TrainingType, WorkoutStep } from "./training";
 
 export type BlockKind = "warmup" | "technique" | "main" | "cooldown" | "other";
 
@@ -15,5 +15,11 @@ export interface WorkoutBlock {
   skills?: string;
   emphasis?: string;
   successCriteria?: string;
+  levels?: Level[];
+  /** estimated minutes */
+  duration?: number;
+  /** a blocks folder (Folder.scope = "blocks") */
+  folderId?: string;
+  audience?: string;
   createdAt?: string;
 }

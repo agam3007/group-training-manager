@@ -1,4 +1,4 @@
-.bt-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.bt-bar { display: contents; }
 .bt-btn { border: 1px solid var(--border, #d6dbe4); background: var(--surface, #fff); color: var(--text, #1e293b); border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .bt-btn:disabled { opacity: .5; cursor: default; }
 .bt-btn.primary { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: var(--accent-text, #fff); }

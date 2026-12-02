@@ -57,3 +57,17 @@
 .lb-stars { color: var(--warning); letter-spacing: 1px; }
 
 .lb-plan { margin: 6px 0; font-size: 12.5px; color: var(--text); white-space: pre-wrap; }
+
+/* blocks: drag a card onto a folder, or pick one from the folder button */
+.lb-folder.drop { background: var(--accent-dim); color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.lb-drag-hint { margin: 6px 4px 0; font-size: 11px; }
+.lb-block-card { cursor: grab; }
+.lb-block-card:active { cursor: grabbing; }
+.lb-card-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.lb-move { position: relative; display: inline-flex; }
+.lb-move-menu { position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 20; min-width: 180px; display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.lb-move-menu b { font-size: 11px; color: var(--text-muted); padding: 0 6px 4px; }
+.lb-move-menu button { border: 0; background: transparent; color: var(--text); text-align: start; border-radius: 8px; padding: 7px 8px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.lb-move-menu button:hover { background: var(--surface-hover); }
+.lb-move-menu button.on { color: var(--accent); background: var(--accent-dim); }
+.lb-move-menu small { font-size: 11px; color: var(--text-faint); padding: 4px 6px; }

@@ -29,6 +29,7 @@ router.post("/", async (req, res) => {
   const newFolder = {
     id: Date.now().toString(),
     name: req.body.name,
+    ...(req.body.scope === "blocks" ? { scope: "blocks" } : {}),
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -73,6 +74,10 @@ router.delete("/:id", async (req, res) => {
   await withTransaction(async (client) => {
     await client.query(
       `UPDATE trainings SET data = data - 'folderId', folder_id = NULL, updated_at = now() WHERE folder_id = $1 AND tenant_id = $2`,
+      [id, tenantId]
+    );
+    await client.query(
+      `UPDATE workout_blocks SET data = data - 'folderId', updated_at = now() WHERE data->>'folderId' = $1 AND tenant_id = $2`,
       [id, tenantId]
     );
     await client.query(`DELETE FROM folders WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);

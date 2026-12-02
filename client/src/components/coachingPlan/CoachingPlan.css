@@ -1,3 +1,6 @@
 .cp { border-inline-start: 3px solid var(--accent, #2563eb); background: var(--surface-subtle, #f8fafc); border-radius: 8px; padding: 8px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
 .cp p { margin: 0; font-size: 12.5px; color: var(--text, #1e293b); white-space: pre-wrap; }
 .cp b { font-weight: 800; }
+.cp > div { font-size: 12.5px; color: var(--text, #1e293b); }
+.cp ol { margin: 2px 0 0; padding-inline-start: 20px; }
+.cp li { margin: 1px 0; }
