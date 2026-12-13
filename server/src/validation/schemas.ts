@@ -19,6 +19,7 @@ export const athleteCreateSchema = z.object({
   name: z.string().min(1, "Name is required"),
   level: z.string().optional(),
   age: coercedNumber.optional(),
+  birthDate: z.union([z.literal(""), isoDate]).optional(),
   phone: z.string().optional(),
   // empty string = field cleared in the UI
   email: z.union([z.literal(""), z.string().email()]).optional(),
@@ -52,6 +53,8 @@ export const athleteUpdateSchema = athleteCreateSchema.partial().extend({
   medicalNotes: z.string().optional(),
   injured: z.boolean().optional(),
   injuryType: z.string().optional(),
+  injuryNotes: z.string().optional(),
+  injuryReturnDate: z.string().optional(),
   limitations: z.string().optional(),
   focus: z.string().optional(),
 });
@@ -64,6 +67,7 @@ const staffFields = {
   phone: z.string().optional(),
   email: z.union([z.literal(""), z.string().email()]).optional(),
   startDate: z.string().optional(),
+  birthDate: z.union([z.literal(""), isoDate]).optional(),
   employmentType: z.enum(["employee", "freelance", "volunteer"]).optional(),
   hourlyRate: z.union([z.literal(""), coercedNumber]).optional(),
   emergencyName: z.string().optional(),
@@ -85,11 +89,30 @@ const scheduleSlotSchema = z.object({
   day: coercedNumber.min(0).max(6),
   start: z.object({ hour: coercedNumber.min(0).max(23), min: coercedNumber.min(0).max(59) }),
   end: z.object({ hour: coercedNumber.min(0).max(23), min: coercedNumber.min(0).max(59) }),
+  sports: z.array(z.enum(["swim", "run", "bike"])).optional(),
+});
+
+const divisionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  sports: z.array(z.enum(["swim", "run", "bike"])).min(1),
+  subgroups: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      color: z.string().optional(),
+      coachId: z.string().optional(),
+      coachName: z.string().optional(),
+      lanes: z.array(z.coerce.number().int().min(1).max(60)).optional(),
+    })
+  ),
+  assignments: z.record(z.string(), z.string()),
 });
 
 export const groupCreateSchema = z.object({
   name: z.string().min(1, "Name is required"),
   coach: z.string().optional(),
+  coachId: z.string().optional(),
   description: z.string().optional(),
   level: z.string().optional(),
   sport: z.string().optional(),
@@ -103,6 +126,8 @@ export const groupCreateSchema = z.object({
 export const groupUpdateSchema = groupCreateSchema.partial().extend({
   goals: z.array(z.any()).optional(),
   notes: z.array(z.any()).optional(),
+  divisions: z.array(divisionSchema).optional(),
+  facilityId: z.string().optional(),
 });
 
 // ---------- Training ----------
@@ -197,6 +222,21 @@ export const sessionExtraSchema = z
 
 export const sessionAthletePlanSchema = z.object({
   mode: z.enum(["adapted", "replaced"]),
+  scale: z.coerce.number().min(10).max(200).optional(),
+  note: z.string().optional(),
+  training: z.looseObject({ id: z.string().min(1) }).optional(),
+});
+
+export const sessionSplitSchema = z.object({
+  facilityId: z.string().nullable().optional(),
+  lanes: z.record(z.string(), z.array(z.coerce.number().int().min(1).max(60))).optional(),
+  moves: z
+    .array(z.object({ athleteId: z.string().min(1), divisionId: z.string().min(1), subgroupId: z.string().nullable() }))
+    .optional(),
+});
+
+export const sessionVariantSchema = z.object({
+  mode: z.enum(["inherit", "scaled", "replaced"]),
   scale: z.coerce.number().min(10).max(200).optional(),
   note: z.string().optional(),
   training: z.looseObject({ id: z.string().min(1) }).optional(),

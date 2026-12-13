@@ -1,3 +1,4 @@
+import { laneLabel } from "@/pages/Board/splitUtils";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -122,6 +123,7 @@ function SessionCard({ s, athleteId, onSaved }: { s: AthleteWeekSession; athlete
         {s.cancelled && <span className="aw-tag bad">{t("board.cancelled")}</span>}
         {s.adaptation?.mode === "adapted" && <span className="aw-tag">{`${t("board.adapted")} ${s.adaptation.scale ?? 100}%`}</span>}
         {s.adaptation?.mode === "replaced" && <span className="aw-tag">{t("board.ownWorkout")}</span>}
+        {s.level && <span className="aw-tag">{`${s.level.name}${s.level.lanes.length ? ` · ${t("dv.lanes")} ${laneLabel(s.level.lanes)}` : ""}`}</span>}
       </div>
       <h3>{s.title || t("aw.noWorkout")}</h3>
       {tr?.duration ? (
@@ -132,6 +134,7 @@ function SessionCard({ s, athleteId, onSaved }: { s: AthleteWeekSession; athlete
       {tr?.description && <p className="aw-text">{tr.description}</p>}
       {tr?.notes && <p className="aw-text aw-notes">{tr.notes}</p>}
       {s.adaptation?.note && <p className="aw-text aw-notes">{s.adaptation.note}</p>}
+      {s.level?.note && <p className="aw-text aw-notes">{s.level.note}</p>}
 
       {started && !s.cancelled && (
         <div className="aw-fb">

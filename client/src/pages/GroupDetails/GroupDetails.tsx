@@ -1,15 +1,19 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowRight, Calendar, Pencil, Plus, Target, TrendingUp, UserMinus, Users } from "lucide-react";
 import type { Athlete, Group, GroupAnalytics } from "@/shared/types";
 import { getGroup, getGroupAnalytics, updateGroup } from "@/api/group";
-import { getAthlete, getAthletes } from "@/api/athlete";
-import { createAthleteGroup, deleteAthleteGroup, getAthleteGroupsByGroupId } from "@/api/athleteGroup";
+import { getAthletes } from "@/api/athlete";
+import { createAthleteGroup, deleteAthleteGroup, getAthleteGroupsByGroupId, getGroupMembers } from "@/api/athleteGroup";
 import { NotesPanel } from "@/components/shared";
 import { groupLabel } from "@/components/groups/labels";
 import { useLang } from "@/i18n/LanguageContext";
 import { AttendancePanel, LoadPanel, ProgressPanel, rateTone } from "@/components/analytics/panels";
 import { AddAthletesDialog, EditGroupDialog } from "./dialogs";
+import { DivisionsCard } from "./DivisionsCard";
+import { GroupTeamCard } from "./GroupTeamCard";
+import { subgroupOf } from "@/pages/Board/splitUtils";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import { GoalAthletesDialog } from "@/components/goals/GoalAthletesDialog";
 import "./GroupDetails.css";
@@ -36,25 +40,39 @@ export default function GroupDetails() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    try {
-      const g = await getGroup(id);
-      setGroup(g);
-      const relations: { athleteId: string }[] = await getAthleteGroupsByGroupId(g.id);
-      setAthletes(await Promise.all(relations.map((r) => getAthlete(r.athleteId))));
-      // analytics are secondary: the page still works without them
-      getGroupAnalytics(g.id).then(setAnalytics).catch((err) => console.error("Failed to load analytics:", err));
-    } catch (err) {
-      console.error("Failed to load group:", err);
-      setFailed(true);
+    // one retry: a request that lands while the server restarts or is busy should not leave the page broken
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const [g, members] = await Promise.all([getGroup(id), getGroupMembers(id)]);
+        setGroup(g);
+        setAthletes(members);
+        setFailed(false);
+        // analytics are secondary: the page still works without them
+        getGroupAnalytics(g.id).then(setAnalytics).catch((err) => console.error("Failed to load analytics:", err));
+        return;
+      } catch (err) {
+        console.error("Failed to load group:", err);
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 800));
+      }
     }
+    setFailed(true);
   }, [id]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (failed) return <div className="gd-message">{t("gd.loadFailed")}</div>;
-  if (!group) return <div className="gd-message">{t("groups.loading")}</div>;
+  if (failed) {
+    return (
+      <div className="gd-message">
+        {t("gd.loadFailed")}
+        <div>
+          <button className="gd-btn" onClick={() => { setFailed(false); load(); }}>{t("gd.retry")}</button>
+        </div>
+      </div>
+    );
+  }
+  if (!group) return <div className="gd-message"><Spinner label={t("common.loading")} /></div>;
 
   const rateByAthlete = new Map((analytics?.attendance.perAthlete ?? []).map((a) => [a.athleteId, a.rate]));
 
@@ -126,11 +144,15 @@ export default function GroupDetails() {
         </div>
 
         <div className="gd-meta">
-          <span>{group.coach || t("groups.noCoach")}</span>
+          <span>
+            {group.coach || t("groups.noCoach")}
+            {group.coachInactive && ` (${t("gt.inactive")})`}
+          </span>
           {schedule.map((s, i) => (
             <span className="gd-slot" key={i}>
               {t(`day.full.${s.day}`)} {pad(s.start.hour)}:{pad(s.start.min)}
               {s.end && `–${pad(s.end.hour)}:${pad(s.end.min)}`}
+              {!!s.sports?.length && ` · ${s.sports.map((sp) => t(`dv.sport.${sp}`)).join(" + ")}`}
             </span>
           ))}
         </div>
@@ -180,7 +202,7 @@ export default function GroupDetails() {
       </div>
 
       {/* ---------- analysis + people ---------- */}
-      <div className="gd-grid">
+      <div className="gd-board">
         <div className="gd-col">
           <AttendancePanel analytics={analytics} />
           <LoadPanel volume={analytics?.volume} />
@@ -203,9 +225,21 @@ export default function GroupDetails() {
                 return (
                   <div className="gd-person" key={a.id}>
                     <div className="gd-avatar">{initials(a.name)}</div>
-                    <Link to={`/athletes/${a.id}`} className="gd-person-name">
-                      {a.name}
-                    </Link>
+                    <div className="gd-person-main">
+                      <Link to={`/athletes/${a.id}`} className="gd-person-name">
+                        {a.name}
+                      </Link>
+                      <div className="gd-person-levels">
+                        {(group.divisions ?? []).map((d) => {
+                          const sub = subgroupOf(d, null, a.id);
+                          return sub ? (
+                            <span key={d.id} className="gd-level-tag" style={{ borderInlineStartColor: sub.color ?? "#2563EB" }} title={d.name}>
+                              {sub.name}
+                            </span>
+                          ) : null;
+                        })}
+                      </div>
+                    </div>
                     <span className={`gd-pill ${rateTone(r)}`} title={t("gd.athleteRate")}>
                       {r === null ? "—" : `${Math.round(r * 100)}%`}
                     </span>
@@ -217,6 +251,12 @@ export default function GroupDetails() {
               })}
             </div>
           </section>
+
+          <GroupTeamCard group={group} />
+        </div>
+
+        <div className="gd-col">
+          <DivisionsCard group={group} athletes={athletes} onSaved={setGroup} />
 
           <section className="gd-card">
             <div className="gd-card-head">

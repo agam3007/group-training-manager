@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -7,7 +8,7 @@ import { createAthlete, getAthletes } from "@/api/athlete";
 import { getAllAthleteGroups } from "@/api/athleteGroup";
 import { getGroups } from "@/api/group";
 import { AthleteCard } from "@/components/athletes";
-import { isInjuredAthlete } from "@/components/athletes/athleteCard/AthleteCard";
+import { athleteAge, isInjuredAthlete } from "@/components/athletes/athleteCard/AthleteCard";
 import { useLang } from "@/i18n/LanguageContext";
 import "./Athlete.css";
 
@@ -17,10 +18,12 @@ interface Filters {
   group: string;
   level: string;
   injury: "" | "active";
+  status: "active" | "inactive" | "all";
   ageMin: string;
   ageMax: string;
 }
-const NO_FILTERS: Filters = { group: "", level: "", injury: "", ageMin: "", ageMax: "" };
+// the list shows active athletes by default; those who left are one filter away
+const NO_FILTERS: Filters = { group: "", level: "", injury: "", status: "active", ageMin: "", ageMax: "" };
 
 const distinct = (values: (string | undefined)[]) =>
   [...new Set(values.filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
@@ -38,7 +41,7 @@ export default function AthletesPage() {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [newLevel, setNewLevel] = useState("");
-  const [newAge, setNewAge] = useState("");
+  const [newBirthDate, setNewBirthDate] = useState("");
   const [saving, setSaving] = useState(false);
 
   const navigate = useNavigate();
@@ -87,16 +90,21 @@ export default function AthletesPage() {
   const levels = useMemo(() => distinct(athletes.map((a) => a.level)), [athletes]);
 
   const activeFilters =
-    (filters.group ? 1 : 0) + (filters.level ? 1 : 0) + (filters.injury ? 1 : 0) + (filters.ageMin || filters.ageMax ? 1 : 0);
+    (filters.group ? 1 : 0) + (filters.level ? 1 : 0) + (filters.injury ? 1 : 0) + (filters.status !== "active" ? 1 : 0) + (filters.ageMin || filters.ageMax ? 1 : 0);
+
+  const isInactive = (a: Athlete) => a.status === "inactive";
+  const activeCount = athletes.filter((a) => !isInactive(a)).length;
 
   const filtered = athletes.filter((a) => {
     if (!a.name.toLowerCase().includes(search.toLowerCase())) return false;
+    if (filters.status === "active" && isInactive(a)) return false;
+    if (filters.status === "inactive" && !isInactive(a)) return false;
     if (filters.level && a.level !== filters.level) return false;
     if (filters.injury === "active" && !isInjuredAthlete(a)) return false;
     const mine = memberIds.get(a.id);
     if (filters.group === INDEPENDENT && mine?.size) return false;
     if (filters.group && filters.group !== INDEPENDENT && !mine?.has(filters.group)) return false;
-    const age = Number(a.age) || 0;
+    const age = athleteAge(a) ?? 0;
     if (filters.ageMin && age < Number(filters.ageMin)) return false;
     if (filters.ageMax && age > Number(filters.ageMax)) return false;
     return true;
@@ -106,7 +114,7 @@ export default function AthletesPage() {
     setCreating(false);
     setNewName("");
     setNewLevel("");
-    setNewAge("");
+    setNewBirthDate("");
   };
 
   const create = async () => {
@@ -116,7 +124,7 @@ export default function AthletesPage() {
       const created = await createAthlete({
         name: newName.trim(),
         level: newLevel.trim(),
-        ...(newAge ? { age: Number(newAge) } : {}),
+        ...(newBirthDate ? { birthDate: newBirthDate } : {}),
         tests: [],
         goals: [],
         zones: {},
@@ -134,7 +142,7 @@ export default function AthletesPage() {
     <div className="ath-page">
       <div className="ath-title">
         <h1>{t("nav.athletes")}</h1>
-        <span className="ath-count">{athletes.length}</span>
+        <span className="ath-count">{activeCount}</span>
 
         <button className="ath-primary ath-new" onClick={() => setCreating(true)}>
           <Plus size={16} />
@@ -172,6 +180,13 @@ export default function AthletesPage() {
                 ))}
               </select>
 
+              <label>{t("ath.filterStatus")}</label>
+              <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as Filters["status"] })}>
+                <option value="active">{t("ath.statusActive")}</option>
+                <option value="inactive">{t("ath.statusInactive")}</option>
+                <option value="all">{t("groups.all")}</option>
+              </select>
+
               <label>{t("ap.level")}</label>
               <select value={filters.level} onChange={(e) => setFilters({ ...filters, level: e.target.value })}>
                 <option value="">{t("groups.all")}</option>
@@ -198,6 +213,11 @@ export default function AthletesPage() {
         </div>
 
         {/* what is currently filtered, in words, each removable */}
+        {filters.status !== "active" && (
+          <button className="ath-tag" onClick={() => setFilters({ ...filters, status: "active" })}>
+            {filters.status === "inactive" ? t("ath.statusInactive") : `${t("ath.statusActive")} + ${t("ath.statusInactive")}`} <X size={12} />
+          </button>
+        )}
         {filters.group && (
           <button className="ath-tag" onClick={() => setFilters({ ...filters, group: "" })}>
             {filters.group === INDEPENDENT ? t("ap.independent") : groupName(filters.group)} <X size={12} />
@@ -221,7 +241,7 @@ export default function AthletesPage() {
       </div>
 
       {loading ? (
-        <div className="ath-empty">{t("groups.loading")}</div>
+        <div className="ath-empty"><Spinner label={t("common.loading")} /></div>
       ) : filtered.length === 0 ? (
         <div className="ath-empty">{t("ath.empty")}</div>
       ) : (
@@ -243,7 +263,7 @@ export default function AthletesPage() {
           <div className="ath-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <h3>{t("ath.new")}</h3>
 
-            <label>{t("groups.name")}</label>
+            <label>{t("ath.name")}</label>
             <input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
 
             <div className="ath-modal-row">
@@ -252,8 +272,13 @@ export default function AthletesPage() {
                 <input value={newLevel} onChange={(e) => setNewLevel(e.target.value)} />
               </div>
               <div>
-                <label>{t("ap.age")}</label>
-                <input type="number" min={0} value={newAge} onChange={(e) => setNewAge(e.target.value)} />
+                <label>{t("ap.birthDate")}</label>
+                <input
+                  type="date"
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={newBirthDate}
+                  onChange={(e) => setNewBirthDate(e.target.value)}
+                />
               </div>
             </div>
 

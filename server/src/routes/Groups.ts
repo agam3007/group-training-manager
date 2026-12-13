@@ -5,6 +5,7 @@ import { groupCreateSchema, groupUpdateSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
 import { getGroupAnalytics } from "../services/groupAnalyticsService";
 import { attachGoals, deleteGoalsOf } from "../services/goalService";
+import { withStaffNames } from "../services/staffNames";
 
 const router = Router();
 
@@ -27,13 +28,13 @@ router.get("/:id", async (req, res) => {
   }
 
   logger.info(`GET /groups/${id}`);
-  res.json((await attachGoals([group], "group"))[0]);
+  res.json((await attachGoals(await withStaffNames([group]), "group"))[0]);
 });
 
 // GET all groups
 router.get("/", async (_req, res) => {
   logger.info("GET /groups");
-  res.json(await attachGoals(await listDocs("groups"), "group"));
+  res.json(await attachGoals(await withStaffNames(await listDocs("groups")), "group"));
 });
 
 // CREATE group
@@ -71,7 +72,7 @@ router.put("/:id", validate(groupUpdateSchema), async (req, res) => {
 
   logger.info(`Group updated: ${updatedGroup.name}`);
 
-  res.json(updatedGroup);
+  res.json((await withStaffNames([updatedGroup]))[0]);
 });
 
 // DELETE group (memberships cascade via FK)

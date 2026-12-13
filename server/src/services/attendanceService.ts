@@ -167,6 +167,7 @@ export async function getRedListAthletes(): Promise<AthleteCheckInStatus[]> {
   const now = new Date();
 
   for (const athlete of athletes) {
+    if ((athlete as any).status === "inactive") continue; // left: no alerts
     const compliance = await getAthleteCompliance(athlete.id, 7);
     const reasons: AthleteCheckInStatus["reasons"] = {};
     let shouldAddToList = false;

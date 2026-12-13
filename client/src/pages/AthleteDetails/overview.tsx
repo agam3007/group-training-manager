@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Calendar, Repeat, Target, TrendingUp, Trophy } from "lucide-react";
@@ -52,7 +53,7 @@ function UpcomingSessions({ athleteId }: { athleteId: string }) {
         </button>
       </div>
       {sessions === null ? (
-        <div className="gd-empty">{t("common.loading")}</div>
+        <div className="gd-empty"><Spinner label={t("common.loading")} /></div>
       ) : sessions.length === 0 ? (
         <div className="gd-empty">{t("ap.noUpcoming")}</div>
       ) : (
@@ -133,6 +134,7 @@ export function OverviewTab({
           <AlertTriangle size={16} />
           {t("ap.activeInjury")}: {(athlete as any).injuryType || athlete.injuries || "—"}
           {athlete.limitations ? ` · ${athlete.limitations}` : ""}
+          {athlete.injuryReturnDate ? ` · ${t("ap.injuryReturn")}: ${new Date(athlete.injuryReturnDate).toLocaleDateString()}` : ""}
         </div>
       )}
 

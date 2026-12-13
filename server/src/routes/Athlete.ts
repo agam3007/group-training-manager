@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { listDocs, getDoc, upsertDoc, deleteDoc } from "../db";
+import { listDocs, getDoc, upsertDoc, deleteDoc, getTenantId, query } from "../db";
 import { validate } from "../validation/middleware";
 import { athleteCreateSchema, athleteUpdateSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
@@ -59,6 +59,7 @@ router.post("/", validate(athleteCreateSchema), async (req, res) => {
     name: b.name,
     level: b.level,
     age: b.age,
+    birthDate: b.birthDate,
     phone: b.phone,
     email: b.email,
     parentPhone: b.parentPhone,
@@ -106,6 +107,61 @@ router.put("/:id", validate(athleteUpdateSchema), async (req, res) => {
   await upsertDoc("athletes", id, updatedAthlete);
 
   res.json(updatedAthlete);
+});
+
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * LEAVE — the athlete stops (subscription ended, quit the group...). Nothing is deleted:
+ * status becomes "inactive", the reason is recorded and every active group membership ends
+ * (rows stay as history). { reason, date?: YYYY-MM-DD }
+ */
+router.post("/:id/leave", async (req, res) => {
+  const { id } = req.params as { id: string };
+  const { reason, date } = req.body as { reason?: string; date?: string };
+
+  const existing: any = await getDoc("athletes", id);
+  if (!existing) return res.status(404).json({ message: "Athlete not found", error: { code: "NOT_FOUND" } });
+  if (!reason?.trim()) return res.status(400).json({ message: "reason is required" });
+  if (date && !isoDay.test(date)) return res.status(400).json({ message: "date must be YYYY-MM-DD" });
+
+  const day = date || new Date().toISOString().slice(0, 10);
+  const tenantId = await getTenantId();
+  await query(
+    `UPDATE athlete_groups SET left_at = now(), end_reason = $3
+     WHERE tenant_id = $1 AND athlete_id = $2 AND left_at IS NULL`,
+    [tenantId, id, reason.trim()]
+  );
+
+  const updated = {
+    ...existing,
+    status: "inactive",
+    inactiveSince: day,
+    leaveReason: reason.trim(),
+    statusHistory: [...(existing.statusHistory ?? []), { status: "inactive", date: day, reason: reason.trim() }],
+  };
+  await upsertDoc("athletes", id, updated);
+
+  logger.info(`Athlete ${id} left: ${reason.trim()}`);
+  res.json(updated);
+});
+
+// REACTIVATE — the athlete returns. Groups are not restored: they join again on purpose.
+router.post("/:id/reactivate", async (req, res) => {
+  const { id } = req.params as { id: string };
+  const existing: any = await getDoc("athletes", id);
+  if (!existing) return res.status(404).json({ message: "Athlete not found", error: { code: "NOT_FOUND" } });
+
+  const { inactiveSince: _s, leaveReason: _r, ...rest } = existing;
+  const updated = {
+    ...rest,
+    status: "active",
+    statusHistory: [...(existing.statusHistory ?? []), { status: "active", date: new Date().toISOString().slice(0, 10) }],
+  };
+  await upsertDoc("athletes", id, updated);
+
+  logger.info(`Athlete ${id} reactivated`);
+  res.json(updated);
 });
 
 // DELETE athlete — F0.3: 404 when not found (fix 4.15)

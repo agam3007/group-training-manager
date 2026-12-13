@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { getUnifiedDashboard } from "../services/dashboardService";
+import { getUpcomingBirthdays } from "../services/birthdayService";
 import { logger } from "../utils/logger";
 
 const router = Router();
@@ -17,6 +18,18 @@ router.get("/today", async (req, res) => {
   } catch (err) {
     logger.error("Failed to fetch dashboard data:" + err);
     res.status(500).json({ error: "Failed to fetch dashboard data" });
+  }
+});
+
+// =========================
+// GET upcoming birthdays (athletes + staff), next 7 days. Must stay above "/:date".
+// =========================
+router.get("/birthdays", async (_req, res) => {
+  try {
+    res.json(await getUpcomingBirthdays(7));
+  } catch (err) {
+    logger.error("Failed to fetch birthdays:" + err);
+    res.status(500).json({ error: "Failed to fetch birthdays" });
   }
 });
 

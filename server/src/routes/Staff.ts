@@ -3,6 +3,7 @@ import { getDoc, upsertDoc, deleteDoc } from "../db";
 import { validate } from "../validation/middleware";
 import { staffCreateSchema, staffUpdateSchema } from "../validation/schemas";
 import { logger } from "../utils/logger";
+import { renameCoachEverywhere } from "../services/staffNames";
 import { listWithMonth, monthKey, normalizeStaff, summaryFor } from "../services/staffService";
 
 const router = Router();
@@ -48,6 +49,7 @@ router.put("/:id", validate(staffUpdateSchema), async (req, res) => {
 
   const updated = normalizeStaff({ ...existing, ...req.body, id });
   await upsertDoc("staff", id, updated);
+  if (updated.name && updated.name !== existing.name) await renameCoachEverywhere(id, updated.name);
   res.json(updated);
 });
 

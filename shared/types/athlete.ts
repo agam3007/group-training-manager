@@ -5,7 +5,9 @@ export interface Athlete {
 
   level: string;
 
-  age?: number;
+  age?: number; // legacy — prefer birthDate (age is derived from it)
+
+  birthDate?: string; // YYYY-MM-DD
 
   experience?: number;
 
@@ -42,6 +44,12 @@ export interface Athlete {
 
   injuryType?: string;
 
+  /** free notes about the current injury (treatment, what hurts, who treats) */
+  injuryNotes?: string;
+
+  /** expected return to training, YYYY-MM-DD */
+  injuryReturnDate?: string;
+
   limitations?: string;
 
   focus?: string;
@@ -57,7 +65,22 @@ export interface Athlete {
 
   measurements?: AthleteMeasurement[];
   documents?: AthleteDocument[];
+
+  /** Missing = active. Inactive athletes are kept (history, may return) but leave lists and alerts. */
+  status?: AthleteStatus;
+  inactiveSince?: string; // YYYY-MM-DD
+  leaveReason?: string;
+  /** Every leave / return, oldest first. */
+  statusHistory?: AthleteStatusEvent[];
 }
+
+export type AthleteStatus = "active" | "inactive";
+
+export type AthleteStatusEvent = {
+  status: AthleteStatus;
+  date: string; // YYYY-MM-DD
+  reason?: string;
+};
 
 /** Dated height / weight reading (growth history). */
 export type AthleteMeasurement = {

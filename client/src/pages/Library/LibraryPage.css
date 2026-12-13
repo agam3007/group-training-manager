@@ -71,3 +71,18 @@
 .lb-move-menu button:hover { background: var(--surface-hover); }
 .lb-move-menu button.on { color: var(--accent); background: var(--accent-dim); }
 .lb-move-menu small { font-size: 11px; color: var(--text-faint); padding: 4px 6px; }
+
+/* folders inside folders */
+.lb-tree-row { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.lb-tree-row .lb-folder { flex: 1; min-width: 0; }
+.lb-tree-input { flex-basis: 100%; padding-inline-start: 22px; }
+.lb-twisty { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; width: 20px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 6px; }
+.lb-twisty:hover { background: var(--surface-hover); }
+.lb-twisty.hide { visibility: hidden; }
+[dir="rtl"] .lb-twisty-closed { transform: none; }
+[dir="ltr"] .lb-twisty-closed { transform: scaleX(-1); }
+/* the action buttons float over the end of the row on hover, so the name keeps all the width */
+.lb-row-actions { position: absolute; inset-inline-end: 2px; top: 2px; display: none; align-items: center; gap: 0; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px var(--border); z-index: 2; }
+.lb-tree-row:hover .lb-row-actions, .lb-row-actions:focus-within { display: inline-flex; }
+@media (hover: none) { .lb-row-actions { display: none; } .lb-tree-row:focus-within .lb-row-actions { display: inline-flex; } }
+.lb-folders-head.drop { background: var(--accent-dim); border-radius: 8px; }

@@ -6,8 +6,9 @@
  */
 import { listDocs, getDoc, upsertDoc, query, getTenantId } from "../db";
 import { getOccurrences } from "./occurrenceService";
+import { variantFor } from "./splitService";
 import { pubId, weekKey } from "./publicationService";
-import type { AthleteWeek, AthleteWeekSession, AthleteFeedback, WeekPublication, SessionAthletePlan } from "@shared/types";
+import type { AthleteWeek, AthleteWeekSession, AthleteFeedback, WeekPublication, SessionAthletePlan, SessionSplit } from "@shared/types";
 
 export const feedbackId = (occId: string, athleteId: string) => `afb-${occId}-${athleteId}`;
 
@@ -25,10 +26,12 @@ export async function getAthleteWeek(athleteId: string, weekStart: Date): Promis
   );
   const mine = rows.filter((r) => new Date(r.joined_at) < end && (!r.left_at || new Date(r.left_at) >= weekStart));
   const groupDocs = (await listDocs("groups")) as any[];
-  const [plans, settings] = await Promise.all([
+  const [plans, settings, splitDocs] = await Promise.all([
     listDocs("session_athlete_plans") as Promise<SessionAthletePlan[]>,
     listDocs("app_settings") as Promise<any[]>,
+    listDocs("session_splits") as Promise<SessionSplit[]>,
   ]);
+  const splitById = new Map(splitDocs.map((x) => [x.id, x]));
   const planByOcc = new Map(plans.filter((p) => p.athleteId === athleteId).map((p) => [p.occurrenceId, p]));
   const feedbackByOcc = new Map<string, AthleteFeedback>();
   for (const s of settings) if (typeof s.id === "string" && s.id.startsWith("afb-") && s.athleteId === athleteId) feedbackByOcc.set(s.occurrenceId, s.feedback);
@@ -49,6 +52,9 @@ export async function getAthleteWeek(athleteId: string, weekStart: Date): Promis
       const t = new Date(p.startTime).getTime();
       if (!periods.some((r) => new Date(r.joined_at).getTime() <= t && (!r.left_at || new Date(r.left_at).getTime() >= t))) continue;
       const plan = planByOcc.get(p.id);
+      // the athlete's level in this session (a personal plan wins over the level's version)
+      const lv = variantFor(group, splitById.get(p.id), p.training, athleteId);
+      const lvVariant = !plan ? lv?.variant : undefined;
       sessions.push({
         id: p.id,
         startTime: p.startTime,
@@ -57,9 +63,19 @@ export async function getAthleteWeek(athleteId: string, weekStart: Date): Promis
         groupName: group.name,
         groupColor: group.color,
         cancelled: p.cancelled,
-        title: plan?.mode === "replaced" ? plan.training?.title ?? p.title : p.title,
-        training: plan?.mode === "replaced" && plan.training ? plan.training : (p.training as any),
-        adaptation: plan ? { mode: plan.mode, scale: plan.scale, note: plan.note } : undefined,
+        title: plan?.mode === "replaced" ? plan.training?.title ?? p.title : lvVariant?.mode === "replaced" ? lvVariant.training?.title ?? p.title : p.title,
+        training:
+          plan?.mode === "replaced" && plan.training
+            ? plan.training
+            : lvVariant?.mode === "replaced" && lvVariant.training
+              ? lvVariant.training
+              : (p.training as any),
+        adaptation: plan
+          ? { mode: plan.mode, scale: plan.scale, note: plan.note }
+          : lvVariant?.mode === "scaled"
+            ? { mode: "adapted", scale: lvVariant.scale, note: lvVariant.note }
+            : undefined,
+        level: lv ? { name: lv.subgroup.name, lanes: lv.lanes, note: lvVariant?.mode === "replaced" ? lvVariant.note : undefined } : undefined,
         feedback: feedbackByOcc.get(p.id),
       });
     }

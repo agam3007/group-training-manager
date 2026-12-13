@@ -7,7 +7,9 @@
  * Weekday convention: `TrainingTime.day` = Date.getDay() (0 = Sunday).
  */
 import { listDocs, query, getTenantId } from "../db";
-import type { SessionOccurrence, SessionException, SessionAthletePlan, SessionReport, CalendarEvent } from "@shared/types";
+import { variantFor } from "./splitService";
+import { withStaffNames } from "./staffNames";
+import type { SessionOccurrence, SessionSplit, SessionException, SessionAthletePlan, SessionReport, CalendarEvent } from "@shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a move can pull an occurrence in from outside the requested range
@@ -60,8 +62,8 @@ export interface OccurrenceFilter {
 
 export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: OccurrenceFilter = {}): Promise<SessionOccurrence[]> {
   const { groupId, athleteId } = filter;
-  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs, settingDocs] = await Promise.all([
-    listDocs("groups"),
+  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs, settingDocs, splitDocs] = await Promise.all([
+    listDocs("groups").then(withStaffNames),
     listDocs("session_exceptions") as Promise<SessionException[]>,
     listDocs("training_assignments"),
     listDocs("trainings"),
@@ -71,8 +73,25 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     listDocs("athletes"),
     listDocs("session_reports") as Promise<SessionReport[]>,
     listDocs("app_settings") as Promise<any[]>,
+    listDocs("session_splits") as Promise<SessionSplit[]>,
   ]);
   const reportById = new Map<string, SessionReport>(reportDocs.map((r) => [r.id, r]));
+  const splitById = new Map<string, SessionSplit>(splitDocs.map((x) => [x.id, x]));
+  const myVariantOf = (occId: string, group: any, training: any, slotSports?: string[]) => {
+    if (!athleteId) return undefined;
+    const v = variantFor(group, splitById.get(occId), training, athleteId, slotSports);
+    if (!v) return undefined;
+    return {
+      divisionId: v.division.id,
+      subgroupId: v.subgroup.id,
+      subgroupName: v.subgroup.name,
+      lanes: v.lanes,
+      mode: v.variant?.mode ?? ("inherit" as const),
+      scale: v.variant?.scale,
+      note: v.variant?.note,
+      training: v.variant?.training,
+    };
+  };
 
   const athleteName = new Map<string, string>(athleteDocs.map((a: any) => [a.id, a.name]));
 
@@ -206,6 +225,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           groupName: group.name,
           groupColor: group.color,
           sport: group.sport,
+          sports: slot.sports?.length ? slot.sports : undefined,
           coach: group.coach,
           staff: staffFor(group.id, day, slotIndex),
           startTime: start.toISOString(),
@@ -221,6 +241,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           note: exc?.note,
           adaptations: adaptationsOf(id),
           myPlan: athleteId ? (plansByOcc.get(id) ?? []).find((p) => p.athleteId === athleteId) : undefined,
+          split: splitById.get(id),
+          myVariant: myVariantOf(id, group, plannedFor(id, group.id, day, origStart, slot.trainingId), slot.sports),
         });
       });
     }
@@ -282,6 +304,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       note: exc.note,
       adaptations: adaptationsOf(exc.id),
       myPlan: athleteId ? (plansByOcc.get(exc.id) ?? []).find((p) => p.athleteId === athleteId) : undefined,
+      split: splitById.get(exc.id),
+      myVariant: myVariantOf(exc.id, group, plannedFor(exc.id, group.id, dayStart, start)),
     });
   }
 

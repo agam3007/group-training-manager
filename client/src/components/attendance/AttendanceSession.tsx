@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useRef, useState } from "react";
 import { Bandage, Check, ClipboardList, Clock, FileCheck, MessageSquare, Save, Timer, X } from "lucide-react";
 import type { Athlete, AttendanceReason, AttendanceStatus, ExecutionStatus } from "@/shared/types";
@@ -191,7 +192,7 @@ export default function AttendanceSession({ event, onClose }: Props) {
         </div>
 
         {loading ? (
-          <div className="as-message">{t("poolside.loading")}</div>
+          <div className="as-message"><Spinner label={t("poolside.loading")} /></div>
         ) : (
           <div className="as-body">
             <section className="as-athletes">

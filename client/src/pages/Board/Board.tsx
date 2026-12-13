@@ -1,9 +1,10 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, SlidersHorizontal, X } from "lucide-react";
 import type { BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
-import { createExtraSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, removeSessionWorkout, setAthletePlan, setSessionWorkout, updateExtraSession } from "@/api/sessions";
+import { createExtraSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, removeSessionWorkout, saveLevelVariant, setAthletePlan, setSessionWorkout, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthletes } from "@/api/athlete";
 import { getGoals } from "@/api/goals";
@@ -305,7 +306,13 @@ export default function Board() {
 
   const savePlan = async (occ: SessionOccurrence, athlete: string, body: AthletePlanBody) => {
     try {
-      await setAthletePlan(occ.id, athlete, body);
+      if (athlete.startsWith("sg:")) {
+        // a level's own workout (key `sg:<divisionId>:<subgroupId>`), not one athlete's
+        const [, divisionId, subgroupId] = athlete.split(":");
+        await saveLevelVariant(occ.id, divisionId, subgroupId, { mode: "replaced", training: body.training, note: body.note });
+      } else {
+        await setAthletePlan(occ.id, athlete, body);
+      }
       await load();
     } catch {
       setFailed(true);
@@ -858,7 +865,7 @@ export default function Board() {
           ))}
         </div>
 
-        {loading && <div className="bd-overlay-msg">{t("common.loading")}</div>}
+        {loading && <div className="bd-overlay-msg"><Spinner inline size={18} label={t("common.loading")} /></div>}
       </div>
       ) : (
       <div className="bd-cards-wrap">
@@ -878,7 +885,7 @@ export default function Board() {
           onOpenPlan={() => navigate("/training-plans/calendar")}
           drag={cardDrag}
         />
-        {loading && <div className="bd-overlay-msg">{t("common.loading")}</div>}
+        {loading && <div className="bd-overlay-msg"><Spinner inline size={18} label={t("common.loading")} /></div>}
       </div>
       )}
         </div>
@@ -925,6 +932,8 @@ export default function Board() {
           onSavePlan={savePlan}
           onRemovePlan={removePlan}
           onWritePlanWorkout={writePlanWorkout}
+          group={groups.find((g) => g.id === selected.groupId)}
+          onReload={load}
         />
       )}
       {toast && (

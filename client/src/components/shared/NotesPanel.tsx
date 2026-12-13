@@ -1,3 +1,4 @@
+import { Spinner } from "./Spinner";
 import { useState, useEffect, useCallback } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2, X } from "lucide-react";
 import type { Note, NoteTargetType, NoteCategory } from "@/shared/types/note";
@@ -178,7 +179,7 @@ export default function NotesPanel({
           {error && <div className="np-error">{error}</div>}
 
           {isLoading && !notes.length ? (
-            <div className="np-empty">{t("notes.loading")}</div>
+            <div className="np-empty"><Spinner label={t("notes.loading")} /></div>
           ) : notes.length === 0 ? (
             <div className="np-empty">{t("notes.empty")}</div>
           ) : (

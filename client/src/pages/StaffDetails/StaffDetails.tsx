@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, Pencil, Trash2, X } from "lucide-react";
@@ -84,7 +85,7 @@ export default function StaffDetails() {
   }, [loadSummary]);
 
   if (failed) return <div className="ap-message">{t("st.loadFailed")}</div>;
-  if (!staff) return <div className="ap-message">{t("groups.loading")}</div>;
+  if (!staff) return <div className="ap-message"><Spinner label={t("common.loading")} /></div>;
 
   // saved straight away (assignments, hours, documents, notes are not part of the edit form)
   const patch = async (data: Partial<Staff>, refreshSummary = false) => {

@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { getDoc, upsertDoc, deleteDoc, listDocs } from "../db";
 import { validate } from "../validation/middleware";
-import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema } from "../validation/schemas";
+import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema, sessionSplitSchema, sessionVariantSchema } from "../validation/schemas";
 import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
 import { saveOccurrenceWorkout } from "../services/sessionWorkoutService";
 import { saveFeedback as saveWorkoutFeedback, removeFeedback as removeWorkoutFeedback } from "../services/libraryService";
+import { emptySplit, getSplit, saveSplit, snapshotOf } from "../services/splitService";
 import type { SessionException, SessionAthletePlan, SessionReport } from "@shared/types";
 
 const router = Router();
@@ -295,6 +296,75 @@ router.delete("/:id/exception", async (req, res) => {
   if (!existing) return res.status(404).json({ message: "Exception not found", error: { code: "NOT_FOUND" } });
   await deleteDoc("session_exceptions", id);
   res.json({ message: "Exception removed" });
+});
+
+// ---- levels (sub-groups) and lanes of one group session ----
+
+/** a group session = a regular / moved occurrence, or a group extra */
+async function isGroupSession(id: string) {
+  const exc = await getDoc("session_exceptions", id);
+  return exc?.kind === "extra" ? !!exc.groupId : !!(await resolveOccurrence(id));
+}
+
+// GET /sessions/:id/split
+router.get("/:id/split", async (req, res) => {
+  const id = String(req.params.id);
+  res.json((await getSplit(id)) ?? emptySplit(id));
+});
+
+// PUT /sessions/:id/split { facilityId?, lanes?, moves? } - lanes / pool / one-off athlete moves of THIS session (variants have their own route)
+router.put("/:id/split", validate(sessionSplitSchema), async (req, res) => {
+  const id = String(req.params.id);
+  if (!(await isGroupSession(id))) return res.status(404).json({ message: "Group session not found", error: { code: "NOT_FOUND" } });
+  const split = (await getSplit(id)) ?? emptySplit(id);
+  const { facilityId, lanes, moves } = req.body;
+  if (facilityId !== undefined) split.facilityId = facilityId || undefined;
+  if (lanes !== undefined) {
+    split.lanes = Object.fromEntries(Object.entries(lanes as Record<string, number[]>).filter(([, l]) => l.length));
+  }
+  if (moves !== undefined) split.moves = moves;
+  res.json(await saveSplit(split));
+});
+
+// PUT /sessions/:id/split/variants/:divisionId/:subgroupId - what one level does in this session
+router.put("/:id/split/variants/:divisionId/:subgroupId", validate(sessionVariantSchema), async (req, res) => {
+  const id = String(req.params.id);
+  const divisionId = String(req.params.divisionId);
+  const subgroupId = String(req.params.subgroupId);
+  if (!(await isGroupSession(id))) return res.status(404).json({ message: "Group session not found", error: { code: "NOT_FOUND" } });
+  const { mode, scale, note, training } = req.body;
+  if (mode === "replaced" && !training) {
+    return res.status(400).json({ message: "A replaced level needs its own workout (training)" });
+  }
+  const split = (await getSplit(id)) ?? emptySplit(id);
+  split.variants = split.variants.filter((v) => !(v.divisionId === divisionId && v.subgroupId === subgroupId));
+  split.variants.push({
+    divisionId,
+    subgroupId,
+    mode,
+    scale: mode === "scaled" ? (scale ?? 100) : undefined,
+    note: note || undefined,
+    training: mode === "replaced" ? snapshotOf(training) : undefined,
+  });
+  logger.info(`Level variant ${mode} for ${subgroupId} on ${id}`);
+  res.json(await saveSplit(split));
+});
+
+// DELETE /sessions/:id/split/variants/:divisionId/:subgroupId - back to the base workout
+router.delete("/:id/split/variants/:divisionId/:subgroupId", async (req, res) => {
+  const id = String(req.params.id);
+  const split = await getSplit(id);
+  if (!split) return res.json(emptySplit(id));
+  split.variants = split.variants.filter(
+    (v) => !(v.divisionId === String(req.params.divisionId) && v.subgroupId === String(req.params.subgroupId))
+  );
+  res.json(await saveSplit(split));
+});
+
+// DELETE /sessions/:id/split - drop every level / lane override of this session
+router.delete("/:id/split", async (req, res) => {
+  await deleteDoc("session_splits", String(req.params.id));
+  res.json({ message: "Split removed" });
 });
 
 export default router;

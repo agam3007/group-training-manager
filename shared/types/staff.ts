@@ -40,6 +40,7 @@ export interface Staff {
   phone?: string;
   email?: string;
   startDate?: string;
+  birthDate?: string; // YYYY-MM-DD
   employmentType?: EmploymentType;
   hourlyRate?: number;
   emergencyName?: string;

@@ -6,6 +6,7 @@ import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 import WorkoutFeedback from "./WorkoutFeedback";
+import { SplitPanel } from "./SplitPanel";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { fmtTime, fromInputs, toDateInput, toTimeInput } from "./boardUtils";
 
@@ -22,6 +23,10 @@ interface SessionDialogProps {
   onRemovePlan: (occ: SessionOccurrence, athleteId: string) => Promise<void>;
   /** "replaced" needs the athlete's own workout: the board opens the editor */
   onWritePlanWorkout: (occ: SessionOccurrence, athleteId: string, note?: string) => void;
+  /** the session's group (levels, lanes); unset for a personal session */
+  group?: Group;
+  /** refresh the board's data while this dialog stays open */
+  onReload: () => void;
 }
 
 /** Details of one session + the one-time exceptions (cancel / move). The series itself never changes. */
@@ -36,6 +41,8 @@ export function SessionDialog({
   onSavePlan,
   onRemovePlan,
   onWritePlanWorkout,
+  group,
+  onReload,
 }: SessionDialogProps) {
   const { t } = useLang();
   const start = new Date(occ.startTime);
@@ -135,6 +142,11 @@ export function SessionDialog({
             </span>
           )}
           {occ.status === "cancelled" && <span className="bd-chip bd-chip-bad">{t("board.cancelled")}</span>}
+          {occ.sports?.map((sp) => (
+            <span key={sp} className="bd-chip bd-chip-dim">
+              {t(`dv.sport.${sp}`)}
+            </span>
+          ))}
           {occ.personal && <span className="bd-chip bd-chip-info">{t("board.personalSession")}</span>}
           {occ.source && <span className="bd-chip bd-chip-dim">{t("board.legacyAssignment")}</span>}
           {occ.status === "extra" && !occ.personal && <span className="bd-chip bd-chip-info">{t("board.extra")}</span>}
@@ -188,6 +200,10 @@ export function SessionDialog({
               </div>
             ))}
           </div>
+        )}
+
+        {showAdaptations && group && !!group.divisions?.length && (
+          <SplitPanel occ={occ} group={group} members={members} nameOf={nameOf} onReload={onReload} onWriteVariantWorkout={onWritePlanWorkout} />
         )}
 
         {showAdaptations && (

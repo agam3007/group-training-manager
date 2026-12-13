@@ -5,6 +5,8 @@ import { getSelectedTenant, setSelectedTenant } from "@/auth/attachAuth";
 import { useLang } from "@/i18n/LanguageContext";
 import "./AppHeader.css";
 
+export const TENANTS_CHANGED_EVENT = "gtm:tenants-changed";
+
 interface Tenant {
   id: string;
   name: string;
@@ -19,24 +21,35 @@ export default function AppHeader() {
   const [selected, setSelected] = useState<Tenant | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
+  const loadTenants = async () => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:3001"}/auth/tenants`);
+      const data = await res.json();
+      if (!Array.isArray(data)) return;
+      setTenants(data);
+      const saved = getSelectedTenant();
+      const current = data.find((t: Tenant) => t.id === saved) ?? data[0];
+      if (current) {
+        setSelected(current);
+        setSelectedTenant(current.id);
+      }
+    } catch {
+      console.error("Failed to load tenants");
+    }
+  };
+
   useEffect(() => {
     if (!session) return;
-    (async () => {
-      try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:3001"}/auth/tenants`);
-        const data = await res.json();
-        setTenants(data);
-        const saved = getSelectedTenant();
-        const current = data.find((t: Tenant) => t.id === saved) ?? data[0];
-        if (current) {
-          setSelected(current);
-          setSelectedTenant(current.id);
-        }
-      } catch {
-        console.error("Failed to load tenants");
-      }
-    })();
+    loadTenants();
+    // Admin dispatches this after creating / renaming / deleting a tenant
+    window.addEventListener(TENANTS_CHANGED_EVENT, loadTenants);
+    return () => window.removeEventListener(TENANTS_CHANGED_EVENT, loadTenants);
   }, [session?.user?.id]);
+
+  const toggleDropdown = () => {
+    if (!dropdownOpen) loadTenants(); // always show the latest list
+    setDropdownOpen(!dropdownOpen);
+  };
 
   const selectTenant = (tenant: Tenant) => {
     setSelected(tenant);
@@ -55,12 +68,12 @@ export default function AppHeader() {
           <Building2 size={16} className="tenant-icon" />
           <button
             className="tenant-select"
-            onClick={() => setDropdownOpen(!dropdownOpen)}
+            onClick={toggleDropdown}
           >
             <span className="tenant-name">{selected?.name}</span>
             <ChevronDown size={14} className="tenant-arrow" />
           </button>
-          {dropdownOpen && tenants.length > 1 && (
+          {dropdownOpen && (
             <div className="tenant-dropdown">
               {tenants.map((t) => (
                 <div

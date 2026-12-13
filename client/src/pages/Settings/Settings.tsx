@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { CalendarRange, ClipboardCheck, HeartPulse, MapPin, SlidersHorizontal, Plus, X } from "lucide-react";
-import type { Branch, GoalAlertRule, GoalAlertSettings, GoalPriority, Group, Professional, Season, TestCatalogEntry } from "@/shared/types";
+import { CalendarRange, ClipboardCheck, HeartPulse, MapPin, Waves, SlidersHorizontal, Plus, X } from "lucide-react";
+import type { Branch, Facility, GoalAlertRule, GoalAlertSettings, GoalPriority, Group, Professional, Season, TestCatalogEntry } from "@/shared/types";
 import { getGroups, updateGroup } from "@/api/group";
 import { getAthletes } from "@/api/athlete";
 import { getGoalAlertSettings, saveGoalAlertSettings } from "@/api/goals";
-import { branchesApi, getLoadMethodSetting, professionalsApi, seasonsApi, setLoadMethodSetting, testCatalogApi, transitionSeason } from "@/api/orgSettings";
+import { branchesApi, facilitiesApi, getLoadMethodSetting, professionalsApi, seasonsApi, setLoadMethodSetting, testCatalogApi, transitionSeason } from "@/api/orgSettings";
 import { getPrograms } from "@/api/program";
 import { LOAD_METHODS, setActiveLoadMethod } from "@/load/loadEngine";
 import { useLang } from "@/i18n/LanguageContext";
 import "./Settings.css";
 
-type Tab = "training" | "seasons" | "branches" | "tests" | "pros";
+type Tab = "training" | "seasons" | "branches" | "facilities" | "tests" | "pros";
 const TABS: { id: Tab; icon: typeof SlidersHorizontal; label: string }[] = [
   { id: "training", icon: SlidersHorizontal, label: "st.tab.training" },
   { id: "seasons", icon: CalendarRange, label: "st.tab.seasons" },
   { id: "branches", icon: MapPin, label: "st.tab.branches" },
+  { id: "facilities", icon: Waves, label: "st.tab.facilities" },
   { id: "tests", icon: ClipboardCheck, label: "st.tab.tests" },
   { id: "pros", icon: HeartPulse, label: "st.tab.pros" },
 ];
@@ -53,6 +54,7 @@ export default function Settings() {
       {tab === "training" && <TrainingTab />}
       {tab === "seasons" && <SeasonsTab />}
       {tab === "branches" && <BranchesTab />}
+      {tab === "facilities" && <FacilitiesTab />}
       {tab === "tests" && <TestsTab />}
       {tab === "pros" && <ProsTab />}
     </div>
@@ -413,6 +415,72 @@ function BranchesTab() {
         </Card>
       )}
     </>
+  );
+}
+
+// ---------------------------------------------------------------- facilities (pools with lanes)
+function FacilitiesTab() {
+  const { t } = useLang();
+  const { items, failed, reload } = useList<Facility>(facilitiesApi.all);
+  const blank = { name: "", kind: "pool" as "pool" | "other", length: "25", laneCount: "6" };
+  const [form, setForm] = useState<(typeof blank & { id?: string }) | null>(null);
+
+  const save = async () => {
+    if (!form || !form.name.trim()) return;
+    const body = { name: form.name.trim(), kind: form.kind, length: Number(form.length) || undefined, laneCount: Number(form.laneCount) || undefined };
+    if (form.id) await facilitiesApi.update(form.id, body);
+    else await facilitiesApi.create(body as Omit<Facility, "id" | "createdAt">);
+    setForm(null);
+    reload();
+  };
+  const remove = async (f: Facility) => {
+    await facilitiesApi.remove(f.id);
+    reload();
+  };
+
+  return (
+    <Card title={t("st.tab.facilities")} action={<button className="st-btn" onClick={() => setForm(blank)}><Plus size={14} /> {t("st.fac.new")}</button>}>
+      {failed && <div className="st-error">{t("board.error")}</div>}
+      {items.length === 0 && !form && <p className="st-hint">{t("st.fac.none")}</p>}
+      {items.map((f) => (
+        <div key={f.id} className="st-item">
+          <div className="st-row">
+            <b>{f.name}</b>
+            <span className="st-hint">
+              {[f.kind === "pool" ? t("st.fac.pool") : t("st.fac.other"), f.length ? `${f.length}${t("st.fac.m")}` : "", f.laneCount ? `${f.laneCount} ${t("st.fac.lanes")}` : ""].filter(Boolean).join(" · ")}
+            </span>
+            <button className="st-link" onClick={() => setForm({ id: f.id, name: f.name, kind: f.kind, length: String(f.length ?? ""), laneCount: String(f.laneCount ?? "") })}>{t("wt.edit")}</button>
+            <button className="st-x" onClick={() => remove(f)} aria-label={t("common.delete")}><X size={14} /></button>
+          </div>
+        </div>
+      ))}
+      {form && (
+        <div className="st-form">
+          <label className="st-field"><span>{t("st.fac.name")}</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label className="st-field">
+            <span>{t("st.fac.kind")}</span>
+            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as "pool" | "other" })}>
+              <option value="pool">{t("st.fac.pool")}</option>
+              <option value="other">{t("st.fac.other")}</option>
+            </select>
+          </label>
+          {form.kind === "pool" && (
+            <label className="st-field">
+              <span>{t("st.fac.length")}</span>
+              <select value={form.length} onChange={(e) => setForm({ ...form, length: e.target.value })}>
+                <option value="25">25 {t("st.fac.m")}</option>
+                <option value="50">50 {t("st.fac.m")}</option>
+              </select>
+            </label>
+          )}
+          <label className="st-field"><span>{t("st.fac.laneCount")}</span><input type="number" min={1} max={60} value={form.laneCount} onChange={(e) => setForm({ ...form, laneCount: e.target.value })} /></label>
+          <div className="st-actions">
+            <button className="st-btn primary" onClick={save}>{t("common.save")}</button>
+            <button className="st-btn" onClick={() => setForm(null)}>{t("board.close")}</button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 

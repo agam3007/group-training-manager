@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -218,7 +219,7 @@ export default function GroupsPage() {
       </div>
 
       {loading ? (
-        <div className="grp-empty">{t("groups.loading")}</div>
+        <div className="grp-empty"><Spinner label={t("common.loading")} /></div>
       ) : filtered.length === 0 ? (
         <div className="grp-empty">{t("groups.empty")}</div>
       ) : (

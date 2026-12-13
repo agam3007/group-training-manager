@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useState } from "react";
 import { Flag, X } from "lucide-react";
 import type { GoalEvent, GoalParticipant } from "@/shared/types";
@@ -59,7 +60,7 @@ export function GoalAthletesDialog({ goal, onClose }: { goal: GoalEvent; onClose
         <div className="bd-dlg-sub">{t("goal.individualHint")}</div>
 
         {failed && <div className="bd-error">{t("board.error")}</div>}
-        {people === null && !failed && <div className="bd-adapt-empty">{t("common.loading")}</div>}
+        {people === null && !failed && <div className="bd-adapt-empty"><Spinner inline size={18} label={t("common.loading")} /></div>}
         {people?.length === 0 && <div className="bd-adapt-empty">{t("goal.noAthletes")}</div>}
         {people?.map((p) => (
           <div className="bd-adapt-row" key={p.athleteId}>

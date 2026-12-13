@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { FolderInput, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
 import type { Level, Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
 import { createTraining, deleteTraining, getTrainings, updateTraining } from "@/api/training";
-import { createFolder, getFolders } from "@/api/folder";
+import { createFolder, deleteFolder, getFolders, updateFolder } from "@/api/folder";
 import { getLibraryStats, getLibraryUses } from "@/api/library";
 import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
 import { useLang } from "@/i18n/LanguageContext";
+import FolderTree from "./FolderTree";
+import { folderAndDescendants, folderPath, folderRows } from "./folderUtils";
 import BlocksTab, { BLOCK_ALL, BLOCK_NONE } from "./BlocksTab";
 import { LEVELS } from "@/shared/types";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
@@ -49,7 +51,6 @@ export default function LibraryPage() {
   const [selectedId, setSelectedId] = useState("");
   const [uses, setUses] = useState<LibraryUse[]>([]);
   const [editor, setEditor] = useState<{ training: Training; isNew: boolean } | null>(null);
-  const [newFolder, setNewFolder] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [dropOn, setDropOn] = useState("");
@@ -110,12 +111,14 @@ export default function LibraryPage() {
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
+    // a folder shows what is in it and in the folders inside it
+    const inFolder = folder !== ALL && folder !== GOOD && folder !== NONE ? folderAndDescendants(folders, folder) : null;
     return trainings
       .filter((x) => {
         if (folder === GOOD && !good(x)) return false;
         if (folder !== ALL && folder !== GOOD) {
           const f = x.folderId && folders.some((fo) => fo.id === x.folderId) ? x.folderId : NONE;
-          if (f !== folder) return false;
+          if (inFolder ? !inFolder.has(f) : f !== folder) return false;
         }
         if (sport && sportOf(x) !== sport) return false;
         if (maxMin && (x.duration ?? 0) > maxMin) return false;
@@ -129,13 +132,36 @@ export default function LibraryPage() {
 
   const blank = (): Training => ({ id: crypto.randomUUID(), title: "", description: "", type: "swim", equipment: [], steps: [], notes: "", creationDate: new Date() });
 
-  const addFolder = async () => {
-    const name = (newFolder ?? "").trim();
-    setNewFolder(null);
-    if (!name) return;
+  const addFolder = async (name: string, parentId?: string) => {
     try {
-      await createFolder(name);
+      const f = await createFolder(name, undefined, parentId);
+      await load();
+      setFolder(f.id);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const renameFolder = async (id: string, name: string) => {
+    try {
+      await updateFolder(id, { name });
       load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const moveFolder = async (id: string, parentId?: string) => {
+    try {
+      await updateFolder(id, { parentId: parentId ?? "" });
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const removeFolder = async (id: string) => {
+    try {
+      await deleteFolder(id);
+      if (folder === id) setFolder(ALL);
+      await load();
     } catch {
       setFailed(true);
     }
@@ -191,55 +217,26 @@ export default function LibraryPage() {
       {tab === "workouts" && failed && <div className="lb-error">{t("board.loadFailed")}</div>}
 
       {tab === "workouts" && <div className="lb-body">
-        <aside className="lb-folders">
-          <div className="lb-folders-head">
-            <b>{t("lb.folders")}</b>
-            <button className="lb-icon" onClick={() => setNewFolder("")} aria-label={t("lb.newFolder")} title={t("lb.newFolder")}>
-              <FolderPlus size={16} />
-            </button>
-          </div>
-          {[
+        <FolderTree
+          folders={folders}
+          topRows={[
             { id: ALL, name: t("lb.all") },
             { id: GOOD, name: t("lb.goodOnly") },
-            ...folders.map((f) => ({ id: f.id, name: f.name })),
-            { id: NONE, name: t("lb.noFolder") },
-          ].map((f) => (
-            <button
-              key={f.id}
-              className={`lb-folder ${folder === f.id ? "on" : ""} ${dropOn === f.id ? "drop" : ""}`}
-              onClick={() => setFolder(f.id)}
-              onDragOver={(e) => {
-                if (f.id === ALL || f.id === GOOD) return;
-                e.preventDefault();
-                setDropOn(f.id);
-              }}
-              onDragLeave={() => setDropOn("")}
-              onDrop={(e) => {
-                e.preventDefault();
-                moveTo(e.dataTransfer.getData("trainingId"), f.id);
-              }}
-            >
-              <FolderIcon size={15} />
-              <span>{f.name}</span>
-              <i>{counts[f.id] ?? 0}</i>
-            </button>
-          ))}
-          {newFolder !== null && (
-            <input
-              className="lb-input"
-              autoFocus
-              value={newFolder}
-              placeholder={t("lb.folderName")}
-              onChange={(e) => setNewFolder(e.target.value)}
-              onBlur={addFolder}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") addFolder();
-                if (e.key === "Escape") setNewFolder(null);
-              }}
-            />
-          )}
-          <p className="lb-hint lb-drag-hint">{t("lb.dragHintWorkout")}</p>
-        </aside>
+          ]}
+          bottomRows={[{ id: NONE, name: t("lb.noFolder") }]}
+          noDrop={[ALL, GOOD]}
+          selected={folder}
+          counts={counts}
+          dropOn={dropOn}
+          onDropOn={setDropOn}
+          onSelect={setFolder}
+          onDrop={(id, e) => moveTo(e.dataTransfer.getData("trainingId"), id)}
+          onCreate={addFolder}
+          onRename={renameFolder}
+          onDelete={removeFolder}
+          onMoveFolder={moveFolder}
+          hint={t("lb.dragHintWorkout")}
+        />
 
         <main className="lb-main">
           <div className="lb-filters">
@@ -333,7 +330,7 @@ export default function LibraryPage() {
                 {moveOpen && (
                   <span className="lb-move-menu" role="menu">
                     <b>{t("lb.moveTo")}</b>
-                    {[...folders.map((f) => ({ id: f.id, name: f.name })), { id: NONE, name: t("lb.noFolder") }].map((f) => {
+                    {[...folderRows(folders).map(({ folder: f }) => ({ id: f.id, name: folderPath(folders, f.id) })), { id: NONE, name: t("lb.noFolder") }].map((f) => {
                       const cur = selected.folderId && folders.some((fo) => fo.id === selected.folderId) ? selected.folderId : NONE;
                       return (
                         <button key={f.id} role="menuitem" className={cur === f.id ? "on" : ""} onClick={() => moveTo(selected.id, f.id)}>

@@ -32,8 +32,12 @@ function matchHeader(line: string): HeaderMatch | null {
     if (l.length < key.length || l.slice(0, key.length).toLowerCase() !== key) continue;
     const after = l.slice(key.length);
     if (after && /^[\p{L}\p{N}_]/u.test(after)) continue; // not a whole word
-    const only = after.match(/^\s*[:\-]?\s*(?:(\d+)\s*[xX*×])?\s*:?\s*$/);
-    if (only) return { type: BLOCK_ALIASES[key], repeat: only[1] ? parseInt(only[1], 10) : undefined, rest: "" };
+    // the repeat count can come either way round: "Main set 4x" / "Main set *4" / "Main set x4"
+    const only = after.match(/^\s*[:\-]?\s*(?:(\d+)\s*[xX*×]|[xX*×]\s*(\d+))?\s*:?\s*$/);
+    if (only) {
+      const n = only[1] ?? only[2];
+      return { type: BLOCK_ALIASES[key], repeat: n ? parseInt(n, 10) : undefined, rest: "" };
+    }
     if (WHOLE_LINE_ONLY.has(key)) continue;
     const content = after.replace(/^\s*[:\-]\s*/, "").trim();
     if (after.trimStart().startsWith(":") || /^\d/.test(content)) return { type: BLOCK_ALIASES[key], rest: content };
@@ -51,6 +55,10 @@ const HE_WORDS: [string, string][] = [
 /** Removes list bullets and turns Hebrew units/words and percentages into what the line parser knows. */
 function normalizeLine(line: string): string {
   let l = line.trim().replace(/^(?:[-*•–]\s+)+/, "");
+  // "4×25", "4✕25", "4 X 25" and "4 · 25" all mean "4 times 25"
+  l = l.replace(/(\d)\s*[×✕✖⨯]\s*(?=\d)/g, "$1x");
+  // a stray quote mark right before the rest ("סט, ''R:10") is not a time mark
+  l = l.replace(/\s*(?:''|”|″|’’|")\s*(?=R\s*:?\s*\d)/gi, " ");
   l = l.replace(/(?<![\p{L}])(דק|שנ)['׳’]/gu, (_m, w) => (w === "דק" ? "min" : "s"));
   for (const [he, en] of HE_WORDS) l = l.replace(new RegExp(String.raw`(?<![\p{L}])${he}(?![\p{L}])`, "gu"), en);
   // time marks: 10'' = seconds, 10' = minutes
@@ -155,6 +163,8 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
         }
 
         if (currentGroupBlock) {
+          // "4*50" inside a repeated group adds 200 per round, not 50
+          const lineTimes = (block.reps ?? 1) * (block.sets ?? 1);
           if (block.mode === "distance" && block.distance) {
             if (currentGroupBlock.mode !== "distance" && currentGroupBlock.mode !== "time") {
               currentGroupBlock.mode = "distance";
@@ -162,7 +172,7 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
               currentGroupBlock.unit = block.unit;
             }
             if (currentGroupBlock.mode === "distance") {
-              const addedMeters = normalizeMeters(block.distance, block.unit || "m");
+              const addedMeters = normalizeMeters(block.distance, block.unit || "m") * lineTimes;
               const currentMeters = normalizeMeters(currentGroupBlock.distance || 0, currentGroupBlock.unit || "m");
               currentGroupBlock.distance = unnormalizeMeters(currentMeters + addedMeters, currentGroupBlock.unit || "m");
             }
@@ -175,7 +185,7 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
               currentGroupBlock.unit = "min";
             }
             if (currentGroupBlock.mode === "time") {
-              const addedMins = normalizeMinutes(block.duration, block.unit || "min");
+              const addedMins = normalizeMinutes(block.duration, block.unit || "min") * lineTimes;
               currentGroupBlock.duration = (currentGroupBlock.duration || 0) + addedMins;
             }
           }
@@ -225,7 +235,7 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     notes: ""
   };
 
-  const repsRegex = /^(\d+)\s*[xX*]\s*(?:(\d+)\s*[xX*]\s*)?/;
+  const repsRegex = /^(\d+)\s*[xX*×]\s*(?:(\d+)\s*[xX*×]\s*)?/;
   const repsMatch = workStr.match(repsRegex);
   if (repsMatch) {
     const val1 = parseInt(repsMatch[1], 10);
@@ -246,7 +256,8 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     const val = parseFloat(lastRest[1]);
     const unit = (lastRest[2] || "s").toLowerCase();
     set.rest = unit.startsWith("m") ? val * 60 : val;
-    workStr = workStr.replace(restRegex, "");
+    // also drops the dangling ", ." the rest left behind at the end of the line
+    workStr = workStr.replace(restRegex, "").replace(/[,\s]+(?=\.\s*$)/, "");
   }
 
   const intensityRegex = /\b(Z[1-5]|V[1-5]|EASY|THRESHOLD|HARD|ALLOUT|MAX|FAST|SPRINT|SLOW)\b/gi;

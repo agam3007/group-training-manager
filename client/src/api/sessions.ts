@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { SessionOccurrence, SessionException, SessionAthletePlan, SessionReport, ExecutionStatus, Training } from "@/shared/types";
+import type { SessionOccurrence, SessionException, SessionAthletePlan, SessionReport, SessionSplit, SplitMove, VariantMode, ExecutionStatus, Training } from "@/shared/types";
 
 const API = `${env.apiUrl}/sessions`;
 
@@ -90,3 +90,27 @@ export const setSessionReport = (id: string, body: { status: ExecutionStatus }) 
   send<SessionReport>(`${API}/${encodeURIComponent(id)}/report`, "PUT", body);
 
 export const removeSessionReport = (id: string) => send<{ message: string }>(`${API}/${encodeURIComponent(id)}/report`, "DELETE");
+
+// ---- levels (sub-groups) and lanes of one group session ----
+
+export const getSessionSplit = (id: string) => send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split`, "GET");
+
+/** Pool, lanes and one-off athlete moves of ONE session. Only the fields you pass change. */
+export const saveSessionSplit = (id: string, body: { facilityId?: string | null; lanes?: Record<string, number[]>; moves?: SplitMove[] }) =>
+  send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split`, "PUT", body);
+
+export interface VariantBody {
+  mode: VariantMode;
+  scale?: number;
+  note?: string;
+  training?: Training;
+}
+
+export const saveLevelVariant = (id: string, divisionId: string, subgroupId: string, body: VariantBody) =>
+  send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split/variants/${encodeURIComponent(divisionId)}/${encodeURIComponent(subgroupId)}`, "PUT", body);
+
+export const removeLevelVariant = (id: string, divisionId: string, subgroupId: string) =>
+  send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split/variants/${encodeURIComponent(divisionId)}/${encodeURIComponent(subgroupId)}`, "DELETE");
+
+/** Drop every level / lane override of one session. */
+export const resetSessionSplit = (id: string) => send<{ message: string }>(`${API}/${encodeURIComponent(id)}/split`, "DELETE");

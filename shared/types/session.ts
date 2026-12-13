@@ -1,5 +1,6 @@
 import type { TrainingSnapshot } from "./training";
 import type { AssignmentRole } from "./staff";
+import type { SessionSplit, SessionVariant } from "./split";
 
 /**
  * Stable group session occurrence (doc 18). Id = `group-<groupId>-<YYYYMMDD>-<slotIndex>`
@@ -14,6 +15,8 @@ export interface SessionOccurrence {
   groupName: string;
   groupColor?: string;
   sport?: string;
+  /** the sports of this session, from its slot in the group schedule (a workout's own sports win when one is written) */
+  sports?: ("swim" | "run" | "bike")[];
   startTime: string; // ISO — effective time (after a move)
   endTime: string;
   originalStartTime?: string; // ISO — set when moved
@@ -28,6 +31,10 @@ export interface SessionOccurrence {
   adaptations?: SessionAthleteAdaptation[];
   /** the filtered athlete's own adaptation of this group session (athlete view only) */
   myPlan?: SessionAthletePlan;
+  /** what differs per level / lane in this session (see split.ts) */
+  split?: SessionSplit;
+  /** the filtered athlete's level variant of this session (athlete view only; a personal plan wins over it) */
+  myVariant?: SessionVariant & { subgroupName?: string; lanes?: number[] };
   /** staff assigned to this session (group assignment covering its date and slot) */
   staff?: { id: string; name: string; role: AssignmentRole }[];
   plannedTraining?: TrainingSnapshot;

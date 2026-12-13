@@ -16,6 +16,8 @@ export interface AthleteWeekSession {
   training?: TrainingSnapshot;
   /** the athlete's personal version of this session */
   adaptation?: { mode: "adapted" | "replaced"; scale?: number; note?: string };
+  /** the athlete's level (sub-group) in this session and its lanes, when the group is split */
+  level?: { name: string; lanes: number[]; note?: string };
   feedback?: AthleteFeedback;
 }
 

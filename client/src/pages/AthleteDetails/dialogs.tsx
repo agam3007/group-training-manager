@@ -94,6 +94,48 @@ export function TransferDialog({
   );
 }
 
+// ------------------------------------------------------------------- leave
+
+export function LeaveDialog({
+  name,
+  onLeave,
+  onClose,
+}: {
+  name: string;
+  onLeave: (reason: string, date: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useLang();
+  const [reason, setReason] = useState("");
+  const [date, setDate] = useState(today());
+  const [saving, setSaving] = useState(false);
+
+  const go = async () => {
+    setSaving(true);
+    try {
+      await onLeave(reason.trim(), date);
+    } catch (err) {
+      console.error("Failed to mark athlete as left:", err);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog title={t("ap.leaveTitle").replace("{name}", name)} onClose={onClose}>
+      <div className="ap-form">
+        <label>{t("ap.leaveReason")}</label>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+
+        <label>{t("ap.leaveDate")}</label>
+        <input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+
+        <div className="ap-hint">{t("ap.leaveHint")}</div>
+      </div>
+      <Actions onClose={onClose} onSave={go} disabled={!reason.trim() || !date || saving} saveLabel={t("ap.confirmLeave")} />
+    </Dialog>
+  );
+}
+
 // ------------------------------------------------------------- measurement
 
 export function MeasurementDialog({ onSave, onClose }: { onSave: (m: AthleteMeasurement) => Promise<void>; onClose: () => void }) {

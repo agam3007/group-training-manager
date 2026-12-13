@@ -1,10 +1,12 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowLeftRight, Pencil, Plus, Target, Trash2, UserMinus } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Check, Pencil, Plus, Target, Trash2, UserMinus, X } from "lucide-react";
 import type { Athlete, AthleteDocument, AthleteDocumentType, AthleteMeasurement, AthleteMembership, Group, Test } from "@/shared/types";
 import { NotesPanel } from "@/components/shared";
 import { ProgressChart, ZonesTable } from "@/components/athletes";
 import { useLang } from "@/i18n/LanguageContext";
+import { athleteAge } from "@/components/athletes/athleteCard/AthleteCard";
 
 export type EditData = Record<string, any>;
 
@@ -38,13 +40,15 @@ function Field({
   data: EditData;
   editing: boolean;
   onChange: (name: string, value: any) => void;
-  type?: "text" | "number" | "email" | "tel" | "date";
+  type?: "text" | "number" | "email" | "tel" | "date" | "textarea";
 }) {
   const value = data[name];
   return (
     <div className="ap-row">
       <span className="ap-label">{label}</span>
-      {editing ? (
+      {editing && type === "textarea" ? (
+        <textarea className="ap-input" rows={3} value={value ?? ""} onChange={(e) => onChange(name, e.target.value)} />
+      ) : editing ? (
         <input className="ap-input" type={type} value={value ?? ""} onChange={(e) => onChange(name, e.target.value)} />
       ) : (
         <span className="ap-value" dir={type === "tel" || type === "email" ? "ltr" : undefined}>
@@ -55,47 +59,104 @@ function Field({
   );
 }
 
+/** Edit state shared by the cards: one card at a time is open for editing. */
+export interface CardEdit {
+  editing: string | null; // key of the card being edited
+  saving: boolean;
+  saveError: boolean;
+  onEdit: (card: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
 interface EditProps {
   data: EditData;
-  editing: boolean;
   onChange: (name: string, value: any) => void;
+  edit: CardEdit;
+}
+
+/**
+ * Card header icons: a pencil; while this card is edited, save (✓) and cancel (✕) instead.
+ * Hidden on the other cards while one is being edited.
+ */
+function EditIcons({ card, edit }: { card: string; edit: CardEdit }) {
+  const { t } = useLang();
+  if (edit.editing === card) {
+    return (
+      <>
+        {edit.saveError && <span className="ap-error">{t("poolside.saveFailed")}</span>}
+        <button className="ap-icon-btn" onClick={edit.onCancel} disabled={edit.saving} title={t("groups.cancel")} aria-label={t("groups.cancel")}>
+          <X size={16} />
+        </button>
+        <button className="ap-icon-btn accent" onClick={edit.onSave} disabled={edit.saving} title={t("poolside.save")} aria-label={t("poolside.save")}>
+          <Check size={16} />
+        </button>
+      </>
+    );
+  }
+  if (edit.editing) return null;
+  return (
+    <button className="ap-icon-btn" onClick={() => edit.onEdit(card)} title={t("ap.edit")} aria-label={t("ap.edit")}>
+      <Pencil size={15} />
+    </button>
+  );
+}
+
+/** Card header: title, then anything extra and the pencil on the far side. */
+function CardHead({ title, card, edit, children }: { title: string; card: string; edit: CardEdit; children?: ReactNode }) {
+  return (
+    <div className="ap-card-head">
+      <h3>{title}</h3>
+      <div className="ap-card-head-side">
+        {children}
+        <EditIcons card={card} edit={edit} />
+      </div>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ details
 
-export function DetailsTab({ data, editing, onChange }: EditProps) {
+export function DetailsTab({ data, onChange, edit }: EditProps) {
   const { t } = useLang();
-  const f = { data, editing, onChange };
+  const f = (card: string) => ({ data, editing: edit.editing === card, onChange });
   return (
     <div className="ap-grid">
       <div className="ap-stack">
         <section className="ap-card">
-          <h3>{t("ap.personal")}</h3>
-          <Field label={t("ap.age")} name="age" type="number" {...f} />
-          <Field label={t("ap.level")} name="level" {...f} />
-          <Field label={t("ap.experience")} name="experience" type="number" {...f} />
-          <Field label={t("ap.focus")} name="focus" {...f} />
-          <Field label={t("ap.phone")} name="phone" type="tel" {...f} />
-          <Field label={t("ap.email")} name="email" type="email" {...f} />
+          <CardHead title={t("ap.personal")} card="personal" edit={edit} />
+          {edit.editing === "personal" && <Field label={t("ap.fullName")} name="name" {...f("personal")} />}
+          <Field label={t("ap.birthDate")} name="birthDate" type="date" {...f("personal")} />
+          {athleteAge(data) !== null && (
+            <div className="ap-row">
+              <span className="ap-label">{t("ap.age")}</span>
+              <span className="ap-value">{athleteAge(data)}</span>
+            </div>
+          )}
+          <Field label={t("ap.level")} name="level" {...f("personal")} />
+          <Field label={t("ap.experience")} name="experience" type="number" {...f("personal")} />
+          <Field label={t("ap.focus")} name="focus" {...f("personal")} />
+          <Field label={t("ap.phone")} name="phone" type="tel" {...f("personal")} />
+          <Field label={t("ap.email")} name="email" type="email" {...f("personal")} />
         </section>
       </div>
 
       <div className="ap-stack">
         <section className="ap-card">
-          <h3>{t("ap.guardian")}</h3>
-          <Field label={t("ap.guardianName")} name="guardianName" {...f} />
-          <Field label={t("ap.guardianRelation")} name="guardianRelation" {...f} />
-          <Field label={t("ap.guardianPhone")} name="guardianPhone" type="tel" {...f} />
-          <Field label={t("ap.guardianEmail")} name="guardianEmail" type="email" {...f} />
-          <Field label={t("ap.parentPhone")} name="parentPhone" type="tel" {...f} />
+          <CardHead title={t("ap.guardian")} card="guardian" edit={edit} />
+          <Field label={t("ap.guardianName")} name="guardianName" {...f("guardian")} />
+          <Field label={t("ap.guardianRelation")} name="guardianRelation" {...f("guardian")} />
+          <Field label={t("ap.guardianPhone")} name="guardianPhone" type="tel" {...f("guardian")} />
+          <Field label={t("ap.guardianEmail")} name="guardianEmail" type="email" {...f("guardian")} />
+          <Field label={t("ap.parentPhone")} name="parentPhone" type="tel" {...f("guardian")} />
           <div className="ap-hint">{t("ap.guardianHint")}</div>
         </section>
 
         <section className="ap-card">
-          <h3>{t("ap.emergency")}</h3>
-          <Field label={t("ap.emergencyName")} name="emergencyName" {...f} />
-          <Field label={t("ap.emergencyPhone")} name="emergencyPhone" type="tel" {...f} />
-          <Field label={t("ap.emergencyEmail")} name="emergencyEmail" type="email" {...f} />
+          <CardHead title={t("ap.emergency")} card="emergency" edit={edit} />
+          <Field label={t("ap.emergencyName")} name="emergencyName" {...f("emergency")} />
+          <Field label={t("ap.emergencyPhone")} name="emergencyPhone" type="tel" {...f("emergency")} />
+          <Field label={t("ap.emergencyEmail")} name="emergencyEmail" type="email" {...f("emergency")} />
         </section>
       </div>
     </div>
@@ -107,6 +168,78 @@ export function DetailsTab({ data, editing, onChange }: EditProps) {
 const statusKey = (m: AthleteMembership) =>
   !m.leftAt ? "active" : m.endReason === "transfer" || m.endReason === "removed" || m.endReason === "independent" ? m.endReason : "other";
 
+/** Local YYYY-MM-DD for a date input. */
+const toInputDate = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** A membership start date that can be corrected in place (pencil → date input → save). */
+function StartDateEdit({
+  membership,
+  label,
+  onSave,
+}: {
+  membership: AthleteMembership;
+  label: (formatted: string) => string;
+  onSave: (id: string, date: string) => Promise<void>;
+}) {
+  const { t, lang } = useLang();
+  const [value, setValue] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  if (value === null) {
+    return (
+      <span className="ap-muted ap-date-edit">
+        {label(new Date(membership.joinedAt).toLocaleDateString(lang))}
+        <button className="ap-icon-btn small" onClick={() => setValue(toInputDate(membership.joinedAt))} title={t("ap.editStart")} aria-label={t("ap.editStart")}>
+          <Pencil size={13} />
+        </button>
+      </span>
+    );
+  }
+
+  const save = async () => {
+    if (!value) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(membership.id, value);
+      setValue(null);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "";
+      setError(code === "after_end" ? t("ap.startAfterEnd") : code === "overlap" ? t("ap.startOverlap") : t("ap.startSaveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <span className="ap-date-edit">
+      <input
+        className="ap-input small"
+        type="date"
+        value={value}
+        max={membership.leftAt ? toInputDate(membership.leftAt) : undefined}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") setValue(null);
+        }}
+        autoFocus
+      />
+      <button className="ap-icon-btn small accent" onClick={save} disabled={!value || saving} title={t("common.save")} aria-label={t("common.save")}>
+        <Check size={14} />
+      </button>
+      <button className="ap-icon-btn small" onClick={() => { setValue(null); setError(""); }} title={t("groups.cancel")} aria-label={t("groups.cancel")}>
+        <X size={14} />
+      </button>
+      {error && <span className="ap-date-error">{error}</span>}
+    </span>
+  );
+}
+
 export function MembershipTab({
   groups,
   allGroups,
@@ -114,6 +247,7 @@ export function MembershipTab({
   onLeave,
   onJoin,
   onTransfer,
+  onChangeStart,
 }: {
   groups: Group[];
   allGroups: Group[];
@@ -121,6 +255,7 @@ export function MembershipTab({
   onLeave: (groupId: string) => void;
   onJoin: (groupId: string) => void;
   onTransfer: () => void;
+  onChangeStart: (membershipId: string, date: string) => Promise<void>;
 }) {
   const { t, lang } = useLang();
   const [pick, setPick] = useState("");
@@ -128,7 +263,7 @@ export function MembershipTab({
   const byId = new Map(allGroups.map((g) => [g.id, g]));
   const joined = new Set(groups.map((g) => g.id));
   const available = allGroups.filter((g) => !joined.has(g.id));
-  const activeSince = new Map(history.filter((m) => !m.leftAt).map((m) => [m.groupId, m.joinedAt]));
+  const activeRow = new Map(history.filter((m) => !m.leftAt).map((m) => [m.groupId, m]));
 
   const lastEnded = history.filter((m) => m.leftAt).sort((a, b) => (b.leftAt ?? "").localeCompare(a.leftAt ?? ""))[0];
   const independent = groups.length === 0;
@@ -158,7 +293,11 @@ export function MembershipTab({
               {g.name}
             </Link>
             <span className="ap-muted">{g.coach}</span>
-            <span className="ap-muted">{t("ap.since").replace("{d}", date(activeSince.get(g.id) ?? null))}</span>
+            {activeRow.get(g.id) ? (
+              <StartDateEdit membership={activeRow.get(g.id)!} label={(d) => t("ap.since").replace("{d}", d)} onSave={onChangeStart} />
+            ) : (
+              <span className="ap-muted">{t("ap.since").replace("{d}", "—")}</span>
+            )}
             <button className="ap-icon-btn" onClick={() => onLeave(g.id)} title={t("ap.leaveGroup")} aria-label={t("ap.leaveGroup")}>
               <UserMinus size={16} />
             </button>
@@ -226,7 +365,9 @@ export function MembershipTab({
                   <tr key={m.id}>
                     <td>{seasonOf(m.joinedAt)}</td>
                     <td>{g ? <Link to={`/groups/${g.id}`} className="ap-link">{g.name}</Link> : <span className="ap-muted">{t("ap.deletedGroup")}</span>}</td>
-                    <td>{date(m.joinedAt)}</td>
+                    <td>
+                      <StartDateEdit membership={m} label={(d) => d} onSave={onChangeStart} />
+                    </td>
                     <td>{date(m.leftAt)}</td>
                     <td>
                       <span className={`ap-pill ${key === "active" ? "ok" : ""}`}>
@@ -453,7 +594,7 @@ function MeasurementChart({ points, unit, mirrored }: { points: { date: string; 
 
 export function MetricsTab({
   data,
-  editing,
+  edit,
   onChange,
   measurements,
   onAddMeasurement,
@@ -464,7 +605,7 @@ export function MetricsTab({
   onDeleteMeasurement: (id: string) => void;
 }) {
   const { t, lang } = useLang();
-  const f = { data, editing, onChange };
+  const f = { data, editing: edit.editing === "heart", onChange };
 
   const sorted = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
   const withH = sorted.filter((m) => m.height);
@@ -549,7 +690,7 @@ export function MetricsTab({
       </div>
 
       <section className="ap-card">
-        <h3>{t("ap.heart")}</h3>
+        <CardHead title={t("ap.heart")} card="heart" edit={edit} />
         <Field label={t("ap.restingHR")} name="restingHR" type="number" {...f} />
         <Field label={t("ap.maxHR")} name="maxHR" type="number" {...f} />
       </section>
@@ -561,16 +702,17 @@ export function MetricsTab({
 
 export const isInjured = (d: EditData) => d.injured === true || !!d.injuries;
 
-export function InjuryTab({ data, editing, onChange }: EditProps) {
+export function InjuryTab({ data, onChange, edit }: EditProps) {
   const { t } = useLang();
+  const editing = edit.editing === "injury";
   const f = { data, editing, onChange };
+  const m = { data, editing: edit.editing === "medical", onChange };
   const active = isInjured(data);
 
   return (
     <div className="ap-grid">
       <section className="ap-card">
-        <div className="ap-card-head">
-          <h3>{t("ap.injury")}</h3>
+        <CardHead title={t("ap.injury")} card="injury" edit={edit}>
           {editing ? (
             <label className="ap-switch">
               <input
@@ -583,6 +725,8 @@ export function InjuryTab({ data, editing, onChange }: EditProps) {
                     onChange("injuryType", "");
                     onChange("injuries", "");
                     onChange("injuryDate", "");
+                    onChange("injuryNotes", "");
+                    onChange("injuryReturnDate", "");
                   }
                 }}
               />
@@ -591,12 +735,13 @@ export function InjuryTab({ data, editing, onChange }: EditProps) {
           ) : (
             <span className={`ap-pill ${active ? "bad" : "ok"}`}>{active ? t("ap.activeInjury") : t("ap.noInjury")}</span>
           )}
-        </div>
+        </CardHead>
 
         {active && !editing && (
           <div className="ap-banner">
             <AlertTriangle size={16} />
             {data.injuryType || data.injuries || t("ap.activeInjury")}
+            {data.injuryReturnDate ? ` · ${t("ap.injuryReturn")}: ${new Date(data.injuryReturnDate).toLocaleDateString()}` : ""}
           </div>
         )}
 
@@ -604,16 +749,18 @@ export function InjuryTab({ data, editing, onChange }: EditProps) {
           <>
             <Field label={t("ap.injuryType")} name="injuryType" {...f} />
             <Field label={t("ap.injuryDate")} name="injuryDate" type="date" {...f} />
+            <Field label={t("ap.injuryReturn")} name="injuryReturnDate" type="date" {...f} />
             <Field label={t("ap.limitations")} name="limitations" {...f} />
+            <Field label={t("ap.injuryNotes")} name="injuryNotes" type="textarea" {...f} />
           </>
         )}
         {!active && !editing && <div className="ap-empty">{t("ap.noInjuryText")}</div>}
       </section>
 
       <section className="ap-card">
-        <h3>{t("ap.medical")}</h3>
-        <Field label={t("ap.allergies")} name="allergies" {...f} />
-        <Field label={t("ap.medicalNotes")} name="medicalNotes" {...f} />
+        <CardHead title={t("ap.medical")} card="medical" edit={edit} />
+        <Field label={t("ap.allergies")} name="allergies" {...m} />
+        <Field label={t("ap.medicalNotes")} name="medicalNotes" {...m} />
         <div className="ap-hint">{t("ap.medicalHint")}</div>
       </section>
     </div>

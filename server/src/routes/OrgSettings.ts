@@ -85,6 +85,23 @@ crud("branches", "branches", (b) => {
   return { doc: { name, manager: str(b.manager) || undefined, facilities: str(b.facilities) || undefined } };
 });
 
+// ---- facilities: pools with lanes ----
+crud("facilities", "facilities", (b) => {
+  const name = str(b.name);
+  if (!name) return { error: "name is required" };
+  const kind = b.kind === "other" ? "other" : "pool";
+  const laneCount = Math.round(Number(b.laneCount));
+  const length = Math.round(Number(b.length));
+  return {
+    doc: {
+      name,
+      kind,
+      length: kind === "pool" && length > 0 ? length : undefined,
+      laneCount: laneCount > 0 && laneCount <= 60 ? laneCount : undefined,
+    },
+  };
+});
+
 // ---- test catalog: a new version archives the previous one ----
 crud(
   "test-catalog",

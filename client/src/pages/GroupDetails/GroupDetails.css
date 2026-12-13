@@ -162,15 +162,32 @@
   font-weight: 800;
   flex-shrink: 0;
 }
-.gd-person-name {
+.gd-person-main {
   flex: 1;
   min-width: 0;
+}
+.gd-person-name {
+  display: block;
   font-size: var(--text-base);
   font-weight: 700;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.gd-person-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gd-person-levels:empty {
+  display: none;
+}
+.gd-level-tag {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 0 6px;
 }
 .gd-person-name:hover {
   color: var(--accent);
@@ -301,6 +318,34 @@
   align-items: center;
   margin-bottom: 6px;
 }
+.gd-sched-slot {
+  margin-bottom: var(--space-3);
+}
+.gd-sched-slot .gd-sched-row {
+  margin-bottom: 4px;
+}
+.gd-sched-sports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+.gd-sport-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 2px 12px;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.gd-sport-chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
 .gd-add-row {
   width: 100%;
   padding: 8px;
@@ -361,3 +406,30 @@
 }
 .gd-goal-click { cursor: pointer; }
 .gd-goal-click:hover { background: var(--surface-hover); }
+.gt-check { display: flex !important; align-items: center; gap: 8px; margin: 4px 0 !important; font-size: var(--text-sm) !important; font-weight: 600 !important; color: var(--text) !important; }
+.gt-check input { width: auto !important; }
+
+/* group page: three balanced columns instead of one long right-hand column */
+.gd-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 1280px) {
+  .gd-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gd-board > .gd-col:last-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+@media (max-width: 800px) {
+  .gd-board,
+  .gd-board > .gd-col:last-child {
+    grid-template-columns: 1fr;
+  }
+}

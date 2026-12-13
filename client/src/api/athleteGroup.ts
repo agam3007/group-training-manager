@@ -26,6 +26,20 @@ export const transferAthlete = async (athleteId: string, toGroupId: string | nul
   return res.json();
 };
 
+/** Correct when a membership started (YYYY-MM-DD). Throws with the server's code: "after_end" | "overlap". */
+export const updateMembershipStart = async (id: string, joinedAt: string): Promise<AthleteMembership> => {
+  const res = await fetch(`${API}/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ joinedAt }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.code || err.message || "Failed to update start date");
+  }
+  return res.json();
+};
+
 export const getAthleteGroupsByAthleteId = async (athleteId: string) => {
   const res = await fetch(`${API}?athleteId=${athleteId}`);
   return res.json();
@@ -33,6 +47,14 @@ export const getAthleteGroupsByAthleteId = async (athleteId: string) => {
 
 export const getAthleteGroupsByGroupId = async (groupId: string) => {
   const res = await fetch(`${API}?groupId=${groupId}`);
+  if (!res.ok) throw new Error("Failed to load group members");
+  return res.json();
+};
+
+/** The current members of a group as full athlete records, in ONE request. */
+export const getGroupMembers = async (groupId: string) => {
+  const res = await fetch(`${API}/group/${encodeURIComponent(groupId)}`);
+  if (!res.ok) throw new Error("Failed to load group members");
   return res.json();
 };
 

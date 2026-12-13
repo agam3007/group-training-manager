@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
-import type { Athlete, Goal, Group, TrainingTime } from "@/shared/types";
+import type { Athlete, Goal, Group, TrainingTime, TrainingType } from "@/shared/types";
 import { groupLabel } from "@/components/groups/labels";
+import { ensureGroupAssignment, getStaffList } from "@/api/staff";
 import { useLang } from "@/i18n/LanguageContext";
 
 const SPORTS = ["run", "bike", "swim", "triathlon", "gym"];
 const LEVELS = ["beginner", "intermediate", "advanced", "elite"];
+const SLOT_SPORTS: TrainingType[] = ["swim", "bike", "run"];
 const COLORS = ["#2563EB", "#0D9488", "#D97706", "#DC2626", "#7C3AED"];
 
 const pad = (n: number) => n.toString().padStart(2, "0");
@@ -37,6 +39,12 @@ export function EditGroupDialog({ group, onSave, onClose }: { group: Group; onSa
   const { t } = useLang();
   const [data, setData] = useState<Group>({ ...group, schedule: group.schedule.map((s) => ({ ...s })) });
   const [saving, setSaving] = useState(false);
+  const [staff, setStaff] = useState<{ id: string; name: string; active: boolean }[]>([]);
+  useEffect(() => {
+    getStaffList()
+      .then((list) => setStaff(list.map((s) => ({ id: s.id, name: s.name, active: s.active }))))
+      .catch(() => setStaff([]));
+  }, []);
 
   const setRow = (i: number, patch: Partial<TrainingTime>) =>
     setData((d) => ({ ...d, schedule: d.schedule.map((s, idx) => (idx === i ? { ...s, ...patch } : s)) }));
@@ -45,6 +53,8 @@ export function EditGroupDialog({ group, onSave, onClose }: { group: Group; onSa
     setSaving(true);
     try {
       await onSave(data);
+      // the coach counts as the group's responsible coach in hours and session staffing
+      if (data.coachId && data.coachId !== group.coachId) await ensureGroupAssignment(data.coachId, group.id, "responsible").catch(() => false);
     } catch (err) {
       console.error("Failed to save group:", err);
       setSaving(false);
@@ -60,7 +70,28 @@ export function EditGroupDialog({ group, onSave, onClose }: { group: Group; onSa
         <div className="gd-form-row">
           <div>
             <label>{t("groups.coach")}</label>
-            <input value={data.coach ?? ""} onChange={(e) => setData({ ...data, coach: e.target.value })} />
+            <select
+              value={data.coachId ?? (data.coach ? "legacy" : "")}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (id === "legacy") return;
+                const member = staff.find((s) => s.id === id);
+                setData({ ...data, coachId: id || "", coach: member?.name ?? "" });
+              }}
+            >
+              <option value="">—</option>
+              {/* a coach typed as free text before the staff list was used: kept until another one is picked */}
+              {!data.coachId && data.coach && <option value="legacy">{data.coach}</option>}
+              {/* only active staff can be picked; the current coach stays visible, marked, if no longer active */}
+              {staff
+                .filter((s) => s.active || s.id === data.coachId)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {s.active ? "" : ` (${t("gt.inactive")})`}
+                  </option>
+                ))}
+            </select>
           </div>
           <div>
             <label>{t("gd.maxAthletes")}</label>
@@ -102,7 +133,8 @@ export function EditGroupDialog({ group, onSave, onClose }: { group: Group; onSa
 
         <label>{t("gd.schedule")}</label>
         {data.schedule.map((s, i) => (
-          <div className="gd-sched-row" key={i}>
+          <div className="gd-sched-slot" key={i}>
+          <div className="gd-sched-row">
             <select value={s.day} onChange={(e) => setRow(i, { day: Number(e.target.value) })}>
               {[0, 1, 2, 3, 4, 5, 6].map((d) => (
                 <option key={d} value={d}>
@@ -115,6 +147,23 @@ export function EditGroupDialog({ group, onSave, onClose }: { group: Group; onSa
             <button className="gd-icon-btn" onClick={() => setData((d) => ({ ...d, schedule: d.schedule.filter((_, idx) => idx !== i) }))} aria-label={t("groups.cancel")}>
               <X size={16} />
             </button>
+          </div>
+          <div className="gd-sched-sports">
+            <span>{t("gd.slotSport")}</span>
+            {SLOT_SPORTS.map((sp) => {
+              const on = (s.sports ?? []).includes(sp);
+              return (
+                <button
+                  key={sp}
+                  type="button"
+                  className={`gd-sport-chip${on ? " on" : ""}`}
+                  onClick={() => setRow(i, { sports: on ? (s.sports ?? []).filter((x) => x !== sp) : [...(s.sports ?? []), sp] })}
+                >
+                  {t(`dv.sport.${sp}`)}
+                </button>
+              );
+            })}
+          </div>
           </div>
         ))}
         <button

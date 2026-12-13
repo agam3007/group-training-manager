@@ -1,0 +1,35 @@
+.dv-modal { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.dv-head-actions { display: inline-flex; gap: 4px; }
+.dv-sum { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-top: 1px solid #eef2f7; }
+.dv-sum-subs { display: flex; flex-wrap: wrap; gap: 6px; }
+.dv-sum-sub { font-size: 12.5px; border-inline-start: 3px solid #2563eb; background: #f1f5f9; border-radius: 6px; padding: 2px 8px; }
+.dv-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #64748b; }
+.dv-field select, .dv-name, .dv-arow select { padding: 7px 10px; border: 1px solid #dbe3ee; border-radius: 8px; font: inherit; background: #fff; }
+.dv-division { border: 1px solid #e5eaf2; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #fafbfd; }
+.dv-row { display: flex; align-items: center; gap: 8px; }
+.dv-name { flex: 1; min-width: 0; }
+.dv-label { font-size: 12px; color: #64748b; font-weight: 600; }
+.dv-sports { flex-wrap: wrap; }
+.dv-chip, .dv-lane { border: 1px solid #dbe3ee; background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.dv-chip.on, .dv-lane.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.dv-sub { background: #fff; border: 1px solid #e5eaf2; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.dv-color { width: 28px; height: 28px; padding: 0; border: none; background: none; cursor: pointer; }
+.dv-count { font-size: 12px; color: #64748b; min-width: 18px; text-align: center; }
+.dv-lanes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dv-lane { width: 30px; height: 30px; padding: 0; border-radius: 8px; }
+.dv-hint { font-size: 12px; color: #64748b; }
+.dv-link { align-self: flex-start; background: none; border: none; color: #2563eb; cursor: pointer; font: inherit; font-size: 13px; display: inline-flex; gap: 4px; align-items: center; padding: 0; }
+.dv-assign { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed #dbe3ee; padding-top: 10px; }
+.dv-arow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.dv-error { color: #dc2626; font-size: 13px; }
+.dv-actions { display: flex; justify-content: flex-end; }
+.dv-members { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dv-member { display: inline-flex; align-items: center; gap: 4px; background: #eef2ff; border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 13px; }
+.dv-member button { display: inline-flex; border: none; background: none; cursor: pointer; padding: 2px; color: #64748b; }
+.dv-picker { border: 1px solid #dbe3ee; border-radius: 10px; padding: 8px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px; }
+.dv-pick-all, .dv-pick-row { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.dv-pick-all { font-weight: 700; border-bottom: 1px solid #e5eaf2; padding-bottom: 6px; }
+.dv-pick-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.dv-pick-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dv-coach { display: flex; align-items: center; gap: 8px; }
+.dv-coach select { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid #dbe3ee; border-radius: 8px; font: inherit; background: #fff; }

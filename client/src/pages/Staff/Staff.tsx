@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -186,7 +187,7 @@ export default function StaffPage() {
       </div>
 
       {loading ? (
-        <div className="ath-empty">{t("groups.loading")}</div>
+        <div className="ath-empty"><Spinner label={t("common.loading")} /></div>
       ) : filtered.length === 0 ? (
         <div className="ath-empty">{t("st.empty")}</div>
       ) : (
@@ -202,7 +203,7 @@ export default function StaffPage() {
           <div className="ath-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <h3>{t("st.new")}</h3>
 
-            <label>{t("groups.name")}</label>
+            <label>{t("ath.name")}</label>
             <input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
 
             <label>{t("st.role")}</label>

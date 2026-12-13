@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ProgramCalendarView from "./ProgramCalendarView";
@@ -63,7 +64,7 @@ export default function ProgramCalendarPage() {
   }, []);
 
   if (loading) {
-    return <div style={{ padding: "20px" }}>Loading program...</div>;
+    return <Spinner />;
   }
 
   if (error || !program) {

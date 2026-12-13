@@ -641,3 +641,46 @@
 .ap-upcoming-plan { font-size: 11px; font-weight: 600; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-upcoming-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-hover); color: var(--text-muted); white-space: nowrap; }
 .ap-upcoming-tag.accent { background: var(--accent-dim); color: var(--accent); }
+
+/* membership start date — editable in place */
+.ap-date-edit {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ap-icon-btn.small {
+  width: 26px;
+  height: 26px;
+}
+.ap-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ap-input.small {
+  width: auto;
+  padding: 4px var(--space-2);
+}
+.ap-date-error {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* per-card editing: pencil in the header; save / cancel icons replace it while editing */
+.ap-card-head-side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---------- inactive (left) note ---------- */
+.ap-inactive-note {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 14px;
+}

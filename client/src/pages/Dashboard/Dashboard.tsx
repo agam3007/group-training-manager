@@ -1,4 +1,6 @@
+import { Spinner } from "@/components/shared/Spinner";
 import RaceAlerts from "../../components/dashboard/RaceAlerts";
+import BirthdayAlerts from "../../components/dashboard/BirthdayAlerts";
 import { useState, useEffect, useCallback } from "react";
 import type { TodayTimeline } from "@/shared/types";
 import type { CalendarEvent } from "@/shared/types/calendarEvent";
@@ -108,7 +110,7 @@ export default function Dashboard() {
   };
 
   if (loading) {
-    return <div className="dashboard-loading">{t("dash.loading")}</div>;
+    return <div className="dashboard-loading"><Spinner label={t("dash.loading")} /></div>;
   }
 
   if (!dashboardData) {
@@ -154,6 +156,7 @@ export default function Dashboard() {
 
         <aside className="dashboard-sidebar">
           <RaceAlerts />
+          <BirthdayAlerts />
           <AthleteCheckins athletes={dashboardData.atRiskAthletes} />
         </aside>
       </div>

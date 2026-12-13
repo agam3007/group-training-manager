@@ -55,3 +55,7 @@
 .ra-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 700; cursor: pointer; }
 .ra-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .ra-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* birthdays card reuses the .ra look */
+.ra-item.today .ra-days { background: var(--success-bg, var(--accent-dim)); color: var(--success, var(--accent)); }
+.ra-kind { font-size: 10px; font-weight: 700; color: var(--text-muted); margin-inline-start: 6px; }

@@ -27,13 +27,13 @@ export async function getFolderById(id: string): Promise<Folder> {
 // ==========================
 // ➕ CREATE folder
 // ==========================
-export async function createFolder(name: string, scope?: "blocks"): Promise<Folder> {
+export async function createFolder(name: string, scope?: "blocks", parentId?: string): Promise<Folder> {
   const response = await fetch(`${API}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ name, scope }),
+    body: JSON.stringify({ name, scope, parentId }),
   });
 
   if (!response.ok) {

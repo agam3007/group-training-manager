@@ -22,6 +22,21 @@ const initials = (name: string) =>
 
 export const isInjuredAthlete = (a: Athlete) => a.injured === true || !!a.injuries;
 
+/** Age in whole years — from birthDate when set, else the legacy stored age. */
+export function athleteAge(a: Pick<Athlete, "age" | "birthDate">): number | null {
+  if (a.birthDate) {
+    const b = new Date(a.birthDate);
+    if (!isNaN(b.getTime())) {
+      const now = new Date();
+      let age = now.getFullYear() - b.getFullYear();
+      if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
+      return age >= 0 ? age : null;
+    }
+  }
+  const legacy = Number(a.age);
+  return legacy > 0 ? legacy : null;
+}
+
 export default function AthleteCard({ athlete, groupNames, onOpen, onOpenCalendar }: Props) {
   const { t } = useLang();
 
@@ -33,8 +48,9 @@ export default function AthleteCard({ athlete, groupNames, onOpen, onOpenCalenda
     .sort((a: any, b: any) => a.date.localeCompare(b.date))[0] as any;
   const goalDays = goal ? Math.ceil((new Date(goal.date).getTime() - Date.now()) / DAY_MS) : null;
 
+  const age = athleteAge(athlete);
   const facts = [
-    athlete.age ? t("ap.ageYears").replace("{n}", String(athlete.age)) : null,
+    age !== null ? t("ap.ageYears").replace("{n}", String(age)) : null,
     athlete.experience ? t("ath.experienceYears").replace("{n}", String(athlete.experience)) : null,
   ].filter(Boolean);
 
@@ -48,6 +64,7 @@ export default function AthleteCard({ athlete, groupNames, onOpen, onOpenCalenda
       <div className="ath-chips">
         {athlete.level && <span className="ath-chip teal">{athlete.level}</span>}
         {injured && <span className="ath-chip bad">{t("ap.activeInjury")}</span>}
+        {athlete.status === "inactive" && <span className="ath-chip dim">{t("ap.inactive")}</span>}
       </div>
 
       <div className="ath-meta">

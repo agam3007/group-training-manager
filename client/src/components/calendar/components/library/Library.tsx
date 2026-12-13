@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Training, Folder } from "@/shared/types";
 import { getFolders, createFolder } from "@/api/folder";
+import { folderPath, folderRows } from "@/pages/Library/folderUtils";
 import { updateTraining } from "@/api/training";
 import { useLang } from "@/i18n/LanguageContext";
 import "./Library.css";
@@ -209,9 +210,10 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
             list: trainingsByFolder.__unsorted,
             isFolder: false,
           },
-          ...folders.map((folder) => ({
+          // subfolders appear in tree order, labelled with their path ("Parent / Child")
+          ...folderRows(folders).map(({ folder }) => ({
             key: folder.id,
-            label: folder.name,
+            label: folderPath(folders, folder.id),
             list: trainingsByFolder[folder.id] || [],
             isFolder: true,
           })),

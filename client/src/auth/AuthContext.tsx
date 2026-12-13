@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -81,7 +82,7 @@ export function useAuth(): AuthCtx {
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
 
-  if (loading) return <div style={{ padding: 40 }}>Loading…</div>;
+  if (loading) return <Spinner />;
   if (!session) return <Navigate to="/login" replace />;
 
   return <>{children}</>;

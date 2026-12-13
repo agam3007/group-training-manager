@@ -1,23 +1,24 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowRight, Calendar, Check, Pencil, Trash2, X } from "lucide-react";
+import { ArrowRight, Calendar, RotateCcw, Trash2, UserMinus } from "lucide-react";
 import type { Athlete, AthleteAnalytics, AthleteDocument, AthleteMeasurement, AthleteMembership, Group } from "@/shared/types";
-import { deleteAthlete, getAthlete, getAthleteAnalytics, updateAthlete } from "@/api/athlete";
-import { createAthleteGroup, deleteAthleteGroup, getMembershipHistory, transferAthlete } from "@/api/athleteGroup";
+import { deleteAthlete, getAthlete, getAthleteAnalytics, leaveAthlete, reactivateAthlete, updateAthlete } from "@/api/athlete";
+import { createAthleteGroup, deleteAthleteGroup, getMembershipHistory, transferAthlete, updateMembershipStart } from "@/api/athleteGroup";
 import { getGroups } from "@/api/group";
 import { AddTestModal, GoalActionModal } from "@/components/athletes";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import { saveGoalAthletePlan } from "@/api/goals";
 import { useLang } from "@/i18n/LanguageContext";
+import { athleteAge } from "@/components/athletes/athleteCard/AthleteCard";
 import { OverviewTab } from "./overview";
 import { DocumentsTab, DetailsTab, InjuryTab, MembershipTab, MetricsTab, ResultsTab, ZonesTab, docProblems, isInjured } from "./tabs";
-import type { EditData } from "./tabs";
-import { DocumentDialog, MeasurementDialog, TransferDialog } from "./dialogs";
+import type { CardEdit, EditData } from "./tabs";
+import { DocumentDialog, LeaveDialog, MeasurementDialog, TransferDialog } from "./dialogs";
 import "./AthleteDetails.css";
 
 type TabKey = "overview" | "details" | "groups" | "zones" | "results" | "metrics" | "injury" | "documents";
 const TABS: TabKey[] = ["overview", "details", "groups", "zones", "results", "metrics", "injury", "documents"];
-const EDITABLE: TabKey[] = ["details", "metrics", "injury"];
 const NUMERIC = ["age", "experience", "height", "weight", "restingHR", "maxHR"];
 
 const initials = (name: string) =>
@@ -40,7 +41,7 @@ export default function AthleteDetails() {
   const [failed, setFailed] = useState(false);
 
   const [tab, setTab] = useState<TabKey>("overview");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null); // key of the card being edited
   const [editData, setEditData] = useState<EditData>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -51,6 +52,7 @@ export default function AthleteDetails() {
   const [goalMode, setGoalMode] = useState<"plan" | "review" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
+  const [showLeave, setShowLeave] = useState(false);
   const [showMeasurement, setShowMeasurement] = useState(false);
   const [editingDoc, setEditingDoc] = useState<Partial<AthleteDocument> | null>(null);
 
@@ -76,16 +78,16 @@ export default function AthleteDetails() {
   }, [load]);
 
   if (failed) return <div className="ap-message">{t("ap.loadFailed")}</div>;
-  if (!athlete) return <div className="ap-message">{t("groups.loading")}</div>;
+  if (!athlete) return <div className="ap-message"><Spinner label={t("common.loading")} /></div>;
 
   // groups the athlete is in right now
   const activeIds = new Set(history.filter((m) => !m.leftAt).map((m) => m.groupId));
   const groups = allGroups.filter((g) => activeIds.has(g.id));
 
-  const startEdit = () => {
+  const startEdit = (card: string) => {
     setEditData({ ...athlete });
     setSaveError(false);
-    setEditing(true);
+    setEditing(card);
   };
 
   const changeField = (name: string, value: any) => setEditData((d) => ({ ...d, [name]: value }));
@@ -104,7 +106,7 @@ export default function AthleteDetails() {
       if (!body.name?.trim()) body.name = athlete.name;
 
       setAthlete(await updateAthlete(athlete.id, body));
-      setEditing(false);
+      setEditing(null);
     } catch (err) {
       console.error("Failed to save athlete:", err);
       setSaveError(true);
@@ -146,6 +148,11 @@ export default function AthleteDetails() {
     setEditingDoc(null);
   };
 
+  const changeStart = async (membershipId: string, date: string) => {
+    await updateMembershipStart(membershipId, date);
+    setHistory(await getMembershipHistory(athlete.id));
+  };
+
   const join = async (groupId: string) => {
     await createAthleteGroup({ athleteId: athlete.id, groupId });
     await load();
@@ -162,6 +169,17 @@ export default function AthleteDetails() {
     await load();
   };
 
+  // the athlete stops: kept as inactive with the reason, groups end
+  const leaveClub = async (reason: string, date: string) => {
+    await leaveAthlete(athlete.id, reason, date);
+    setShowLeave(false);
+    await load();
+  };
+  const comeBack = async () => {
+    await reactivateAthlete(athlete.id);
+    await load();
+  };
+
   const remove = async () => {
     try {
       await deleteAthlete(athlete.id);
@@ -173,7 +191,9 @@ export default function AthleteDetails() {
   };
 
   const injured = isInjured(athlete);
+  const inactive = athlete.status === "inactive";
   const data = editing ? editData : athlete;
+  const edit: CardEdit = { editing, saving, saveError, onEdit: startEdit, onSave: save, onCancel: () => setEditing(null) };
   const docIssues = docProblems(athlete.documents);
 
   return (
@@ -189,56 +209,49 @@ export default function AthleteDetails() {
 
         <div className="ap-head-main">
           <div className="ap-name">
-            {editing && tab === "details" ? (
-              <input className="ap-input big" value={editData.name ?? ""} onChange={(e) => changeField("name", e.target.value)} />
-            ) : (
-              <h1>{athlete.name || t("ap.unnamed")}</h1>
-            )}
+            <h1>{athlete.name || t("ap.unnamed")}</h1>
             {athlete.level && <span className="ap-pill teal">{athlete.level}</span>}
             {injured && <span className="ap-pill bad">{t("ap.activeInjury")}</span>}
+            {inactive && <span className="ap-pill bad">{t("ap.inactive")}</span>}
           </div>
           <div className="ap-sub">
             {groups.length > 0 ? groups.map((g) => g.name).join(" · ") : t("ap.independent")}
-            {athlete.age ? ` · ${t("ap.ageYears").replace("{n}", String(athlete.age))}` : ""}
+            {athleteAge(athlete) !== null ? ` · ${t("ap.ageYears").replace("{n}", String(athleteAge(athlete)))}` : ""}
           </div>
         </div>
 
         <div className="ap-head-actions">
-          {editing ? (
-            <>
-              {saveError && <span className="ap-error">{t("poolside.saveFailed")}</span>}
-              <button className="ap-btn" onClick={() => setEditing(false)} disabled={saving}>
-                <X size={16} />
-                {t("groups.cancel")}
-              </button>
-              <button className="ap-btn primary" onClick={save} disabled={saving}>
-                <Check size={16} />
-                {t("poolside.save")}
-              </button>
-            </>
+          <button className="ap-btn" onClick={() => navigate(`/schedule/athlete/${athlete.id}`)}>
+            <Calendar size={16} />
+            {t("ap.calendar")}
+          </button>
+          <button className="ap-btn" onClick={() => navigate(`/athletes/${athlete.id}/week`)}>
+            <Calendar size={16} />
+            {t("aw.seen")}
+          </button>
+          {inactive ? (
+            <button className="ap-btn" onClick={comeBack}>
+              <RotateCcw size={16} />
+              {t("ap.reactivate")}
+            </button>
           ) : (
-            <>
-              <button className="ap-btn" onClick={() => navigate(`/schedule/athlete/${athlete.id}`)}>
-                <Calendar size={16} />
-                {t("ap.calendar")}
-              </button>
-              <button className="ap-btn" onClick={() => navigate(`/athletes/${athlete.id}/week`)}>
-                <Calendar size={16} />
-                {t("aw.seen")}
-              </button>
-              {EDITABLE.includes(tab) && (
-                <button className="ap-btn" onClick={startEdit}>
-                  <Pencil size={16} />
-                  {t("ap.edit")}
-                </button>
-              )}
-              <button className="ap-icon-btn danger" onClick={() => setConfirmDelete(true)} title={t("ap.delete")} aria-label={t("ap.delete")}>
-                <Trash2 size={18} />
-              </button>
-            </>
+            <button className="ap-btn" onClick={() => setShowLeave(true)}>
+              <UserMinus size={16} />
+              {t("ap.leave")}
+            </button>
           )}
+          <button className="ap-icon-btn danger" onClick={() => setConfirmDelete(true)} title={t("ap.delete")} aria-label={t("ap.delete")}>
+            <Trash2 size={18} />
+          </button>
         </div>
       </header>
+
+      {inactive && (
+        <div className="ap-inactive-note">
+          {t("ap.inactiveSince").replace("{date}", athlete.inactiveSince ?? "—")}
+          {athlete.leaveReason ? ` · ${t("ap.leaveReason")}: ${athlete.leaveReason}` : ""}
+        </div>
+      )}
 
       {/* ---------- tabs ---------- */}
       <nav className="ap-tabs">
@@ -248,7 +261,7 @@ export default function AthleteDetails() {
             className={`ap-tab${tab === k ? " on" : ""}`}
             // leaving an editable tab mid-edit would silently keep the edit form: cancel it
             onClick={() => {
-              if (editing) setEditing(false);
+              if (editing) setEditing(null);
               setTab(k);
             }}
           >
@@ -260,21 +273,21 @@ export default function AthleteDetails() {
       </nav>
 
       {tab === "overview" && <OverviewTab athlete={athlete} analytics={analytics} onOpenZones={() => setTab("zones")} onOpenCalculator={() => setShowTest(true)} />}
-      {tab === "details" && <DetailsTab data={data} editing={editing} onChange={changeField} />}
-      {tab === "groups" && <MembershipTab groups={groups} allGroups={allGroups} history={history} onLeave={leave} onJoin={join} onTransfer={() => setShowTransfer(true)} />}
+      {tab === "details" && <DetailsTab data={data} edit={edit} onChange={changeField} />}
+      {tab === "groups" && <MembershipTab groups={groups} allGroups={allGroups} history={history} onLeave={leave} onJoin={join} onTransfer={() => setShowTransfer(true)} onChangeStart={changeStart} />}
       {tab === "zones" && <ZonesTab athlete={athlete} onAddTest={() => setShowTest(true)} />}
       {tab === "results" && <ResultsTab athlete={athlete} onAddTest={() => setShowTest(true)} onAddGoal={() => setShowGoal(true)} onGoalAction={openGoal} />}
       {tab === "metrics" && (
         <MetricsTab
           data={data}
-          editing={editing}
+          edit={edit}
           onChange={changeField}
           measurements={athlete.measurements ?? []}
           onAddMeasurement={() => setShowMeasurement(true)}
           onDeleteMeasurement={(mid) => saveMeasurements((athlete.measurements ?? []).filter((m) => m.id !== mid))}
         />
       )}
-      {tab === "injury" && <InjuryTab data={data} editing={editing} onChange={changeField} />}
+      {tab === "injury" && <InjuryTab data={data} edit={edit} onChange={changeField} />}
       {tab === "documents" && (
         <DocumentsTab
           documents={athlete.documents ?? []}
@@ -318,6 +331,7 @@ export default function AthleteDetails() {
       {showTransfer && (
         <TransferDialog name={athlete.name} groups={allGroups} currentIds={groups.map((g) => g.id)} onTransfer={transfer} onClose={() => setShowTransfer(false)} />
       )}
+      {showLeave && <LeaveDialog name={athlete.name} onLeave={leaveClub} onClose={() => setShowLeave(false)} />}
       {showMeasurement && (
         <MeasurementDialog
           onClose={() => setShowMeasurement(false)}

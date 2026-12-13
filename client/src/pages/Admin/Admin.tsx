@@ -1,6 +1,8 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useState } from "react";
 import { Building2, Plus, Trash2, Edit3 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
+import { TENANTS_CHANGED_EVENT } from "@/components/layout/header/AppHeader";
 import "./Admin.css";
 
 const API = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
@@ -80,6 +82,7 @@ export default function Admin() {
       }
       setModal(m => ({ ...m, open: false }));
       load();
+      window.dispatchEvent(new Event(TENANTS_CHANGED_EVENT));
     } catch {
       alert("Failed to save tenant");
     }
@@ -90,6 +93,7 @@ export default function Admin() {
       await fetch(`${API}/auth/platform/tenants/${id}`, { method: "DELETE" });
       setConfirmDelete(null);
       load();
+      window.dispatchEvent(new Event(TENANTS_CHANGED_EVENT));
     } catch {
       alert("Failed to delete tenant");
     }
@@ -111,7 +115,7 @@ export default function Admin() {
       </div>
 
       {loading ? (
-        <div>Loading…</div>
+        <Spinner />
       ) : (
         <div className="tenants-grid">
           {tenants.map(t => (
@@ -126,14 +130,14 @@ export default function Admin() {
               </div>
               <div className="tenant-card-actions">
                 <button className="tenant-action" onClick={() => openEdit(t)} title="Edit">
-                  <Edit3 size={16} />
+                  <Edit3 size={16} /> Edit
                 </button>
                 <button
                   className="tenant-action danger"
                   onClick={() => setConfirmDelete(t.id)}
                   title="Delete"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={16} /> Delete
                 </button>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/shared/Spinner";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Layers, Pencil, Plus, TrendingUp, Trash2, Users, X } from "lucide-react";
@@ -219,6 +220,7 @@ export function StaffDetailsTab({ data, editing, onChange }: { data: EditData; e
         <Field label={t("st.role")} name="role" options={["coach", "instructor", "assistant", "professional", "admin"].map((r) => ({ value: r, label: t(`st.role.${r}`) }))} {...f} />
         <Field label={t("ap.phone")} name="phone" type="tel" {...f} />
         <Field label={t("ap.email")} name="email" type="email" {...f} />
+        <Field label={t("ap.birthDate")} name="birthDate" type="date" {...f} />
         <Field label={t("st.startDate")} name="startDate" type="date" {...f} />
         <Field label={t("st.employmentType")} name="employmentType" options={["employee", "freelance", "volunteer"].map((r) => ({ value: r, label: t(`st.employment.${r}`) }))} {...f} />
         <Field label={t("st.hourlyRate")} name="hourlyRate" type="number" {...f} />
@@ -457,7 +459,7 @@ export function HoursTab({
         <section className="ap-card">
           <h3>{t("st.sessionsTitle")}</h3>
           {loading ? (
-            <div className="ap-empty">{t("groups.loading")}</div>
+            <div className="ap-empty"><Spinner label={t("common.loading")} /></div>
           ) : !summary || summary.sessions.length === 0 ? (
             <div className="ap-empty">{t("st.noSessions")}</div>
           ) : (

@@ -132,6 +132,55 @@ router.post("/transfer", async (req, res) => {
   res.json(rows.map(toRelation));
 });
 
+/**
+ * Correct a membership's start date (e.g. the athlete was added to the system late).
+ *   { joinedAt: "YYYY-MM-DD" } → start of that day in the tenant's timezone.
+ * Must stay before the end date, and must not overlap another period in the same group.
+ */
+router.patch("/:id", async (req, res) => {
+  const { id } = req.params;
+  const { joinedAt } = req.body as { joinedAt?: string };
+
+  if (!joinedAt || !/^\d{4}-\d{2}-\d{2}$/.test(joinedAt) || isNaN(new Date(joinedAt).getTime())) {
+    return res.status(400).json({ message: "joinedAt must be a YYYY-MM-DD date" });
+  }
+
+  const tenantId = await getTenantId();
+  const [found] = await query(
+    `SELECT id, athlete_id, group_id, left_at FROM athlete_groups WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, id]
+  );
+  if (!found) return res.status(404).json({ message: "Relation not found" });
+
+  const [{ start }] = await query<{ start: string }>(
+    `SELECT ($1::date::timestamp AT TIME ZONE COALESCE((SELECT timezone FROM tenants WHERE id = $2), 'Asia/Jerusalem')) AS start`,
+    [joinedAt, tenantId]
+  );
+
+  if (found.left_at && new Date(start) >= new Date(found.left_at)) {
+    return res.status(400).json({ message: "Start date must be before the end date", code: "after_end" });
+  }
+
+  const overlap = await query(
+    `SELECT id FROM athlete_groups
+     WHERE tenant_id = $1 AND athlete_id = $2 AND group_id = $3 AND id <> $4
+       AND joined_at < COALESCE($6::timestamptz, 'infinity') AND COALESCE(left_at, 'infinity') > $5::timestamptz`,
+    [tenantId, found.athlete_id, found.group_id, id, start, found.left_at]
+  );
+  if (overlap.length) {
+    return res.status(409).json({ message: "Overlaps an earlier period in this group", code: "overlap" });
+  }
+
+  const [row] = await query(
+    `UPDATE athlete_groups SET joined_at = $3 WHERE tenant_id = $1 AND id = $2
+     RETURNING id, athlete_id, group_id, joined_at, left_at, end_reason`,
+    [tenantId, id, start]
+  );
+
+  logger.info(`Membership ${id} start date set to ${joinedAt}`);
+  res.json(toRelation(row));
+});
+
 // DELETE relation = leave the group (history kept). ?hard=true removes the row (mistaken add).
 router.delete("/:id", async (req, res) => {
   const { id } = req.params;

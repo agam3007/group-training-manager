@@ -145,6 +145,24 @@ const PATCHES = [
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_workout_blocks_tenant ON workout_blocks(tenant_id)`,
+  // pools with lanes
+  `CREATE TABLE IF NOT EXISTS facilities (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_facilities_tenant ON facilities(tenant_id)`,
+  // levels / lanes of one group session (id = occurrence id)
+  `CREATE TABLE IF NOT EXISTS session_splits (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_session_splits_tenant ON session_splits(tenant_id)`,
 ];
 
 export async function ensureSchema(): Promise<void> {

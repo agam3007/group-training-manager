@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { Copy, FolderInput, Pencil, Trash2 } from "lucide-react";
 import type { BlockKind, Folder, Level, Training, WorkoutBlock } from "@/shared/types";
 import { LEVELS } from "@/shared/types";
-import { deleteWorkoutBlock, getWorkoutBlocks, updateWorkoutBlock } from "@/api/workoutBlock";
-import { createFolder, getFolders } from "@/api/folder";
+import { createWorkoutBlock, deleteWorkoutBlock, getWorkoutBlocks, updateWorkoutBlock } from "@/api/workoutBlock";
+import { createFolder, deleteFolder, getFolders, updateFolder } from "@/api/folder";
+import FolderTree from "./FolderTree";
+import { folderAndDescendants, folderPath, folderRows } from "./folderUtils";
 import TrainingPopup from "@/components/calendar/components/trainingPopup/TrainingPopup";
 import { BLOCKS_CHANGED, BLOCK_KINDS, applyKind, blockPreviewText, kindFromSteps } from "@/components/calendar/components/trainingPopup/components/blockTools";
 import { useLang } from "@/i18n/LanguageContext";
@@ -32,7 +34,6 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
   const [editor, setEditor] = useState<{ block: WorkoutBlock } | null>(null);
   const [confirmId, setConfirmId] = useState("");
   const [moveId, setMoveId] = useState("");
-  const [newFolder, setNewFolder] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState("");
 
   const load = useCallback(async () => {
@@ -68,8 +69,10 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
     return c;
   }, [blocks, folderOf]);
 
+  // a folder shows what is in it and in the folders inside it
+  const inFolder = folder !== BLOCK_ALL && folder !== BLOCK_NONE ? folderAndDescendants(folders, folder) : null;
   const shown = blocks.filter(
-    (b) => (folder === BLOCK_ALL || folderOf(b) === folder) && (!kind || b.kind === kind) && (!level || (b.levels ?? []).includes(level))
+    (b) => (folder === BLOCK_ALL || (inFolder ? inFolder.has(folderOf(b)) : folderOf(b) === folder)) && (!kind || b.kind === kind) && (!level || (b.levels ?? []).includes(level))
   );
 
   const asTraining = (b: WorkoutBlock): Training => ({
@@ -102,32 +105,53 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
     audience: tr.audience,
     duration: tr.duration,
   });
-  const run = async (fn: () => Promise<unknown>) => {
+  /**
+   * The screen changes at once (`local`), the server catches up in the background. The list is only
+   * reloaded when the server refuses, so a slow connection never shows the old data or an empty list.
+   */
+  const run = async (fn: () => Promise<WorkoutBlock | void>, local: (list: WorkoutBlock[]) => WorkoutBlock[]) => {
     setEditor(null);
+    setBlocks(local);
     try {
-      await fn();
+      const saved = await fn();
+      if (saved) setBlocks((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+    } catch {
+      setFailed(true);
       load();
+    }
+  };
+  /** Makes a copy next to the original (same folder) and opens it for editing. */
+  const duplicate = async (b: WorkoutBlock) => {
+    try {
+      const { id: _id, createdAt: _c, ...rest } = b;
+      const copy = await createWorkoutBlock({
+        ...rest,
+        name: `${b.name} (${t("lb.copySuffix")})`,
+        steps: b.steps.map((st) => ({ ...st, id: crypto.randomUUID() })),
+      });
+      setBlocks((list) => [...list, copy]);
+      setEditor({ block: copy });
     } catch {
       setFailed(true);
     }
   };
   const remove = async (id: string) => {
     setConfirmId("");
-    await run(() => deleteWorkoutBlock(id));
+    await run(() => deleteWorkoutBlock(id), (list) => list.filter((x) => x.id !== id));
   };
   const moveTo = async (id: string, target: string) => {
     setMoveId("");
     setDropOn("");
     const b = blocks.find((x) => x.id === id);
     if (!b || folderOf(b) === target || target === BLOCK_ALL) return;
-    await run(() => updateWorkoutBlock(id, { folderId: target === BLOCK_NONE ? "" : target }));
+    await run(
+      () => updateWorkoutBlock(id, { folderId: target === BLOCK_NONE ? "" : target }),
+      (list) => list.map((x) => (x.id === id ? { ...x, folderId: target === BLOCK_NONE ? undefined : target } : x))
+    );
   };
-  const addFolder = async () => {
-    const name = (newFolder ?? "").trim();
-    setNewFolder(null);
-    if (!name) return;
+  const addFolder = async (name: string, parentId?: string) => {
     try {
-      const f = await createFolder(name, "blocks");
+      const f = await createFolder(name, "blocks", parentId);
       await load();
       onFolderChange(f.id);
     } catch {
@@ -135,58 +159,57 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
     }
   };
 
-  const folderRows = [
-    { id: BLOCK_ALL, name: t("lb.all") },
-    ...folders.map((f) => ({ id: f.id, name: f.name })),
+  const renameFolder = async (id: string, name: string) => {
+    try {
+      await updateFolder(id, { name });
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const moveFolder = async (id: string, parentId?: string) => {
+    try {
+      await updateFolder(id, { parentId: parentId ?? "" });
+      load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  const removeFolder = async (id: string) => {
+    try {
+      await deleteFolder(id);
+      if (folder === id) onFolderChange(BLOCK_ALL);
+      await load();
+    } catch {
+      setFailed(true);
+    }
+  };
+  // move menu: every folder by its full path
+  const folderChoices = [
+    ...folderRows(folders).map(({ folder: f }) => ({ id: f.id, name: folderPath(folders, f.id) })),
     { id: BLOCK_NONE, name: t("lb.noFolder") },
   ];
 
+
   return (
     <div className="lb-body">
-      <aside className="lb-folders">
-        <div className="lb-folders-head">
-          <b>{t("lb.folders")}</b>
-          <button className="lb-icon" onClick={() => setNewFolder("")} aria-label={t("lb.newFolder")} title={t("lb.newFolder")}>
-            <FolderPlus size={16} />
-          </button>
-        </div>
-        {folderRows.map((f) => (
-          <button
-            key={f.id}
-            className={`lb-folder ${folder === f.id ? "on" : ""} ${dropOn === f.id ? "drop" : ""}`}
-            onClick={() => onFolderChange(f.id)}
-            onDragOver={(e) => {
-              if (f.id === BLOCK_ALL) return;
-              e.preventDefault();
-              setDropOn(f.id);
-            }}
-            onDragLeave={() => setDropOn("")}
-            onDrop={(e) => {
-              e.preventDefault();
-              moveTo(e.dataTransfer.getData("blockId"), f.id);
-            }}
-          >
-            <FolderIcon size={15} />
-            <span>{f.name}</span>
-            <i>{counts[f.id] ?? 0}</i>
-          </button>
-        ))}
-        {newFolder !== null && (
-          <input
-            className="lb-input"
-            autoFocus
-            value={newFolder}
-            placeholder={t("lb.folderName")}
-            onChange={(e) => setNewFolder(e.target.value)}
-            onBlur={addFolder}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") addFolder();
-              if (e.key === "Escape") setNewFolder(null);
-            }}
-          />
-        )}
-        <p className="lb-hint lb-drag-hint">{t("lb.dragHint")}</p>
-      </aside>
+      <FolderTree
+        folders={folders}
+        topRows={[{ id: BLOCK_ALL, name: t("lb.all") }]}
+        bottomRows={[{ id: BLOCK_NONE, name: t("lb.noFolder") }]}
+        noDrop={[BLOCK_ALL]}
+        selected={folder}
+        counts={counts}
+        dropOn={dropOn}
+        onDropOn={setDropOn}
+        onSelect={onFolderChange}
+        onDrop={(id, e) => moveTo(e.dataTransfer.getData("blockId"), id)}
+        onCreate={addFolder}
+        onRename={renameFolder}
+        onDelete={removeFolder}
+        onMoveFolder={moveFolder}
+        hint={t("lb.dragHint")}
+      />
 
       <main className="lb-main">
         <div className="lb-filters">
@@ -253,6 +276,9 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
                 <button className="lb-btn" onClick={() => setEditor({ block: b })}>
                   <Pencil size={14} /> {t("wt.edit")}
                 </button>
+                <button className="lb-icon" onClick={() => duplicate(b)} aria-label={t("lb.duplicate")} title={t("lb.duplicate")}>
+                  <Copy size={16} />
+                </button>
                 <span className="lb-move">
                   <button className="lb-icon" onClick={() => setMoveId(moveId === b.id ? "" : b.id)} aria-label={t("lb.moveTo")} title={t("lb.moveTo")} aria-expanded={moveId === b.id}>
                     <FolderInput size={16} />
@@ -260,13 +286,11 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
                   {moveId === b.id && (
                     <span className="lb-move-menu" role="menu">
                       <b>{t("lb.moveTo")}</b>
-                      {folderRows
-                        .filter((f) => f.id !== BLOCK_ALL)
-                        .map((f) => (
-                          <button key={f.id} role="menuitem" className={folderOf(b) === f.id ? "on" : ""} onClick={() => moveTo(b.id, f.id)}>
-                            {f.name}
-                          </button>
-                        ))}
+                      {folderChoices.map((f) => (
+                        <button key={f.id} role="menuitem" className={folderOf(b) === f.id ? "on" : ""} onClick={() => moveTo(b.id, f.id)}>
+                          {f.name}
+                        </button>
+                      ))}
                       {folders.length === 0 && <small>{t("lb.noFoldersYet")}</small>}
                     </span>
                   )}
@@ -287,7 +311,10 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
           onClose={() => setEditor(null)}
           onSave={() => setEditor(null)}
           isBlock
-          onUpdateExisting={(tr) => run(() => updateWorkoutBlock(tr.id, toBlock(tr, editor.block)))}
+          onUpdateExisting={(tr) => {
+            const changes = toBlock(tr, editor.block);
+            return run(() => updateWorkoutBlock(tr.id, changes), (list) => list.map((x) => (x.id === tr.id ? ({ ...x, ...changes } as WorkoutBlock) : x)));
+          }}
         />
       )}
     </div>
