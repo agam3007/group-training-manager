@@ -433,3 +433,12 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* athletes kept on a day the group no longer trains on */
+.gd-days-warn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
+}
+.gd-days-warn.bad { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+.gd-link { border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--primary, #2563eb); cursor: pointer; text-decoration: underline; }

@@ -7,7 +7,7 @@
  * Weekday convention: `TrainingTime.day` = Date.getDay() (0 = Sunday).
  */
 import { listDocs, query, getTenantId } from "../db";
-import { variantFor } from "./splitService";
+import { attends, variantFor } from "./splitService";
 import { withStaffNames } from "./staffNames";
 import type { SessionOccurrence, SessionSplit, SessionException, SessionAthletePlan, SessionReport, CalendarEvent } from "@shared/types";
 
@@ -149,6 +149,17 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     return out;
   };
 
+  // a substitute for one session (SessionSplit.coachId) stands in for its main coach
+  const staffNames = new Map<string, string>((staffDocs as any[]).map((s) => [s.id, s.name]));
+  const withSubstitute = (staff: SessionOccurrence["staff"], split: SessionSplit | undefined): SessionOccurrence["staff"] => {
+    const id = split?.coachId;
+    if (!id || !staffNames.has(id)) return staff;
+    const list = staff ?? [];
+    const main = list.find((x) => x.role === "responsible") ?? list.find((x) => x.role === "instructor");
+    const sub = { id, name: staffNames.get(id)!, role: main?.role ?? ("responsible" as const), substitute: true, replaces: main && main.id !== id ? main.name : undefined };
+    return [sub, ...list.filter((x) => x !== main && x.id !== id)];
+  };
+
   const scoped = groupId ? groups.filter((g: any) => g.id === groupId) : groups;
   const adaptationsOf = (occId: string) =>
     (plansByOcc.get(occId) ?? []).map((p) => ({
@@ -171,9 +182,11 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     const exact = assignedTo.get(occId);
     if (exact) return exact.trainingSnapshot ?? trainings.find((t: any) => t.id === exact.trainingId);
     const dayEnd = new Date(dayStart.getTime() + DAY_MS);
+    // only old calendar assignments (no occurrenceId) are matched by day: a workout written for one session
+    // belongs to that session alone and must never show on the group's other sessions that day
     const planned = assignments
       .filter((a: any) => {
-        if (a.groupId !== gid || !a.startTime) return false;
+        if (a.occurrenceId || a.groupId !== gid || !a.startTime) return false;
         const s = new Date(a.startTime);
         return s >= dayStart && s < dayEnd;
       })
@@ -218,6 +231,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
         }
         if (!(start < rangeEnd && end > rangeStart)) return;
         if (athleteId && !wasMember(group.id, day)) return;
+        // an athlete who comes only on some days sees only their sessions
+        if (athleteId && !attends(group, splitById.get(id), athleteId, id)) return;
 
         out.push({
           id,
@@ -227,7 +242,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           sport: group.sport,
           sports: slot.sports?.length ? slot.sports : undefined,
           coach: group.coach,
-          staff: staffFor(group.id, day, slotIndex),
+          staff: withSubstitute(staffFor(group.id, day, slotIndex), splitById.get(id)),
           startTime: start.toISOString(),
           endTime: end.toISOString(),
           originalStartTime: status === "moved" ? origStart.toISOString() : undefined,
@@ -283,6 +298,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     const group: any = exc.groupId ? groupById.get(exc.groupId) : undefined;
     if (!group) continue;
     if (athleteId && !wasMember(group.id, dayStart)) continue;
+    if (athleteId && !attends(group, splitById.get(exc.id), athleteId, exc.id)) continue;
     out.push({
       id: exc.id,
       groupId: group.id,
@@ -290,7 +306,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       groupColor: group.color,
       sport: group.sport,
       coach: group.coach,
-      staff: staffFor(group.id, dayStart, null),
+      staff: withSubstitute(staffFor(group.id, dayStart, null), splitById.get(exc.id)),
       startTime: start.toISOString(),
       endTime: end.toISOString(),
       status: "extra",

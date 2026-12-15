@@ -132,9 +132,8 @@ function SessionCard({ s, athleteId, onSaved }: { s: AthleteWeekSession; athlete
         </p>
       ) : null}
       {tr?.description && <p className="aw-text">{tr.description}</p>}
-      {tr?.notes && <p className="aw-text aw-notes">{tr.notes}</p>}
+      {/* the session notes and a level's note are for the staff for now (the coach's choice); a personal adaptation's note is for the athlete */}
       {s.adaptation?.note && <p className="aw-text aw-notes">{s.adaptation.note}</p>}
-      {s.level?.note && <p className="aw-text aw-notes">{s.level.note}</p>}
 
       {started && !s.cancelled && (
         <div className="aw-fb">

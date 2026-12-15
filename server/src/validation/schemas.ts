@@ -107,6 +107,7 @@ const divisionSchema = z.object({
     })
   ),
   assignments: z.record(z.string(), z.string()),
+  trials: z.record(z.string(), z.object({ until: z.string().min(1), prev: z.string() })).optional(),
 });
 
 export const groupCreateSchema = z.object({
@@ -128,6 +129,7 @@ export const groupUpdateSchema = groupCreateSchema.partial().extend({
   notes: z.array(z.any()).optional(),
   divisions: z.array(divisionSchema).optional(),
   facilityId: z.string().optional(),
+  attendDays: z.record(z.string(), z.array(z.coerce.number().int().min(0).max(6))).optional(),
 });
 
 // ---------- Training ----------
@@ -229,6 +231,12 @@ export const sessionAthletePlanSchema = z.object({
 
 export const sessionSplitSchema = z.object({
   facilityId: z.string().nullable().optional(),
+  place: z.string().max(200).nullable().optional(),
+  perLane: z.array(z.string().min(1)).optional(),
+  coachId: z.string().nullable().optional(),
+  levelCoaches: z.record(z.string(), z.string()).optional(),
+  /** a patch: athleteId → true/false sets the one-time change, null removes it */
+  attend: z.record(z.string(), z.boolean().nullable()).optional(),
   lanes: z.record(z.string(), z.array(z.coerce.number().int().min(1).max(60))).optional(),
   moves: z
     .array(z.object({ athleteId: z.string().min(1), divisionId: z.string().min(1), subgroupId: z.string().nullable() }))
@@ -237,6 +245,7 @@ export const sessionSplitSchema = z.object({
 
 export const sessionVariantSchema = z.object({
   mode: z.enum(["inherit", "scaled", "replaced"]),
+  lane: z.coerce.number().int().min(1).max(60).optional(),
   scale: z.coerce.number().min(10).max(200).optional(),
   note: z.string().optional(),
   training: z.looseObject({ id: z.string().min(1) }).optional(),

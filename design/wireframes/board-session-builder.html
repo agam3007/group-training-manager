@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Board — session builder with lanes</title>
+<style>
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-hover:#F1F5F9;--border:#CBD5E1;--border-soft:#E2E8F0;--overlay:rgba(15,23,42,.45);--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-dim:rgba(37,99,235,.08);--shadow-lg:0 8px 32px rgba(15,23,42,.14);--side:#1f5fbf;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+  button,input,select,textarea{font:inherit;}
+  [hidden]{display:none !important;}
+  .demo-bar{padding:8px 24px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:11.5px;color:#92400E;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .demo-bar button{border:1px solid #FCD34D;background:#FFF;border-radius:8px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;color:#92400E;}
+
+  .app{display:flex;min-height:calc(100vh - 34px);}
+  .nav{width:64px;background:var(--side);flex:none;}
+  .page{flex:1;display:flex;flex-direction:column;padding:14px 18px;gap:12px;min-width:0;}
+
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bar h1{font-size:18px;font-weight:900;margin-inline-end:8px;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .btn:hover{background:var(--surface-hover);}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#FFF;}
+  .btn.icon{padding:7px 9px;}
+  .btn.sm{padding:4px 9px;font-size:11.5px;border-radius:8px;}
+  .btn.danger{background:#DC2626;border-color:#DC2626;color:#FFF;}
+  .sel{padding:7px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:12.5px;font-weight:800;color:var(--text);}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+  .seg button{border:none;background:var(--surface);padding:7px 10px;font-size:12px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .seg button.on{background:var(--accent-dim);color:var(--accent);}
+  .grow{flex:1;}
+  .week{font-size:13px;font-weight:800;padding:0 4px;}
+  .rel{position:relative;}
+  .menu{position:absolute;top:calc(100% + 4px);inset-inline-end:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:4px;font-size:12.5px;font-weight:700;min-width:190px;z-index:20;}
+  .menu div{padding:8px 10px;border-radius:7px;cursor:pointer;}
+  .menu div:hover{background:var(--surface-hover);}
+  .link{border:none;background:none;color:var(--accent);font-size:12px;font-weight:800;cursor:pointer;}
+  .link.muted{color:var(--text-muted);}
+
+  /* ===== the week: full width, no library panel ===== */
+  .days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-content:start;}
+  .day{display:flex;flex-direction:column;gap:7px;}
+  .dh{font-size:12px;font-weight:800;color:var(--text-muted);padding:2px 4px;}
+  .dh.today{color:var(--accent);}
+  .ses{border:1px solid var(--border);border-inline-start:4px solid var(--c);border-radius:10px;background:var(--surface);padding:8px 9px;cursor:pointer;display:flex;flex-direction:column;gap:5px;}
+  .ses:hover{box-shadow:0 0 0 1.5px var(--c);}
+  .ses .top{display:flex;align-items:center;gap:6px;}
+  .ses .tm{font-size:11px;font-weight:800;color:var(--text-muted);direction:ltr;}
+  .ses .sp{margin-inline-start:auto;font-size:12px;}
+  .ses .gn{font-size:12.5px;font-weight:800;}
+  .ses .parts{display:flex;flex-wrap:wrap;gap:3px;}
+  .ses .tot{font-size:10.5px;color:var(--text-faint);font-weight:800;}
+  .ses .empty{border:1.5px dashed var(--border);border-radius:8px;padding:7px;font-size:10.5px;font-weight:800;color:var(--text-faint);text-align:center;}
+  .lvl-line{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:800;color:var(--text-muted);}
+  .lvl-line i{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none;}
+  .lvl-line span{margin-inline-start:auto;color:var(--text-faint);font-size:10.5px;}
+  .lvl-line.none span{color:#B45309;}
+  .pchip{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:6px;white-space:nowrap;}
+  .k-wu{background:#DCFCE7;color:#166534;} .k-tech{background:#E0F2FE;color:#075985;} .k-main{background:#FEF3C7;color:#92400E;} .k-cd{background:#F1F5F9;color:#475569;}
+
+  /* ===== session builder (big window) ===== */
+  .overlay{position:fixed;inset:0;background:var(--overlay);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px;}
+  .big{width:min(1240px,100%);height:min(880px,100%);background:var(--surface);border-radius:16px;box-shadow:var(--shadow-lg);display:grid;grid-template-columns:minmax(0,1fr) 290px;grid-template-rows:auto minmax(0,1fr);overflow:hidden;}
+  .bhead{grid-column:1 / -1;display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--border-soft);}
+  .bhead .gdot{width:10px;height:10px;border-radius:50%;background:var(--c);}
+  .bhead b{font-size:15.5px;}
+  .when{border:1px solid transparent;background:none;border-radius:8px;padding:3px 7px;font-size:12.5px;font-weight:700;color:var(--text-muted);cursor:pointer;}
+  .when:hover{border-color:var(--border);background:var(--surface-hover);color:var(--text);}
+  .when .pen{font-size:11px;color:var(--text-faint);}
+  .head-end{margin-inline-start:auto;display:flex;align-items:center;gap:6px;}
+  .saved{font-size:11.5px;color:var(--text-faint);font-weight:700;}
+  .icon-btn{border:none;background:none;font-size:16px;color:var(--text-faint);cursor:pointer;padding:3px 7px;border-radius:8px;}
+  .icon-btn:hover{background:var(--surface-hover);color:var(--text);}
+  .icon-btn.danger:hover{color:#DC2626;background:#FEF2F2;}
+
+  .main{overflow:auto;padding:14px 18px 18px;display:flex;flex-direction:column;gap:14px;}
+  .ptitle{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:900;color:var(--text);}
+  .ptitle small{font-weight:700;color:var(--text-faint);font-size:11.5px;}
+  .ptitle .link{margin-inline-start:auto;}
+
+  /* the pool, seen from above: one column per level, sized by its lanes */
+  .pool{display:flex;align-items:stretch;border-radius:14px;padding:8px;gap:0;min-height:360px;}
+  .pool.swim{background:linear-gradient(#BAE6FD,#7DD3FC);border:3px solid #E2E8F0;}
+  .pool.land{background:#ECFDF5;border:1px solid #BBF7D0;gap:8px;}
+  .pool.single{min-height:300px;}
+  .rope{width:6px;flex:none;align-self:stretch;margin:0 3px;border-radius:3px;background:repeating-linear-gradient(#DC2626 0 8px,#FFF 8px 16px,#2563EB 16px 24px,#FFF 24px 32px);opacity:.85;}
+  .free{width:42px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#0369A1;font-size:11px;font-weight:800;}
+  .free .no{font-size:13px;}
+  .free small{writing-mode:vertical-rl;opacity:.7;}
+  .col{flex:var(--w) 1 0;min-width:210px;display:flex;flex-direction:column;background:rgba(255,255,255,.93);border-radius:10px;border:2px solid transparent;cursor:pointer;}
+  .pool.land .col{background:#FFF;border-color:#D1FAE5;}
+  .col.on{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent);}
+  .col.over{background:#F5F9FF;border-color:var(--accent);border-style:dashed;}
+  .col-h{padding:8px 10px 7px;border-bottom:1px solid var(--border-soft);display:flex;flex-direction:column;gap:5px;border-top:5px solid var(--c);border-radius:8px 8px 0 0;}
+  .r1{display:flex;align-items:center;gap:6px;}
+  .r1 b{font-size:13.5px;}
+  .r1 small{font-size:11px;color:var(--text-faint);font-weight:800;}
+  .same{font-size:10.5px;font-weight:800;color:var(--text-muted);background:var(--surface-hover);border-radius:6px;padding:1px 6px;margin-inline-start:auto;}
+  .r2{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--text-muted);}
+  .lanebtn{border:1px solid var(--border);background:var(--surface);border-radius:7px;padding:2px 7px;font-size:11px;font-weight:800;color:#0369A1;cursor:pointer;}
+  .r2 .tt{margin-inline-start:auto;color:var(--text-faint);}
+  .r3{display:flex;align-items:center;gap:6px;}
+  .r3 select{flex:1;min-width:0;padding:3px 6px;border:1px solid var(--border);border-radius:7px;font-size:11px;font-weight:800;color:var(--text-muted);background:var(--surface);}
+  .lanepop{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:#F0F9FF;border:1px solid #BAE6FD;font-size:11.5px;font-weight:700;}
+  .lanepop .nums{display:flex;gap:4px;flex-wrap:wrap;}
+  .lanepop .nums button{width:28px;height:26px;border:1px solid var(--border);border-radius:6px;background:#FFF;font-weight:800;font-size:12px;cursor:pointer;}
+  .lanepop .nums button.on{background:#0369A1;color:#FFF;border-color:#0369A1;}
+  .lanepop .nums button.taken{opacity:.35;}
+  .lanepop label{display:flex;gap:5px;align-items:center;color:var(--text-muted);}
+
+  .col-b{flex:1;padding:8px;display:flex;flex-direction:column;gap:5px;}
+  .prow{display:flex;align-items:center;gap:6px;padding:6px 7px;border:1px solid var(--border);border-radius:8px;font-size:12px;font-weight:700;background:#FFF;cursor:pointer;}
+  .prow:hover{border-color:var(--text-faint);}
+  .prow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .prow .m{margin-inline-start:auto;font-size:10.5px;color:var(--text-faint);font-weight:800;white-space:nowrap;}
+  .prow .grip{color:var(--text-faint);letter-spacing:-2px;cursor:grab;}
+  .prow .rm{border:none;background:none;color:var(--text-faint);cursor:pointer;font-size:12px;}
+  .prow .rm:hover{color:#DC2626;}
+  .pwrap.open .prow{border-color:var(--accent);border-radius:8px 8px 0 0;}
+  .ptext{display:block;width:100%;min-height:76px;border:1px solid var(--accent);border-top:none;border-radius:0 0 8px 8px;padding:7px 9px;font-size:12px;font-weight:600;line-height:1.7;resize:vertical;}
+  .ptext:focus{outline:none;}
+  .drop{border:1.5px dashed var(--border);border-radius:8px;padding:10px 8px;font-size:11px;font-weight:800;color:var(--text-faint);text-align:center;line-height:1.6;}
+  .col.on .drop{border-color:color-mix(in srgb,var(--c) 55%,#FFF);color:var(--text-muted);}
+  .writebox{border:1.5px solid var(--accent);border-radius:8px;overflow:hidden;background:#FFF;}
+  .writebox textarea{display:block;width:100%;min-height:90px;border:none;padding:8px 10px;font-size:12px;font-weight:600;line-height:1.7;resize:vertical;}
+  .writebox textarea:focus{outline:none;}
+  .wfoot{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--surface-hover);font-size:11px;font-weight:700;color:var(--text-muted);}
+  .wfoot label{display:flex;gap:4px;align-items:center;margin-inline-end:auto;}
+  .col-f{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;border-top:1px dashed var(--border-soft);}
+  .col-f .link{font-size:11.5px;}
+  .col-f .link.end{margin-inline-start:auto;color:var(--text-muted);}
+  .lvnote{width:100%;border:none;background:transparent;font-size:11.5px;font-weight:700;color:var(--text-muted);padding:2px 0;}
+  .lvnote:focus{outline:none;}
+  .lvnote-wrap{padding:0 10px 8px;}
+  .lvnote-wrap input{width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:7px;font-size:11.5px;font-weight:700;}
+
+  .notes-box{display:flex;flex-direction:column;gap:6px;}
+  .notes-box textarea{width:100%;min-height:70px;padding:9px 11px;border:1px solid var(--border);border-radius:10px;font-size:12.5px;font-weight:600;line-height:1.7;resize:vertical;}
+  .notes-box .opt{display:flex;gap:14px;font-size:11.5px;font-weight:700;color:var(--text-muted);}
+  .notes-box .opt label{display:flex;gap:5px;align-items:center;}
+  .fold{border:1px solid var(--border);border-radius:10px;}
+  .fold summary{list-style:none;cursor:pointer;padding:9px 12px;font-size:12.5px;font-weight:800;display:flex;gap:8px;align-items:center;}
+  .fold summary::-webkit-details-marker{display:none;}
+  .fold summary::after{content:"›";margin-inline-start:auto;color:var(--text-faint);transform:rotate(90deg);}
+  .fold[open] summary::after{transform:rotate(-90deg);}
+  .fold summary small{color:var(--text-faint);font-weight:800;}
+  .fold .in{padding:0 12px 10px;font-size:12px;color:var(--text-muted);font-weight:600;line-height:1.7;}
+
+  /* library inside the window */
+  .lib{border-inline-start:1px solid var(--border-soft);background:#FBFCFE;display:flex;flex-direction:column;min-height:0;}
+  .tabs{display:flex;border-bottom:1px solid var(--border);}
+  .tabs button{flex:1;border:none;background:transparent;padding:10px;font-size:12.5px;font-weight:800;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;}
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent);background:var(--surface);}
+  .lib-in{padding:10px;display:flex;flex-direction:column;gap:7px;overflow:auto;}
+  .search{padding:7px 10px;border:1px solid var(--border);border-radius:10px;font-size:12.5px;font-weight:700;}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;}
+  .chip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .chip.on{background:var(--accent-dim);color:var(--accent);border-color:var(--accent);}
+  .target{font-size:11.5px;font-weight:800;color:var(--text-muted);background:var(--surface-hover);border-radius:8px;padding:7px 9px;line-height:1.5;display:flex;align-items:center;gap:6px;}
+  .target i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none;}
+  .blk{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--border);border-radius:10px;cursor:grab;background:var(--surface);}
+  .blk:hover{border-color:var(--accent);background:#F5F9FF;}
+  .blk .t{display:flex;flex-direction:column;min-width:0;}
+  .blk .t b{font-size:12.5px;}
+  .blk .t span{font-size:10.5px;color:var(--text-faint);font-weight:700;}
+  .blk .add{margin-inline-start:auto;color:var(--accent);font-weight:900;font-size:15px;}
+
+  .toast{position:fixed;bottom:22px;inset-inline-start:50%;transform:translateX(50%);background:#0F172A;color:#FFF;border-radius:10px;padding:9px 14px;font-size:12.5px;font-weight:700;display:flex;gap:12px;align-items:center;z-index:50;}
+  .toast button{border:none;background:none;color:#93C5FD;font-weight:800;cursor:pointer;}
+
+  .notes{max-width:1100px;margin:18px auto 40px;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:12px;font-size:12.5px;line-height:1.85;font-weight:600;color:var(--text-muted);}
+  .notes b{color:var(--text);}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  WIREFRAME — לוח אימונים בלי ספרייה; לחיצה על אימון פותחת חלון בנייה עם המסלולים. נסו:
+  <button onclick="openDlg('s1')">שחייה עם רמות</button>
+  <button onclick="openDlg('s3')">ריצה עם חלוקה</button>
+  <button onclick="openDlg('s4')">בלי חלוקה</button>
+  <button onclick="openDlg('s2')">אימון ריק</button>
+  <button onclick="reset()">איפוס</button>
+</div>
+
+<div class="app">
+  <div class="nav"></div>
+  <div class="page">
+    <div class="bar">
+      <h1>לוח אימונים</h1>
+      <select class="sel"><option>כל הקבוצות</option><option>דגיגונים</option><option>טריאתלון נוער</option><option>מאסטרס</option></select>
+      <button class="btn icon" title="סינון">⚲</button>
+      <div class="seg"><button>שעות</button><button class="on">כרטיסים</button></div>
+      <div class="grow"></div>
+      <button class="btn icon">›</button><span class="week">14–19.12</span><button class="btn icon">‹</button>
+      <button class="btn">השבוע</button>
+      <button class="btn primary">פרסום</button>
+      <div class="rel">
+        <button class="btn icon" onclick="toggleMenu(event)" title="עוד">⋯</button>
+        <div class="menu" id="weekMenu" hidden><div>העתקת שבוע</div><div>ייצוא שבוע</div><div>אירוע חדש</div><div>עריכת לו"ז קבוע</div></div>
+      </div>
+    </div>
+    <div class="days" id="days"></div>
+  </div>
+</div>
+
+<div class="overlay" id="ov" hidden onclick="if(event.target===this)closeDlg()"><div class="big" id="big"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<div class="notes">
+  <b>מה משתנה:</b><br>
+  1. <b>הלוח בלי ספרייה.</b> השבוע תופס את כל הרוחב. בכרטיס אימון עם רמות רואים שורה לכל רמה (מה היא עושה וכמה), ובלי רמות את החלקים כמו היום. אימון ריק: "לחצו לבניית האימון".<br>
+  2. <b>לחיצה על אימון פותחת חלון בנייה גדול.</b> בצד: הספרייה (בלוקים / אימונים שמורים, מסוננת לענף של האימון). במרכז: האימון עצמו.<br>
+  3. <b>שחייה עם רמות = ציור של הבריכה.</b> כל רמה היא "מסלול" ברוחב לפי מספר המסלולים שלה, עם חבלי מסלול ביניהם ומסלולים פנויים בצד. לכל רמה האימון שלה: מוסיפים בלוקים, כותבים חלק, לוחצים על חלק לעריכה. לחיצה על מספרי המסלולים משנה מסלולים (להיום או קבוע).<br>
+  4. <b>הוספה:</b> לוחצים על עמודה כדי לבחור אותה, ואז לחיצה על בלוק בספרייה מוסיפה אותו לשם. אפשר גם לגרור בלוק ישירות לעמודה. גרירת אימון שמור על עמודה מחליפה את האימון שלה (עם "ביטול").<br>
+  5. <b>העתקה:</b> בכל עמודה "העתק מ..." (לוקח את האימון של רמה אחרת) ו"החל על כולם" (שולח את האימון הזה לכל הרמות). כשתי רמות עושות בדיוק אותו אימון, מופיע עליהן "זהה ל...".<br>
+  6. <b>ריצה / אופניים עם חלוקה:</b> אותו דבר בדיוק, רק בלי ציור בריכה: עמודה לכל קבוצת קצב.<br>
+  7. <b>בלי חלוקה:</b> עמודה אחת, "כל הקבוצה".<br>
+  8. <b>למטה:</b> הערות לאימון, ואפשר גם הערה קצרה לכל רמה ("+ הערה לרמה"). מתחת לזה, מקופלים: מי באיזו רמה היום והתאמות אישיות, משוב (אחרי האימון). נוכחות רק מרגע תחילת האימון.<br>
+  <b>מתחת למכסה:</b> אין שינוי במודל: לכל רמה נשמר אימון משלה (variant "replaced"), ורמה שזהה לאימון הבסיס נשמרת "inherit". ספורטאים בלי רמה עושים את אימון הבסיס (העמודה הראשונה), ואם יש כאלה מופיעה עליה התווית "+ 2 בלי רמה". "מותאם %" יורד מהמסך: מעתיקים ומשנים.
+</div>
+
+<script>
+const BLOCKS = [
+  // swim
+  {id:"wu1",sp:"swim",kind:"wu",name:"חימום קבוע 400",m:400,min:8,text:"400 חתירה קל Z1\n4*50 תרגילים R:10''"},
+  {id:"wu2",sp:"swim",kind:"wu",name:"300 מעורב בלי פרפר",m:300,min:6,text:"300 מעורב בלי פרפר Z1"},
+  {id:"t1",sp:"swim",kind:"tech",name:"נשימה צידית — גלשן",m:300,min:10,text:"4*25 רגליים עם גלשן R:10''\n4*25 1/6 עם גלשן R:10''\n4*25 חתירה חץ R:10''"},
+  {id:"t2",sp:"swim",kind:"tech",name:"סופרמן + קו גוף",m:200,min:8,text:"8*25 סופרמן רגליים R:15''"},
+  {id:"m1",sp:"swim",kind:"main",name:"8*50 מהיר",m:400,min:10,text:"8*50 חתירה מהיר Z4 R:20''"},
+  {id:"m2",sp:"swim",kind:"main",name:"פירמידה 100-200-100",m:400,min:9,text:"100 Z3 R:15''\n200 Z3 R:20''\n100 Z4"},
+  {id:"m3",sp:"swim",kind:"main",name:"4*100 סבולת",m:400,min:10,text:"4*100 חתירה Z2 R:20''"},
+  {id:"c1",sp:"swim",kind:"cd",name:"שחרור 200",m:200,min:5,text:"200 קל בחירה Z1"},
+  // run
+  {id:"rw",sp:"run",kind:"wu",name:"ריצה קלה 10 דק'",m:1800,min:10,text:"10' ריצה קלה Z1"},
+  {id:"rd",sp:"run",kind:"tech",name:"תרגילי ריצה ABC",m:400,min:8,text:"2*(A,B,C סקיפינג 20 מ')"},
+  {id:"rm1",sp:"run",kind:"main",name:"6*400 טמפו",m:2400,min:22,text:"6*400 Z4 R:90''"},
+  {id:"rm2",sp:"run",kind:"main",name:"3*1000",m:3000,min:20,text:"3*1000 Z3 R:2'"},
+  {id:"rm3",sp:"run",kind:"main",name:"ריצה רציפה 20 דק'",m:3200,min:20,text:"20' Z2"},
+  {id:"rc",sp:"run",kind:"cd",name:"שחרור 5 דק'",m:800,min:5,text:"5' הליכה וריצה קלה"},
+];
+const SAVED = [
+  {id:"w1",sp:"swim",name:"טכניקה — חתירה ונשימה",parts:["wu1","t1","t2","c1"]},
+  {id:"w2",sp:"swim",name:"סבולת 2 ק\"מ",parts:["wu1","m3","m2","c1"]},
+  {id:"w3",sp:"run",name:"אינטרוולים 400",parts:["rw","rd","rm1","rc"]},
+  {id:"w4",sp:"run",name:"ריצה רציפה קלה",parts:["rw","rm3","rc"]},
+];
+const KIND = {wu:["חימום","k-wu"],tech:["טכניקה","k-tech"],main:["עיקרי","k-main"],cd:["שחרור","k-cd"]};
+const SPORT = {swim:"🏊",run:"🏃",bike:"🚴"};
+const GROUPS = {
+  dg:{name:"דגיגונים",c:"#2563EB",count:14,
+      div:{swim:{pool:{name:"בריכה עירונית",len:25,lanes:6},levels:[
+        {id:"l1",name:"מתחילים",color:"#16A34A",count:6,lanes:[1,2]},
+        {id:"l2",name:"מתקדמים",color:"#2563EB",count:8,lanes:[3,4,5]}]}}},
+  tri:{name:"טריאתלון נוער",c:"#7C3AED",count:20,
+      div:{run:{name:"קבוצות קצב (ריצה ואופניים)",levels:[
+        {id:"f",name:"מהירים",color:"#DC2626",count:7},
+        {id:"b",name:"בסיס",color:"#F59E0B",count:9},
+        {id:"n",name:"חדשים",color:"#0891B2",count:4}]}}},
+  ms:{name:"מאסטרס",c:"#0891B2",count:12,div:{},pool:{name:"בריכה עירונית",len:25,lanes:6},allLanes:[1,2,3,4]},
+};
+const DAYS = ["ראשון 14.12","שני 15.12","שלישי 16.12","רביעי 17.12","חמישי 18.12","שישי 19.12"];
+const B = id => BLOCKS.find(b=>b.id===id);
+let S, cur = null, active = null, openPart = null, writing = null, lanePop = null, noteOpen = {}, libTab = 0, libKind = "all", undo = null;
+
+function reset(){
+  S = [
+    {id:"s1",day:0,tm:"17:00–18:15",g:"dg",sp:"swim",cols:{l1:["wu1","t2","c1"],l2:["wu1","t1","m1","c1"]},lanes:{},notes:"",lvNotes:{}},
+    {id:"s2",day:1,tm:"17:00–18:15",g:"dg",sp:"swim",cols:{},lanes:{},notes:"",lvNotes:{}},
+    {id:"s3",day:1,tm:"18:30–19:30",g:"tri",sp:"run",cols:{f:["rw","rd","rm1","rc"],b:["rw","rd","rm1","rc"],n:["rw","rm3","rc"]},lanes:{},notes:"להביא שעון. מתחילים מהמגרש הצפוני.",lvNotes:{n:"מי שלא יכול לרוץ רציף — הליכה של דקה כל 4 דקות"}},
+    {id:"s4",day:2,tm:"06:00–07:00",g:"ms",sp:"swim",cols:{all:["wu2","m2","c1"]},lanes:{},notes:"",lvNotes:{}},
+    {id:"s5",day:3,tm:"17:00–18:15",g:"dg",sp:"swim",cols:{},lanes:{},notes:"",lvNotes:{}},
+    {id:"s6",day:4,tm:"18:30–19:30",g:"tri",sp:"run",cols:{},lanes:{},notes:"",lvNotes:{}},
+    {id:"s7",day:5,tm:"06:00–07:00",g:"ms",sp:"swim",cols:{},lanes:{},notes:"",lvNotes:{}},
+  ];
+  closeDlg(); render();
+}
+const ses = id => S.find(s=>s.id===id);
+/** the columns of a session: one per level of the division that matches its sport, else one "whole group" column */
+function colsOf(s){
+  const g = GROUPS[s.g], d = g.div[s.sp];
+  if (!d) return [{id:"all",name:"כל הקבוצה",color:g.c,count:g.count,lanes:g.allLanes||null,single:true}];
+  return d.levels.map(l=>({...l,lanes:s.lanes[l.id]||l.lanes||null}));
+}
+const poolOf = s => { const g = GROUPS[s.g]; return (g.div[s.sp] && g.div[s.sp].pool) || (s.sp==="swim" && g.pool) || null; };
+const list = (s,cid) => (s.cols[cid] ||= []);
+const sum = (l) => { const m=l.reduce((a,p)=>a+B(p).m,0), n=l.reduce((a,p)=>a+B(p).min,0); return {m,n}; };
+const fmt = (l, sp) => { const {m,n}=sum(l); if(!l.length) return ""; return `${sp==="swim"?m+" מ'":(m/1000).toFixed(1)+' ק"מ'} · ${n} דק'`; };
+const laneLabel = a => { const s=[...a].sort((x,y)=>x-y); const out=[]; for(let i=0;i<s.length;){let j=i; while(j+1<s.length&&s[j+1]===s[j]+1) j++; out.push(j>i?`${s[i]}–${s[j]}`:`${s[i]}`); i=j+1;} return out.join(", "); };
+const sameAs = (s,c,cols) => { const a=(s.cols[c.id]||[]).join(); if(!a) return null; const o=cols.find(x=>x.id!==c.id && (s.cols[x.id]||[]).join()===a); return o ? o.name : null; };
+
+/* ---------- board ---------- */
+function render(){
+  document.getElementById("days").innerHTML = DAYS.map((d,di)=>`
+    <div class="day"><div class="dh${di===1?" today":""}">${d}${di===1?" · היום":""}</div>
+    ${S.filter(s=>s.day===di).map(card).join("")}</div>`).join("");
+}
+function card(s){
+  const g = GROUPS[s.g], cols = colsOf(s);
+  const any = cols.some(c=>(s.cols[c.id]||[]).length);
+  let body;
+  if (!any) body = `<div class="empty">לחצו לבניית האימון</div>`;
+  else if (cols[0].single) { const l=s.cols.all; body = `<div class="parts">${l.map(p=>`<span class="pchip ${KIND[B(p).kind][1]}">${B(p).name}</span>`).join("")}</div><span class="tot">${fmt(l,s.sp)}</span>`; }
+  else body = cols.map(c=>{ const l=s.cols[c.id]||[]; return `<div class="lvl-line${l.length?"":" none"}" style="--c:${c.color}"><i></i>${c.name}<span>${l.length?fmt(l,s.sp):"אין אימון"}</span></div>`; }).join("");
+  return `<div class="ses" style="--c:${g.c}" onclick="openDlg('${s.id}')">
+    <div class="top"><span class="tm">${s.tm}</span><span class="sp">${SPORT[s.sp]}</span></div>
+    <span class="gn">${g.name}</span>${body}</div>`;
+}
+
+/* ---------- session builder ---------- */
+function openDlg(sid){
+  if (cur!==sid){ cur=sid; active=colsOf(ses(sid))[0].id; openPart=null; writing=null; lanePop=null; }
+  draw();
+  document.getElementById("ov").hidden = false;
+}
+function draw(){
+  const s = ses(cur), g = GROUPS[s.g], cols = colsOf(s), pool = poolOf(s), d = g.div[s.sp];
+  const split = !cols[0].single;
+  // the pool drawing: columns in lane order, ropes between, free lanes as thin strips
+  let lanesHtml = "";
+  if (pool){
+    const used = new Map(); cols.forEach(c=>(c.lanes||[]).forEach(n=>used.set(n,c.id)));
+    const seq = []; let lastCol = null;
+    for (let n=1;n<=pool.lanes;n++){ const c=used.get(n); if(c){ if(c!==lastCol){ seq.push({col:c}); lastCol=c; } } else { seq.push({free:n}); lastCol=null; } }
+    cols.filter(c=>!(c.lanes||[]).length).forEach(c=>seq.push({col:c.id}));
+    lanesHtml = seq.map((x,i)=>(i?`<div class="rope"></div>`:"") + (x.free ? `<div class="free"><span class="no">${x.free}</span><small>פנוי</small></div>` : colHtml(s, cols.find(c=>c.id===x.col), cols, split))).join("");
+  } else lanesHtml = cols.map(c=>colHtml(s,c,cols,split)).join("");
+  const title = !split ? (pool ? `${SPORT.swim} ${pool.name} · ${pool.len} מ'` : `${SPORT[s.sp]} כל הקבוצה`)
+    : pool ? `${SPORT.swim} ${pool.name} · ${pool.len} מ' · ${pool.lanes} מסלולים` : `${SPORT[s.sp]} ${d.name}`;
+  const past = s.day < 1;
+  document.getElementById("big").innerHTML = `
+    <div class="bhead" style="--c:${g.c}">
+      <span class="gdot"></span><b>${g.name}</b>
+      <button class="when" title="לחצו לשינוי יום או שעה">${DAYS[s.day]} · <bdi dir="ltr">${s.tm}</bdi> <span class="pen">✎</span></button>
+      <span class="head-end">
+        <span class="saved">✓ נשמר</span>
+        <button class="icon-btn danger" title="ביטול האימון">⊘</button>
+        <button class="icon-btn" onclick="closeDlg()" title="סגירה">✕</button>
+      </span>
+    </div>
+    <div class="main">
+      <div class="ptitle">${title} ${split?`<small>· לכל ${pool?"מסלול":"קבוצה"} אימון משלו</small>`:""}
+        ${pool?`<button class="link">בריכה אחרת היום</button>`:""}</div>
+      <div class="pool ${pool?"swim":"land"}${split?"":" single"}">${lanesHtml}</div>
+      <div class="notes-box">
+        <div class="ptitle">הערות לאימון</div>
+        <textarea placeholder="דגשים, ציוד, נקודת מפגש, הודעה לספורטאים..." oninput="ses(cur).notes=this.value">${s.notes}</textarea>
+        <div class="opt"><label><input type="checkbox" checked> גלוי לספורטאים</label><label><input type="checkbox"> רק למאמנים</label></div>
+      </div>
+      ${split?`<details class="fold"><summary>מי באיזו רמה היום, והתאמות אישיות <small>אין שינויים</small></summary><div class="in">העברת ספורטאי לרמה אחרת לאימון הזה (עם "הפוך לקבוע"). התאמה אישית לספורטאי בודד (אחוז או אימון משלו) נשארת כאן.</div></details>`
+        :`<details class="fold"><summary>התאמות אישיות <small>אין</small></summary><div class="in">התאמה אישית לספורטאי בודד (אחוז או אימון משלו).</div></details>`}
+      ${past?`<details class="fold"><summary>משוב אחרי האימון</summary><div class="in">משוב המאמן ו-RPE של הספורטאים.</div></details><div><button class="btn">נוכחות</button></div>`:""}
+    </div>
+    ${libHtml(s, cols)}`;
+}
+function colHtml(s, c, cols, split){
+  const l = list(s, c.id), on = active===c.id && split, same = split ? sameAs(s,c,cols) : null;
+  const lanes = c.lanes && c.lanes.length ? c.lanes : null;
+  const parts = l.map((p,i)=>{ const b=B(p), op = openPart && openPart.c===c.id && openPart.i===i;
+    return `<div class="pwrap${op?" open":""}">
+      <div class="prow" onclick="event.stopPropagation();active='${c.id}';openPart=${op?"null":`{c:'${c.id}',i:${i}}`};draw()" title="לחצו לראות ולערוך">
+        <span class="grip">⋮⋮</span><span class="pchip ${KIND[b.kind][1]}">${KIND[b.kind][0]}</span><span class="nm">${b.name}</span><span class="m">${s.sp==="swim"?b.m+"":b.min+"'"}</span>
+        <button class="rm" title="הסר" onclick="event.stopPropagation();rm('${c.id}',${i})">✕</button></div>
+      ${op?`<textarea class="ptext" onclick="event.stopPropagation()">${b.text}</textarea>`:""}</div>`; }).join("");
+  const others = cols.filter(x=>x.id!==c.id);
+  return `<div class="col${on?" on":""}" style="--c:${c.color};--w:${lanes?lanes.length:1}"
+      onclick="active='${c.id}';draw()"
+      ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
+      ondrop="event.preventDefault();this.classList.remove('over');dropOn('${c.id}',event)">
+    <div class="col-h">
+      <div class="r1">${split?`<b>${c.name}</b>`:`<b>כל הקבוצה</b>`}<small>${c.count} ספורטאים</small>${same?`<span class="same">זהה ל${same}</span>`:""}</div>
+      <div class="r2">${lanes?`<button class="lanebtn" onclick="event.stopPropagation();lanePop=lanePop==='${c.id}'?null:'${c.id}';draw()" title="שינוי מסלולים">מסלול${lanes.length>1?"ים":""} ${laneLabel(lanes)} ✎</button>`:""}<span class="tt">${fmt(l,s.sp)||"ריק"}</span></div>
+      ${lanePop===c.id?lanePopHtml(s,c,cols):""}
+      ${split?`<div class="r3" onclick="event.stopPropagation()">
+        <select onchange="if(this.value)copyFrom('${c.id}',this.value)"><option value="">העתק מ...</option>${others.map(o=>`<option value="${o.id}">${o.name}</option>`).join("")}</select>
+        <button class="btn sm" onclick="applyAll('${c.id}')" title="כל הרמות יעשו את האימון הזה">החל על כולם</button></div>`:""}
+    </div>
+    <div class="col-b">
+      ${parts}
+      ${writing===c.id?`<div class="writebox" onclick="event.stopPropagation()">
+          <textarea id="wtext" placeholder="כתבו כמו בעורך, למשל:&#10;MAIN:&#10;6*100 חתירה Z3 R:20''"></textarea>
+          <div class="wfoot"><label><input type="checkbox"> לשמור כבלוק</label><button class="btn sm" onclick="writing=null;draw()">ביטול</button><button class="btn sm primary" onclick="saveWritten('${c.id}')">הוסף</button></div></div>`
+        :`<div class="drop">${l.length?"+ גררו או לחצו על בלוק בספרייה":on||!split?"גררו בלוקים לכאן<br>או לחצו על בלוק בספרייה":"לחצו כדי לבנות<br>את האימון של "+c.name}</div>`}
+    </div>
+    ${noteOpen[c.id]||s.lvNotes[c.id]?`<div class="lvnote-wrap" onclick="event.stopPropagation()"><input placeholder="הערה ל${split?c.name:"קבוצה"}..." value="${s.lvNotes[c.id]||""}" oninput="ses(cur).lvNotes['${c.id}']=this.value"></div>`:""}
+    <div class="col-f" onclick="event.stopPropagation()">
+      <button class="link" onclick="active='${c.id}';writing='${c.id}';openPart=null;draw();setTimeout(()=>{const t=document.getElementById('wtext');t&&t.focus()},0)">✎ כתוב חלק</button>
+      ${split&&!noteOpen[c.id]&&!s.lvNotes[c.id]?`<button class="link" onclick="noteOpen['${c.id}']=true;draw()">+ הערה לרמה</button>`:""}
+      <button class="link end">פתח בעורך</button>
+    </div>
+  </div>`;
+}
+function lanePopHtml(s,c,cols){
+  const pool = poolOf(s), mine = new Set(c.lanes||[]), taken = new Set(cols.filter(x=>x.id!==c.id).flatMap(x=>x.lanes||[]));
+  return `<div class="lanepop" onclick="event.stopPropagation()">
+    <span>מסלולים ל${c.single?"קבוצה":c.name}:</span>
+    <div class="nums">${Array.from({length:pool.lanes},(_,i)=>i+1).map(n=>`<button class="${mine.has(n)?"on":""}${taken.has(n)?" taken":""}" title="${taken.has(n)?"תפוס ע\"י רמה אחרת":""}" onclick="toggleLane('${c.id}',${n})">${n}</button>`).join("")}</div>
+    <label><input type="radio" name="lp" checked> רק לאימון הזה</label><label><input type="radio" name="lp"> קבוע ל${c.single?"קבוצה":"רמה"}</label>
+  </div>`;
+}
+function libHtml(s, cols){
+  const c = cols.find(x=>x.id===active) || cols[0];
+  const blocks = BLOCKS.filter(b=>b.sp===s.sp && !b.custom && (libKind==="all"||b.kind===libKind));
+  const saved = SAVED.filter(w=>w.sp===s.sp);
+  return `<aside class="lib">
+    <div class="tabs"><button class="${libTab?"":"on"}" onclick="libTab=0;draw()">בלוקים</button><button class="${libTab?"on":""}" onclick="libTab=1;draw()">אימונים שמורים</button></div>
+    <div class="lib-in">
+      <div class="target" style="--c:${c.color}"><i></i>${libTab?"לחיצה מחליפה את האימון של":"לחיצה מוסיפה ל"}${c.single?"כל הקבוצה":c.name}</div>
+      <input class="search" placeholder="🔍 חיפוש ${libTab?"אימון":"בלוק"}...">
+      ${libTab ? saved.map(w=>`<div class="blk" draggable="true" ondragstart="event.dataTransfer.setData('w','${w.id}')" onclick="useSaved('${active}','${w.id}')">
+          <div class="t"><b>${w.name}</b><span>${fmt(w.parts,s.sp)}</span></div><span class="add">⇄</span></div>`).join("")
+      : `<div class="chips">${[["all","הכל"],...Object.entries(KIND).map(([k,v])=>[k,v[0]])].map(([k,n])=>`<button class="chip${libKind===k?" on":""}" onclick="libKind='${k}';draw()">${n}</button>`).join("")}</div>
+        ${blocks.map(b=>`<div class="blk" draggable="true" ondragstart="event.dataTransfer.setData('b','${b.id}')" onclick="add('${active}','${b.id}')">
+          <span class="pchip ${KIND[b.kind][1]}">${KIND[b.kind][0]}</span>
+          <div class="t"><b>${b.name}</b><span>${s.sp==="swim"?b.m+" מ'":(b.m/1000).toFixed(1)+' ק"מ'} · ${b.min} דק'</span></div><span class="add">+</span></div>`).join("")}`}
+    </div></aside>`;
+}
+
+/* ---------- actions ---------- */
+function snapshot(){ const s=ses(cur); return JSON.stringify(s.cols); }
+function toast(msg, snap){
+  const t = document.getElementById("toast"); undo = snap;
+  t.innerHTML = `${msg}${snap?`<button onclick="restore()">ביטול</button>`:""}`; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(()=>t.hidden=true, 4000);
+}
+function restore(){ if(!undo) return; ses(cur).cols = JSON.parse(undo); undo=null; document.getElementById("toast").hidden=true; draw(); render(); }
+function add(cid, bid){
+  const l = list(ses(cur), cid), b = B(bid); let i = l.length;
+  if (b.kind==="wu") i = l.filter(p=>B(p).kind==="wu").length;
+  else if (b.kind!=="cd"){ const c=l.findIndex(p=>B(p).kind==="cd"); if(c>=0) i=c; }
+  l.splice(i,0,bid); active=cid; draw(); render();
+}
+function rm(cid,i){ list(ses(cur),cid).splice(i,1); openPart=null; draw(); render(); }
+function dropOn(cid, e){ const b=e.dataTransfer.getData("b"), w=e.dataTransfer.getData("w"); if(b) add(cid,b); else if(w) useSaved(cid,w); }
+function useSaved(cid, wid){
+  const s=ses(cur), snap=snapshot(), w=SAVED.find(x=>x.id===wid), c=colsOf(s).find(x=>x.id===cid);
+  s.cols[cid]=[...w.parts]; active=cid; draw(); render();
+  toast(`"${w.name}" שובץ ל${c.single?"כל הקבוצה":c.name}`, snap);
+}
+function copyFrom(cid, from){
+  const s=ses(cur), snap=snapshot(), cols=colsOf(s);
+  s.cols[cid]=[...(s.cols[from]||[])]; active=cid; draw(); render();
+  toast(`${cols.find(c=>c.id===cid).name} קיבלו את האימון של ${cols.find(c=>c.id===from).name}`, snap);
+}
+function applyAll(cid){
+  const s=ses(cur), snap=snapshot(), cols=colsOf(s);
+  cols.forEach(c=>{ if(c.id!==cid) s.cols[c.id]=[...(s.cols[cid]||[])]; }); draw(); render();
+  toast(`כל הרמות עושות עכשיו את האימון של ${cols.find(c=>c.id===cid).name}`, snap);
+}
+function toggleLane(cid, n){
+  const s=ses(cur), c=colsOf(s).find(x=>x.id===cid), set=new Set(c.lanes||[]);
+  set.has(n)?set.delete(n):set.add(n); s.lanes[cid]=[...set].sort((a,b)=>a-b); draw();
+}
+function saveWritten(cid){
+  const txt=document.getElementById("wtext").value.trim(); if(!txt) return;
+  const t=txt.replace(/^(WU|MAIN|CD|TECH|חימום|עיקרי|שחרור|טכניקה)\s*:?\s*/i,"");
+  const kind=/^(WU|חימום)/i.test(txt)?"wu":/^(CD|שחרור)/i.test(txt)?"cd":/^(TECH|טכניקה)/i.test(txt)?"tech":"main";
+  let m=0; txt.replace(/(\d+)\s*\*\s*(\d+)/g,(_,r,d)=>{m+=r*d;});
+  const id="x"+Date.now(); BLOCKS.push({id,sp:ses(cur).sp,kind,custom:true,name:t.split("\n")[0]||"חלק חדש",m,min:Math.max(1,Math.round(m/40)),text:txt});
+  writing=null; add(cid,id);
+}
+function closeDlg(){ document.getElementById("ov").hidden = true; cur=null; }
+function toggleMenu(e){ e.stopPropagation(); weekMenu.hidden = !weekMenu.hidden; }
+document.addEventListener("click", ()=>{ const m=document.getElementById("weekMenu"); if(m) m.hidden = true; });
+reset();
+const q = new URLSearchParams(location.search);
+if (q.get("dlg")) { openDlg(q.get("dlg")); if(q.get("col")){active=q.get("col");} if(q.get("lane")) lanePop=q.get("lane"); if(q.get("open")) openPart={c:active,i:+q.get("open")}; if(q.get("tab")) libTab=1; draw(); }
+</script>
+</body>
+</html>

@@ -7,6 +7,8 @@ import { NotesPanel } from "@/components/shared";
 import { ProgressChart, ZonesTable } from "@/components/athletes";
 import { useLang } from "@/i18n/LanguageContext";
 import { athleteAge } from "@/components/athletes/athleteCard/AthleteCard";
+import AttendDaysPicker from "@/components/groups/AttendDays/AttendDaysPicker";
+import { daysOf, groupDays } from "@/components/groups/AttendDays/attendDays";
 
 export type EditData = Record<string, any>;
 
@@ -248,9 +250,14 @@ export function MembershipTab({
   onJoin,
   onTransfer,
   onChangeStart,
+  athleteId,
+  onDays,
 }: {
   groups: Group[];
   allGroups: Group[];
+  athleteId: string;
+  /** the days the athlete comes to a group (undefined = every session) */
+  onDays: (group: Group, days: number[] | undefined) => void;
   history: AthleteMembership[];
   onLeave: (groupId: string) => void;
   onJoin: (groupId: string) => void;
@@ -293,6 +300,7 @@ export function MembershipTab({
               {g.name}
             </Link>
             <span className="ap-muted">{g.coach}</span>
+            <AttendDaysPicker days={daysOf(g, athleteId)} groupDays={groupDays(g)} onChange={(d) => onDays(g, d)} />
             {activeRow.get(g.id) ? (
               <StartDateEdit membership={activeRow.get(g.id)!} label={(d) => t("ap.since").replace("{d}", d)} onSave={onChangeStart} />
             ) : (

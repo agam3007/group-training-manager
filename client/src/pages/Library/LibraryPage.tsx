@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FolderInput, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { FolderInput, Plus, Search, Star, Trash2 } from "lucide-react";
 import type { Level, Folder, LibraryStat, LibraryUse, Training } from "@/shared/types";
 import { createTraining, deleteTraining, getTrainings, updateTraining } from "@/api/training";
 import { createFolder, deleteFolder, getFolders, updateFolder } from "@/api/folder";
@@ -281,7 +281,12 @@ export default function LibraryPage() {
               <button
                 key={x.id}
                 className={`lb-card lb-drag ${selectedId === x.id ? "on" : ""}`}
-                onClick={() => setSelectedId(x.id === selectedId ? "" : x.id)}
+                // a click opens the workout in the editor; its details (history, feedback) show beside it
+                onClick={() => {
+                  setSelectedId(x.id);
+                  setEditor({ training: x, isNew: false });
+                }}
+                title={t("lb.clickToEdit")}
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.setData("trainingId", x.id);
@@ -320,9 +325,6 @@ export default function LibraryPage() {
           <aside className="lb-panel">
             <div className="lb-panel-head">
               <b>{selected.title || t("board.untitled")}</b>
-              <button className="lb-btn" onClick={() => setEditor({ training: selected, isNew: false })}>
-                <Pencil size={14} /> {t("wt.edit")}
-              </button>
               <span className="lb-move">
                 <button className="lb-icon" onClick={() => setMoveOpen((v) => !v)} aria-label={t("lb.moveTo")} title={t("lb.moveTo")} aria-expanded={moveOpen}>
                   <FolderInput size={16} />

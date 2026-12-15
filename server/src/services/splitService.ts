@@ -42,17 +42,33 @@ export function variantFor(group: any, split: SessionSplit | null | undefined, t
   for (const division of divisionsFor(group, training, slotSports)) {
     const sub = subgroupOf(division, split, athleteId);
     if (!sub) continue;
-    const variant = split?.variants.find((v) => v.divisionId === division.id && v.subgroupId === sub.id);
+    // a lane's own workout is not the level's (athletes are in levels, not lanes)
+    const variant = split?.variants.find((v) => v.divisionId === division.id && v.subgroupId === sub.id && !v.lane);
     return { division, subgroup: sub, variant: variant && variant.mode !== "inherit" ? variant : undefined, lanes: lanesOf(sub, split) };
   }
   return null;
+}
+
+/**
+ * The athlete is expected at this session. Some athletes come only on some weekdays (`group.attendDays`); a session can
+ * change it once (`split.attend`). A one-off extra session belongs to no weekday: everyone, unless changed for it.
+ * Same rule as the client's `comesTo` (components/groups/AttendDays/attendDays.ts).
+ */
+export function attends(group: any, split: SessionSplit | null | undefined, athleteId: string, occurrenceId: string): boolean {
+  const once = split?.attend?.[athleteId];
+  if (once !== undefined) return once;
+  const days: number[] | undefined = group?.attendDays?.[athleteId];
+  if (!days?.length) return true;
+  const m = /^group-.+-(\d{4})(\d{2})(\d{2})-\d+$/.exec(occurrenceId);
+  if (!m) return true;
+  return days.includes(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay());
 }
 
 export const getSplit = async (occurrenceId: string): Promise<SessionSplit | null> => (await getDoc("session_splits", occurrenceId)) ?? null;
 
 export async function saveSplit(split: SessionSplit) {
   const clean: SessionSplit = { ...split, updatedAt: new Date().toISOString() };
-  const isEmpty = !clean.facilityId && !Object.keys(clean.lanes ?? {}).length && !clean.variants.length && !clean.moves.length;
+  const isEmpty = !clean.facilityId && !clean.place && !clean.coachId && !Object.keys(clean.levelCoaches ?? {}).length && !Object.keys(clean.attend ?? {}).length && !clean.perLane?.length && !Object.keys(clean.lanes ?? {}).length && !clean.variants.length && !clean.moves.length;
   if (isEmpty) await deleteDoc("session_splits", clean.id);
   else await upsertDoc("session_splits", clean.id, clean);
   return clean;
@@ -72,6 +88,7 @@ export const snapshotOf = (t: any) => ({
   successCriteria: t.successCriteria ?? "",
   levels: t.levels ?? [],
   audience: t.audience ?? "",
+  ownPlan: t.ownPlan,
   duration: t.duration,
   creationDate: t.creationDate ?? new Date().toISOString(),
 });

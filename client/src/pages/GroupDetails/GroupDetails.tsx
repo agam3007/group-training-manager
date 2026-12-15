@@ -16,6 +16,9 @@ import { GroupTeamCard } from "./GroupTeamCard";
 import { subgroupOf } from "@/pages/Board/splitUtils";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import { GoalAthletesDialog } from "@/components/goals/GoalAthletesDialog";
+import AttendDaysPicker from "@/components/groups/AttendDays/AttendDaysPicker";
+import ReassignDaysDialog from "@/components/groups/AttendDays/ReassignDaysDialog";
+import { daysOf, groupDays, strandedOf, withDays } from "@/components/groups/AttendDays/attendDays";
 import "./GroupDetails.css";
 
 const DEFAULT_COLOR = "#2563EB";
@@ -37,6 +40,9 @@ export default function GroupDetails() {
   const [adding, setAdding] = useState(false);
   const [addingGoal, setAddingGoal] = useState(false);
   const [planningGoal, setPlanningGoal] = useState<any>(null);
+  // the group's days changed and some athletes were kept on a day that is gone: their days before, for the suggestion
+  const [reassign, setReassign] = useState<number[] | null>(null);
+  const [daysError, setDaysError] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -77,9 +83,27 @@ export default function GroupDetails() {
   const rateByAthlete = new Map((analytics?.attendance.perAthlete ?? []).map((a) => [a.athleteId, a.rate]));
 
   const saveGroup = async (data: Group) => {
-    setGroup(await updateGroup(group.id, data));
+    const before = groupDays(group);
+    const saved: Group = await updateGroup(group.id, data);
+    setGroup(saved);
     setEditing(false);
+    const after = groupDays(saved);
+    const changed = before.join() !== after.join();
+    if (changed && Object.keys(strandedOf(saved, athletes.map((a) => a.id))).length) setReassign(before);
   };
+
+  /** an athlete's days with the group (undefined = every session) */
+  const saveDays = async (athleteId: string, days: number[] | undefined) => {
+    setDaysError(false);
+    try {
+      const saved: Group = await updateGroup(group.id, { attendDays: withDays(group, athleteId, days) });
+      if (!saved?.id) throw new Error("save failed");
+      setGroup(saved);
+    } catch {
+      setDaysError(true);
+    }
+  };
+  const stranded = Object.keys(strandedOf(group, athletes.map((a) => a.id)));
 
   const openAdd = async () => {
     setEveryone(await getAthletes());
@@ -219,6 +243,15 @@ export default function GroupDetails() {
             </div>
 
             {athletes.length === 0 && <div className="gd-empty">{t("gd.noAthletes")}</div>}
+            {stranded.length > 0 && (
+              <div className="gd-days-warn" role="status">
+                <span>{t("ad.strandedBanner").replace("{n}", String(stranded.length))}</span>
+                <button className="gd-link" onClick={() => setReassign([])}>
+                  {t("ad.reassign.open")}
+                </button>
+              </div>
+            )}
+            {daysError && <div className="gd-days-warn bad">{t("ad.saveFailed")}</div>}
             <div className="gd-people">
               {athletes.map((a) => {
                 const r = rateByAthlete.get(a.id) ?? null;
@@ -230,6 +263,7 @@ export default function GroupDetails() {
                         {a.name}
                       </Link>
                       <div className="gd-person-levels">
+                        <AttendDaysPicker days={daysOf(group, a.id)} groupDays={groupDays(group)} quiet onChange={(d) => saveDays(a.id, d)} />
                         {(group.divisions ?? []).map((d) => {
                           const sub = subgroupOf(d, null, a.id);
                           return sub ? (
@@ -289,6 +323,19 @@ export default function GroupDetails() {
 
       {editing && <EditGroupDialog group={group} onSave={saveGroup} onClose={() => setEditing(false)} />}
       {adding && <AddAthletesDialog all={everyone} members={athletes} onAdd={addAthletes} onClose={() => setAdding(false)} />}
+      {reassign && (
+        <ReassignDaysDialog
+          group={group}
+          oldDays={reassign}
+          members={athletes.map((a) => a.id)}
+          nameOf={(id) => athletes.find((a) => a.id === id)?.name ?? id}
+          onSaved={(g) => {
+            setGroup(g);
+            setReassign(null);
+          }}
+          onClose={() => setReassign(null)}
+        />
+      )}
       {planningGoal && <GoalAthletesDialog goal={planningGoal} onClose={() => setPlanningGoal(null)} />}
       {addingGoal && (
         <GoalDialog

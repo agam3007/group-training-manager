@@ -21,6 +21,8 @@ export interface EnduranceSet {
   
   sets?: number; // 🎯 תוקן: נוסף כדי לתמוך במכפיל הראשי (למשל 5 *)
   reps?: number; // תומך במכפיל המשני (למשל 5 * 4 *)
+  /** the top of a range ("2-3 סטים", "8-10 לאנג'ים"): `reps` is the bottom, which totals count */
+  repsMax?: number;
 
   /** multi-sport: the segment this step belongs to; unset = the training's own sport */
   sport?: TrainingType;
@@ -41,6 +43,29 @@ export interface EnduranceSet {
   notes?: string;
   
   _hasBreakdownLine?: boolean; // 🎯 מומלץ להוסיף: משמש את הפארסר מאחורי הקלעים לשבירת שורות
+
+  /** the part of the workout this step belongs to (a block dropped on the board, or a part written in the session window) */
+  part?: StepPart;
+  /** the amounts before the part was scaled (see StepPart.scale), so another % starts from the original */
+  orig?: { distance?: number; duration?: number; reps?: number; repsMax?: number; sets?: number };
+}
+
+/** A named part of a workout. Steps of one part share it; a workout with no parts is split by its section headers instead. */
+export interface StepPart {
+  id: string;
+  /** the block's name, or the first line of a written part ("" = an unnamed section) */
+  name: string;
+  kind: "warmup" | "technique" | "main" | "cooldown" | "other";
+  /** "block": copied from a saved block; "written": written in the session window */
+  source?: "block" | "written";
+  /** the saved block this part was copied from: renaming the block renames the part in sessions that have not passed */
+  blockId?: string;
+  /** % of the original amounts (distances / times) this part is done at; unset = 100 */
+  scale?: number;
+  /** how the % was reached: shorter distances (default) or fewer repeats */
+  scaleBy?: ScaleBy;
+  /** the estimated time (minutes) of the block the part came from, at 100 %; counts in the workout's total */
+  minutes?: number;
 }
 
 export interface StrengthExercise {
@@ -76,11 +101,28 @@ export interface Training {
   /** levels it fits (several allowed) and free text on who it is for */
   levels?: Level[];
   audience?: string;
+  /**
+   * A session's workout: what the coach added to the plan herself. The plan fields above = what the session's blocks say
+   * + this, so removing a block takes its lines away and keeps the coach's own.
+   */
+  ownPlan?: OwnPlan;
+}
+
+/** how a part is made smaller or bigger: each repeat shorter/longer, or fewer/more repeats */
+export type ScaleBy = "distance" | "reps";
+
+export interface OwnPlan {
+  goal?: string;
+  skills?: string;
+  emphasis?: string;
+  successCriteria?: string;
+  /** the coach's emphases per level of the session (subgroupId → lines); `emphasis` then holds the ones for every level */
+  levelEmphasis?: Record<string, string>;
 }
 
 export type TrainingSnapshot = Pick<
   Training,
-  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria" | "levels" | "audience"
+  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria" | "levels" | "audience" | "ownPlan"
 >;
 
 export type TrainingAssignment = {

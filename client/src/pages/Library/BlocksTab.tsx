@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, FolderInput, Pencil, Trash2 } from "lucide-react";
+import { Copy, FolderInput, Trash2 } from "lucide-react";
 import type { BlockKind, Folder, Level, Training, WorkoutBlock } from "@/shared/types";
 import { LEVELS } from "@/shared/types";
 import { createWorkoutBlock, deleteWorkoutBlock, getWorkoutBlocks, updateWorkoutBlock } from "@/api/workoutBlock";
@@ -237,6 +237,17 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
           <div
             key={b.id}
             className="lb-card lb-block-card"
+            role="button"
+            tabIndex={0}
+            title={t("lb.clickToEdit")}
+            // a click on the card opens the block in the editor; the buttons on it keep their own actions
+            onClick={() => setEditor({ block: b })}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                setEditor({ block: b });
+              }
+            }}
             draggable
             onDragStart={(e) => {
               e.dataTransfer.setData("blockId", b.id);
@@ -262,7 +273,7 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
               </span>
             </span>
             {confirmId === b.id ? (
-              <span className="lb-confirm">
+              <span className="lb-confirm" onClick={(e) => e.stopPropagation()}>
                 {t("lb.blockDeleteConfirm")}
                 <button className="lb-btn danger" onClick={() => remove(b.id)}>
                   {t("common.delete")}
@@ -272,10 +283,7 @@ export default function BlocksTab({ folder, onFolderChange }: Props) {
                 </button>
               </span>
             ) : (
-              <span className="lb-card-actions">
-                <button className="lb-btn" onClick={() => setEditor({ block: b })}>
-                  <Pencil size={14} /> {t("wt.edit")}
-                </button>
+              <span className="lb-card-actions" onClick={(e) => e.stopPropagation()}>
                 <button className="lb-icon" onClick={() => duplicate(b)} aria-label={t("lb.duplicate")} title={t("lb.duplicate")}>
                   <Copy size={16} />
                 </button>

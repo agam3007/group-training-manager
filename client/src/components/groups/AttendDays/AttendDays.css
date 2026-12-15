@@ -1,0 +1,48 @@
+.ad-wrap { position: relative; display: inline-flex; }
+.ad-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--border, #e2e8f0); background: var(--surface, #fff); color: var(--text-muted, #64748b);
+  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; line-height: 1.5;
+}
+.ad-btn:hover:not(:disabled) { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); }
+.ad-btn.some { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
+.ad-btn.stale { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.ad-btn.quiet { border-color: transparent; background: transparent; padding: 2px 4px; opacity: .55; }
+.ad-btn.quiet:hover { opacity: 1; }
+.ad-btn:disabled { cursor: default; opacity: .6; }
+.ad-pop {
+  position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 1300; min-width: 220px; max-width: 300px;
+  background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .16); padding: 10px; display: flex; flex-direction: column; gap: 8px; text-align: start;
+}
+.ad-pop-h { font-size: 12px; font-weight: 700; color: var(--text, #0f172a); }
+.ad-days { display: flex; flex-wrap: wrap; gap: 5px; }
+.ad-days button {
+  min-width: 34px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border, #e2e8f0); background: var(--surface, #fff);
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text-muted, #64748b); cursor: pointer;
+}
+.ad-days button.on { background: var(--primary, #2563eb); border-color: var(--primary, #2563eb); color: #fff; }
+.ad-days button.stale { border-style: dashed; border-color: #f59e0b; }
+.ad-days button.stale.on { background: #f59e0b; border-color: #f59e0b; }
+.ad-every { display: flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.ad-hint, .ad-empty { font-size: 11px; color: var(--text-faint, #94a3b8); line-height: 1.4; }
+.ad-extra { border-top: 1px solid var(--border, #e2e8f0); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+
+/* ---- reassign after the group's days changed ---- */
+.ad-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .4); display: grid; place-items: center; z-index: 1200; padding: 16px; }
+.ad-dialog { background: var(--surface, #fff); border-radius: 14px; width: min(560px, 100%); max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(15, 23, 42, .25); }
+.ad-dialog-h { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; font-size: 15px; }
+.ad-x { border: none; background: none; cursor: pointer; color: var(--text-muted, #64748b); padding: 4px; border-radius: 6px; }
+.ad-x:hover { background: var(--surface-hover, #f1f5f9); }
+.ad-dialog-p { margin: 0 16px 10px; font-size: 13px; color: var(--text-muted, #64748b); line-height: 1.5; }
+.ad-rows { overflow: auto; padding: 0 16px; display: flex; flex-direction: column; gap: 6px; }
+.ad-row { display: grid; grid-template-columns: minmax(90px, 1fr) auto; grid-template-areas: "name days" "was every"; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; }
+.ad-row .ad-name { grid-area: name; font-weight: 700; font-size: 13.5px; }
+.ad-row .ad-was { grid-area: was; color: #92400e; font-size: 11.5px; }
+.ad-row .ad-days { grid-area: days; justify-self: end; }
+.ad-row .ad-every { grid-area: every; justify-self: end; font-size: 12px; }
+.ad-error { margin: 8px 16px 0; color: #b91c1c; font-size: 12.5px; font-weight: 600; }
+.ad-dialog-f { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 14px; }
+.ad-btn2 { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border, #e2e8f0); background: var(--surface, #fff); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ad-btn2.primary { background: var(--primary, #2563eb); border-color: var(--primary, #2563eb); color: #fff; }
+.ad-btn2:disabled { opacity: .6; cursor: default; }

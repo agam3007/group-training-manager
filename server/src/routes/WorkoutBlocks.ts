@@ -2,6 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "crypto";
 import { listDocs, getDoc, upsertDoc, deleteDoc } from "../db";
 import { logger } from "../utils/logger";
+import { renameBlockInUpcomingSessions } from "../services/blockRenameService";
 
 const router = Router();
 const KINDS = ["warmup", "technique", "main", "cooldown", "other"];
@@ -43,6 +44,11 @@ router.put("/:id", async (req, res) => {
   if (!existing) return res.status(404).json({ message: "Block not found" });
   const block = clean({ ...existing, ...req.body }, req.params.id, existing.createdAt);
   await upsertDoc("workout_blocks", block.id, block);
+  // a new name reaches the block's copies in sessions that have not ended yet
+  if (block.name !== existing.name) {
+    const n = await renameBlockInUpcomingSessions(block.id, block.name);
+    if (n) logger.info(`Block ${block.id} renamed in ${n} upcoming session(s)`);
+  }
   res.json(block);
 });
 

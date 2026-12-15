@@ -11,6 +11,10 @@ import { getSessionReport, removeSessionReport, setSessionReport } from "@/api/s
 import { createNote, getNotesByTarget, updateNote } from "@/api/notes";
 import { useLang } from "@/i18n/LanguageContext";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
+import CameAnyway from "./CameAnyway";
+import { getGroup } from "@/api/group";
+import { getSessionSplit } from "@/api/sessions";
+import { comesTo } from "@/components/groups/AttendDays/attendDays";
 import "./AttendanceSession.css";
 
 // null = not marked yet. Only marked athletes are saved.
@@ -35,6 +39,8 @@ export default function AttendanceSession({ event, onClose }: Props) {
   const { t } = useLang();
 
   const [athletes, setAthletes] = useState<Athlete[]>([]);
+  // members not expected today (they come on other days): listed below, "came anyway" adds them
+  const [others, setOthers] = useState<Athlete[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [reasons, setReasons] = useState<Record<string, AttendanceReason | undefined>>({});
   const [execution, setExecution] = useState<ExecutionStatus | null>(null);
@@ -61,7 +67,11 @@ export default function AttendanceSession({ event, onClose }: Props) {
     (async () => {
       try {
         const links: { athleteId: string }[] = event.groupId ? await getAthleteGroupsByGroupId(event.groupId) : [];
-        setAthletes(await Promise.all(links.map((l) => getAthlete(l.athleteId))));
+        const loaded: Athlete[] = await Promise.all(links.map((l) => getAthlete(l.athleteId)));
+        // the athletes' days and this session's one-time changes are secondary: without them everyone is listed
+        const [group, split] = event.groupId
+          ? await Promise.all([getGroup(event.groupId).catch(() => null), getSessionSplit(event.id).catch(() => null)])
+          : [null, null];
 
         // Re-opening a saved session: show what was already recorded
         const [existing, notes, report] = await Promise.all([
@@ -72,6 +82,10 @@ export default function AttendanceSession({ event, onClose }: Props) {
         setExecution(report?.status ?? null);
         setHadReport(!!report);
         setMarks(Object.fromEntries(existing.map((a) => [a.athleteId, a.status])));
+        const markedIds = new Set(existing.map((a) => a.athleteId));
+        const expected = (a: Athlete) => markedIds.has(a.id) || !group?.id || comesTo(group, split, a.id, { id: event.id, startTime: new Date(event.startTime).toISOString() });
+        setAthletes(loaded.filter(expected));
+        setOthers(loaded.filter((a) => !expected(a)));
         setReasons(Object.fromEntries(existing.filter((a) => a.reason).map((a) => [a.athleteId, a.reason])));
 
         savedNotes.current = {
@@ -87,7 +101,7 @@ export default function AttendanceSession({ event, onClose }: Props) {
         setLoading(false);
       }
     })();
-  }, [event.id, event.groupId]);
+  }, [event.id, event.groupId, event.startTime]);
 
   // Esc closes the popup
   useEffect(() => {
@@ -291,6 +305,14 @@ export default function AttendanceSession({ event, onClose }: Props) {
                   );
                 })}
               </div>
+              <CameAnyway
+                others={others}
+                onAdd={(a) => {
+                  setOthers((o) => o.filter((x) => x.id !== a.id));
+                  setAthletes((list) => [...list, a]);
+                  setMarks((m) => ({ ...m, [a.id]: "ATTENDED" }));
+                }}
+              />
             </section>
 
             <section className="as-session">

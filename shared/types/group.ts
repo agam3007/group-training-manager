@@ -51,6 +51,12 @@ export interface Group {
   /** splits of the group into levels (per sport); see split.ts */
   divisions?: Division[];
 
+  /**
+   * athleteId → the weekdays (0 = Sunday) the athlete trains with the group, for those who do not come to every session
+   * (e.g. once a week). Missing or empty = every session. A session can change it once (SessionSplit.attend).
+   */
+  attendDays?: Record<string, number[]>;
+
   /** the pool the group usually trains in (a Facility id) */
   facilityId?: string;
 }

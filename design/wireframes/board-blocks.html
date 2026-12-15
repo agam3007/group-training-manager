@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Board — build workouts from blocks</title>
+<style>
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-hover:#F1F5F9;--border:#CBD5E1;--border-soft:#E2E8F0;--overlay:rgba(15,23,42,.4);--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-dim:rgba(37,99,235,.08);--shadow-lg:0 8px 32px rgba(15,23,42,.12);--side:#1f5fbf;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+  button,input,select,textarea{font:inherit;}
+  .demo-bar{padding:8px 24px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:11.5px;color:#92400E;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .demo-bar button{border:1px solid #FCD34D;background:#FFF;border-radius:8px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;color:#92400E;}
+
+  .app{display:flex;min-height:calc(100vh - 34px);}
+  .nav{width:64px;background:var(--side);flex:none;}
+  .page{flex:1;display:flex;flex-direction:column;padding:14px 18px;gap:10px;min-width:0;}
+
+  /* toolbar: fewer buttons, week actions in ⋯ */
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bar h1{font-size:18px;font-weight:900;margin-inline-end:8px;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#FFF;}
+  .btn.icon{padding:7px 9px;}
+  .sel{padding:7px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:12.5px;font-weight:800;color:var(--text);}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+  .seg button{border:none;background:var(--surface);padding:7px 10px;font-size:12px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .seg button.on{background:var(--accent-dim);color:var(--accent);}
+  .grow{flex:1;}
+  .week{font-size:13px;font-weight:800;color:var(--text);padding:0 4px;}
+  .rel{position:relative;}
+  .menu{position:absolute;top:calc(100% + 4px);inset-inline-end:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:4px;font-size:12.5px;font-weight:700;min-width:180px;z-index:20;}
+  .menu div{padding:8px 10px;border-radius:7px;cursor:pointer;}
+  .menu div:hover{background:var(--surface-hover);}
+  .hint{font-size:11.5px;color:var(--text-faint);font-weight:700;}
+
+  .body{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;flex:1;min-height:0;}
+
+  /* week as day columns (cards view) */
+  .days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-content:start;}
+  .day{display:flex;flex-direction:column;gap:6px;}
+  .dh{font-size:12px;font-weight:800;color:var(--text-muted);padding:2px 4px;}
+  .dh.today{color:var(--accent);}
+  .ses{border:1px solid var(--border);border-inline-start:4px solid var(--c);border-radius:10px;background:var(--surface);padding:7px 8px;cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:box-shadow .1s;}
+  .ses:hover{box-shadow:0 0 0 1.5px var(--c);}
+  .ses.over{box-shadow:0 0 0 2px var(--accent);background:#F5F9FF;}
+  .ses .tm{font-size:11px;font-weight:800;color:var(--text-muted);direction:ltr;text-align:right;}
+  .ses .gn{font-size:12.5px;font-weight:800;}
+  .ses .parts{display:flex;flex-wrap:wrap;gap:3px;}
+  .pchip{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:6px;}
+  .ses .tot{font-size:10.5px;color:var(--text-faint);font-weight:800;}
+  .ses .drop{border:1.5px dashed var(--border);border-radius:8px;padding:6px;font-size:10.5px;font-weight:800;color:var(--text-faint);text-align:center;}
+  .ses.over .drop{border-color:var(--accent);color:var(--accent);}
+  .k-wu{background:#DCFCE7;color:#166534;} .k-tech{background:#E0F2FE;color:#075985;} .k-main{background:#FEF3C7;color:#92400E;} .k-cd{background:#F1F5F9;color:#475569;}
+
+  /* side panel: blocks (default) | workouts */
+  .side{border:1px solid var(--border);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;overflow:hidden;align-self:start;max-height:calc(100vh - 120px);}
+  .tabs{display:flex;background:var(--surface-hover);border-bottom:1px solid var(--border);}
+  .tabs button{flex:1;border:none;background:transparent;padding:10px;font-size:12.5px;font-weight:800;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;}
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent);background:var(--surface);}
+  .pane{padding:10px;display:flex;flex-direction:column;gap:7px;overflow:auto;}
+  .pane[hidden]{display:none;}
+  .search{padding:7px 10px;border:1px solid var(--border);border-radius:10px;font-size:12.5px;font-weight:700;}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;}
+  .chip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .chip.on{background:var(--accent-dim);color:var(--accent);border-color:var(--accent);}
+  .tip{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-dim);border-radius:8px;padding:7px 9px;line-height:1.5;}
+  .blk{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--border);border-radius:10px;cursor:grab;background:var(--surface);}
+  .blk:hover{border-color:var(--accent);}
+  .blk .t{display:flex;flex-direction:column;min-width:0;}
+  .blk .t b{font-size:12.5px;}
+  .blk .t span{font-size:10.5px;color:var(--text-faint);font-weight:700;}
+  .blk .grip{margin-inline-start:auto;color:var(--text-faint);letter-spacing:-2px;}
+
+  /* session dialog: workout first, the rest folded */
+  .overlay{position:fixed;inset:0;background:var(--overlay);display:flex;align-items:flex-start;justify-content:center;padding-top:60px;z-index:30;}
+  .overlay[hidden]{display:none;}
+  .dlg{width:min(100%,560px);background:var(--surface);border-radius:16px;box-shadow:var(--shadow-lg);padding:16px 18px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 90px);overflow:auto;}
+  .dlg-head{display:flex;align-items:center;gap:8px;}
+  .dlg-head b{font-size:15px;}
+  .dlg-head small{font-size:12px;color:var(--text-muted);font-weight:700;}
+  .x{margin-inline-start:auto;border:none;background:none;font-size:17px;color:var(--text-faint);cursor:pointer;}
+  .sec-title{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:900;}
+  .sec-title .sum{font-size:11.5px;color:var(--text-faint);font-weight:800;}
+  .sec-title .link{margin-inline-start:auto;}
+  .link{border:none;background:none;color:var(--accent);font-size:12px;font-weight:800;cursor:pointer;}
+  .plist{display:flex;flex-direction:column;gap:5px;}
+  .prow{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--border);border-radius:10px;font-size:12.5px;font-weight:700;}
+  .prow .m{margin-inline-start:auto;font-size:11px;color:var(--text-faint);font-weight:800;}
+  .prow .grip{color:var(--text-faint);letter-spacing:-2px;cursor:grab;}
+  .prow button{border:none;background:none;color:var(--text-faint);cursor:pointer;font-size:13px;}
+  .addrow{position:relative;}
+  .addrow input{width:100%;padding:8px 10px;border:1.5px dashed var(--border);border-radius:10px;font-size:12.5px;font-weight:700;}
+  .addrow input:focus{outline:none;border-style:solid;border-color:var(--accent);}
+  .sugg{position:absolute;top:calc(100% + 3px);inset-inline:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:4px;z-index:5;}
+  .sugg div{display:flex;gap:7px;align-items:center;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:12.5px;font-weight:700;}
+  .sugg div:hover{background:var(--surface-hover);}
+  .sugg small{margin-inline-start:auto;color:var(--text-faint);font-weight:800;font-size:11px;}
+  .when{border:1px solid transparent;background:none;border-radius:8px;padding:3px 7px;font-size:12.5px;font-weight:700;color:var(--text-muted);cursor:pointer;}
+  .when:hover{border-color:var(--border);background:var(--surface-hover);color:var(--text);}
+  .when .pen{font-size:11px;color:var(--text-faint);}
+  .when.on{border-color:var(--accent);color:var(--accent);background:var(--accent-dim);}
+  .when-edit{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:var(--accent-dim);margin-top:-4px;}
+  .when-edit input{padding:4px 6px;border:1px solid var(--accent);border-radius:8px;font-size:12px;font-weight:700;}
+  .head-end{margin-inline-start:auto;display:flex;align-items:center;gap:2px;}
+  .head-end .x{margin:0;}
+  .icon-btn{border:none;background:none;font-size:16px;color:var(--text-faint);cursor:pointer;padding:3px 7px;border-radius:8px;}
+  .icon-btn.danger:hover{color:#DC2626;background:#FEF2F2;}
+  .pop{position:absolute;top:calc(100% + 6px);inset-inline-end:0;width:260px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg);padding:12px;z-index:10;display:flex;flex-direction:column;gap:8px;}
+  .pop b{font-size:13px;}
+  .pop p{font-size:11.5px;color:var(--text-muted);font-weight:600;line-height:1.6;}
+  .pop input{padding:7px 9px;border:1px solid var(--border);border-radius:8px;font-size:12px;font-weight:700;}
+  .pop-actions{display:flex;align-items:center;gap:10px;}
+  .btn.sm{padding:5px 10px;font-size:12px;}
+  .btn.danger{background:#DC2626;border-color:#DC2626;color:#FFF;}
+  .link.muted{color:var(--text-muted);}
+  .prow{cursor:pointer;}
+  .prow .own{font-size:10.5px;font-weight:800;color:var(--accent);background:var(--accent-dim);padding:1px 6px;border-radius:6px;}
+  .pwrap.open .prow{border-color:var(--accent);border-radius:10px 10px 0 0;}
+  .ptext{display:block;width:100%;min-height:80px;border:1px solid var(--accent);border-top:none;padding:8px 10px;font-size:12.5px;font-weight:600;line-height:1.7;resize:vertical;}
+  .ptext:focus{outline:none;}
+  .pfoot{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-faint);font-weight:700;padding:4px 2px 0;}
+  .pfoot .link{margin-inline-start:auto;}
+  .addline{display:flex;gap:8px;align-items:flex-start;}
+  .addline .addrow{flex:1;}
+  .writebox{border:1.5px solid var(--accent);border-radius:10px;overflow:hidden;}
+  .writebox textarea{display:block;width:100%;min-height:110px;border:none;padding:10px 12px;font-size:12.5px;font-weight:600;line-height:1.7;resize:vertical;}
+  .writebox textarea:focus{outline:none;}
+  .wfoot{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-hover);}
+  .wfoot label{font-size:12px;font-weight:700;color:var(--text-muted);display:flex;gap:6px;align-items:center;margin-inline-end:auto;}
+  .lv-tabs{display:flex;gap:6px;flex-wrap:wrap;}
+  .lv{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .lv i{width:8px;height:8px;border-radius:50%;background:var(--c);}
+  .lv small{font-size:10.5px;color:var(--text-faint);font-weight:800;}
+  .lv.on{border-color:var(--accent);background:var(--accent-dim);color:var(--accent);}
+  .lv-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800;color:var(--text-muted);}
+  .seg2{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;}
+  .seg2 button{border:none;background:var(--surface);padding:5px 10px;font-size:12px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .seg2 button.on{background:var(--accent);color:#FFF;}
+  .pct input{width:56px;padding:4px 6px;border:1px solid var(--border);border-radius:8px;font-weight:800;}
+  .lanes{margin-inline-start:auto;color:var(--text-faint);cursor:pointer;}
+  .lv-hint{font-size:11.5px;font-weight:700;color:var(--text-faint);margin-top:-4px;}
+  .plist.ro .prow{background:var(--surface-hover);cursor:default;color:var(--text-muted);}
+  .lvnote{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;color:var(--text-muted);}
+  .lvnote i{width:7px;height:7px;border-radius:50%;background:var(--c);}
+  .empty-w{border:1.5px dashed var(--border);border-radius:10px;padding:14px;text-align:center;font-size:12px;font-weight:700;color:var(--text-muted);line-height:1.6;}
+  .fold{border:1px solid var(--border);border-radius:10px;}
+  .fold summary{list-style:none;cursor:pointer;padding:9px 12px;font-size:12.5px;font-weight:800;display:flex;gap:8px;align-items:center;}
+  .fold summary::-webkit-details-marker{display:none;}
+  .fold summary::after{content:"›";margin-inline-start:auto;color:var(--text-faint);transform:rotate(90deg);}
+  .fold[open] summary::after{transform:rotate(-90deg);}
+  .fold summary small{color:var(--text-faint);font-weight:800;}
+  .fold .in{padding:0 12px 10px;font-size:12px;color:var(--text-muted);font-weight:600;line-height:1.7;}
+  .actions{display:flex;gap:8px;}
+
+  .notes{max-width:1100px;margin:18px auto 40px;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:12px;font-size:12.5px;line-height:1.85;font-weight:600;color:var(--text-muted);}
+  .notes b{color:var(--text);}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  WIREFRAME — לוח אימונים: בונים אימון מבלוקים ישירות בלוח. נסו: גררו בלוק מהפאנל על אימון · לחצו על אימון לפתיחת החלון
+  <button onclick="openDlg('s2')">פתח חלון אימון</button>
+  <button onclick="reset()">איפוס</button>
+</div>
+
+<div class="app">
+  <div class="nav"></div>
+  <div class="page">
+
+    <div class="bar">
+      <h1>לוח אימונים</h1>
+      <select class="sel"><option>דגיגונים</option><option>כל הקבוצות</option></select>
+      <button class="btn icon" title="סינון (מאמן, ספורטאי, ענף)">⚲</button>
+      <div class="seg"><button>שעות</button><button class="on">כרטיסים</button></div>
+      <div class="grow"></div>
+      <button class="btn icon">›</button><span class="week">14–19.12</span><button class="btn icon">‹</button>
+      <button class="btn">השבוע</button>
+      <button class="btn primary">פרסום</button>
+      <div class="rel">
+        <button class="btn icon" onclick="toggleMenu(event)" title="עוד">⋯</button>
+        <div class="menu" id="weekMenu" hidden>
+          <div>העתקת שבוע</div><div>ייצוא שבוע (וואטסאפ / הדפסה)</div><div>אירוע חדש</div><div>עריכת לו"ז קבוע</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="days" id="days"></div>
+
+      <aside class="side">
+        <div class="tabs">
+          <button class="on" id="tB" onclick="tab(0)">בלוקים</button>
+          <button id="tW" onclick="tab(1)">אימונים שמורים</button>
+        </div>
+        <div class="pane" id="pB">
+          <div class="tip">גררו בלוק על אימון בלוח: הוא נוסף לאימון במקום הנכון (חימום בהתחלה, שחרור בסוף).</div>
+          <input class="search" placeholder="🔍 חיפוש בלוק...">
+          <div class="chips"><button class="chip on">הכל</button><button class="chip">חימום</button><button class="chip">טכניקה</button><button class="chip">עיקרי</button><button class="chip">שחרור</button></div>
+          <div id="blkList" style="display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+        <div class="pane" id="pW" hidden>
+          <div class="tip">גררו אימון שמור על אימון בלוח כדי לשבץ אותו.</div>
+          <input class="search" placeholder="🔍 חיפוש אימון...">
+          <div class="blk"><div class="t"><b>טכניקה — חתירה ונשימה</b><span>1.1 ק"מ · 45 דק' · ★ 4.5</span></div><span class="grip">⋮⋮</span></div>
+          <div class="blk"><div class="t"><b>סבולת 2 ק"מ</b><span>2.0 ק"מ · 55 דק'</span></div><span class="grip">⋮⋮</span></div>
+          <div class="blk"><div class="t"><b>מבחן 100 חתירה</b><span>0.9 ק"מ · 40 דק'</span></div><span class="grip">⋮⋮</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- session dialog -->
+<div class="overlay" id="ov" hidden onclick="if(event.target===this)closeDlg()">
+  <div class="dlg" id="dlg"></div>
+</div>
+
+<div class="notes">
+  <b>מה משתנה בלוח:</b><br>
+  1. <b>בלוקים בלוח עצמו:</b> הפאנל בצד נפתח בלשונית "בלוקים" (חיפוש + סוג), ולידה "אימונים שמורים". גוררים בלוק על אימון והוא נוסף לאימון. כך בונים אימון שלם בלי לפתוח אף חלון. גרירת אימון שמור עובדת כמו היום.<br>
+  2. <b>כל אימון בלוח מראה את החלקים שלו</b> (חימום · טכניקה · שחרור + ק"מ/דק'). אימון ריק מראה "גררו בלוקים לכאן".<br>
+  3. <b>חלון האימון שם את האימון במקום הראשון:</b> רשימת החלקים (סדר, הסרה), שדה "+ הוסף בלוק" עם חיפוש בתוך החלון, ו"פתח בעורך" למי שרוצה לכתוב או לשנות טקסט. התאמות אישיות, רמות ומסלולים מקופלים ונפתחים רק כשצריך.<br>  3א. <b>שינוי יום/שעה בכותרת:</b> לוחצים על התאריך והשעה שבראש החלון, והם הופכים לשדות. "שמור" מזיז את האימון (כמו "הזזה" של היום).<br>  3ב. <b>ביטול = כפתור ⊘ קטן בכותרת</b> עם אישור קצר וסיבה לא חובה. באימון נוסף (שלא מהלו"ז הקבוע) אותו כפתור הוא "מחיקה". אימון שבוטל או הוזז מראה בכותרת "שחזור".<br>  3ג. <b>נוכחות ומשוב מופיעים רק מרגע תחילת האימון.</b> לפני כן החלון כולו מוקדש לתכנון.<br>
+  5. <b>חלק שאינו בלוק:</b> "✎ כתוב חלק" בחלון האימון פותח שדה כתיבה באותה שפה של העורך (WU: / MAIN: / חימום...). הכותרת קובעת איפה החלק נכנס, ובלי כותרת הוא חלק עיקרי. החלק מסומן "נכתב כאן", ואפשר לסמן "לשמור גם כבלוק" או לשמור אותו כבלוק אחר כך. לחיצה על כל חלק, גם על בלוק, פותחת את הטקסט שלו לעריכה, והשינוי חל רק על האימון הזה.<br>
+  4. <b>סרגל עליון רזה יותר:</b> נשארים קבוצה, סינון, תצוגה, שבוע ופרסום. העתקת שבוע, ייצוא, אירוע חדש ועריכת לו"ז קבוע עוברים לתפריט ⋯. שורת ההסבר הקבועה מתחת לסרגל יורדת.<br>
+  6. <b>רמות (תתי-קבוצות):</b> כשלקבוצה יש רמות, מעל רשימת החלקים יש לשוניות: "כל הקבוצה" ולשונית לכל רמה (עם מספר הספורטאים ומה היא עושה). בלשונית של רמה בוחרים: <b>כמו כולם</b> (ברירת מחדל), <b>מותאם</b> (אחוז מהנפח), או <b>אימון משלהם</b>. "אימון משלהם" מתחיל מהעתק של אימון הקבוצה ונבנה בדיוק אותו דבר: בלוקים, כתיבת חלק, עריכה. המסלולים של הרמה להיום באותה שורה. גרירת בלוק על אימון בלוח נכנסת לאימון של כל הקבוצה; בכרטיס בלוח רואים איזו רמה עושה משהו אחר.<br>
+  <b>מובייל:</b> הפאנל נפתח מכפתור "+ בלוק" כחלון מלמטה; בחירת בלוק מוסיפה אותו לאימון שנבחר.
+</div>
+
+<script>
+const BLOCKS = [
+  {id:"wu1",kind:"wu",name:"חימום קבוע 400",m:400,min:8,text:"400 חתירה קל Z1\n4*50 תרגילים R:10''"},
+  {id:"wu2",kind:"wu",name:"300m IM no fly",m:300,min:6,text:"300 מעורב בלי פרפר Z1"},
+  {id:"t1",kind:"tech",name:"נשימה צידית — גלשן",m:300,min:10,text:"4*25 רגליים עם גלשן R:10''\n4*25 1/6 עם גלשן R:10'' Z2\n4*25 חתירה חץ R:10'' Z3"},
+  {id:"t2",kind:"tech",name:"סופרמן + קו גוף",m:200,min:8,text:"8*25 סופרמן רגליים R:15''"},
+  {id:"m1",kind:"main",name:"8*50 מהיר",m:400,min:10,text:"8*50 חתירה מהיר Z4 R:20''"},
+  {id:"m2",kind:"main",name:"פירמידה 100-200-100",m:400,min:9,text:"100 Z3 R:15''\n200 Z3 R:20''\n100 Z4"},
+  {id:"c1",kind:"cd",name:"שחרור 200",m:200,min:5,text:"200 קל בחירה Z1"},
+];
+let writing = false, openPart = -1;
+// the group's levels (sub-groups) for swimming; "base" = the whole group
+const LEVELS = [
+  {id:"l1", name:"מתחילים", color:"#16A34A", count:6, lanes:"1–2"},
+  {id:"l2", name:"מתקדמים", color:"#2563EB", count:8, lanes:"3–5"},
+];
+let lvl = "base";
+const MODE = {same:"כמו כולם", scaled:"מותאם", own:"אימון משלהם"};
+const varOf = (s, id) => (s.var[id] ||= {mode:"same", scale:80, parts:[]});
+/** the parts list being edited: the base workout, or a level's own workout */
+const cur = (sid) => { const s = S.find(x=>x.id===sid); if (lvl==="base") return s.parts; const v = varOf(s, lvl); return v.mode==="own" ? v.parts : s.parts; };
+function setMode(sid, mode){
+  const s = S.find(x=>x.id===sid), v = varOf(s, lvl);
+  if (mode==="own" && v.mode!=="own") v.parts = [...s.parts]; // start from a copy of the group's workout
+  v.mode = mode; openPart = -1; render(); openDlg(sid);
+}
+/** wireframe stand-in for the real parser: kind from the header, distance from the numbers */
+function quickParse(txt){
+  const t = txt.trim();
+  const kind = /^(WU|חימום)/i.test(t) ? "wu" : /^(CD|שחרור)/i.test(t) ? "cd" : /^(TECH|טכניקה)/i.test(t) ? "tech" : "main";
+  let m = 0; t.replace(/(\d+)\s*\*\s*(\d+)|(?:^|\s)(\d{2,4})(?=\s|$)/g, (_, r, d, s) => { m += r ? r * d : +s; });
+  return { kind, m, min: Math.max(1, Math.round(m / 40)) };
+}
+function saveWritten(sid){
+  const txt = document.getElementById("wtext").value; if (!txt.trim()) return;
+  const p = quickParse(txt), id = "w" + Date.now();
+  const first = txt.trim().split("\n")[0].replace(/^(WU|MAIN|CD|TECH|חימום|עיקרי|שחרור|טכניקה)\s*:?\s*/i, "");
+  BLOCKS.push({ id, custom: true, name: first || "חלק חדש", text: txt, ...p });
+  writing = false; addTo(sid, id);
+}
+const KIND = {wu:["חימום","k-wu"],tech:["טכניקה","k-tech"],main:["עיקרי","k-main"],cd:["שחרור","k-cd"]};
+const DAYS = ["ראשון 14.12","שני 15.12","שלישי 16.12","רביעי 17.12","חמישי 18.12","שישי 19.12"];
+let S;
+function reset(){
+  S = [
+    {id:"s1",day:0,tm:"17:00–18:00",g:"דגיגונים",c:"#2563EB",parts:["wu1","t1","m1","c1"],var:{l1:{mode:"own",scale:80,parts:["wu1","t2","c1"]}}},
+    {id:"s2",day:1,tm:"17:00–18:00",g:"דגיגונים",c:"#2563EB",parts:[],var:{}},
+    {id:"s3",day:2,tm:"16:00–17:00",g:"דגיגונים",c:"#2563EB",parts:["wu2","t2"],var:{}},
+    {id:"s4",day:3,tm:"17:00–18:00",g:"דגיגונים",c:"#2563EB",parts:[],var:{}},
+    {id:"s5",day:4,tm:"16:30–17:30",g:"דגיגונים",c:"#2563EB",parts:[],var:{}},
+  ];
+  lvl = "base"; closeDlg(); render();
+}
+const B = id => BLOCKS.find(b=>b.id===id);
+function addTo(sid, bid){
+  const s = S.find(x=>x.id===sid), b = B(bid);
+  const list = document.getElementById("ov").hidden ? s.parts : cur(sid);
+  let i = list.length;
+  if (b.kind==="wu") i = list.filter(p=>B(p).kind==="wu").length;
+  else if (b.kind!=="cd"){ const c = list.findIndex(p=>B(p).kind==="cd"); if(c>=0) i=c; }
+  list.splice(i,0,bid); render(); if(!document.getElementById("ov").hidden) openDlg(sid);
+}
+const totOf = (list, v) => { const f = v && v.mode==="scaled" ? v.scale/100 : 1; const m=list.reduce((a,p)=>a+B(p).m,0)*f, n=list.reduce((a,p)=>a+B(p).min,0)*f; return `${(m/1000).toFixed(1)} ק"מ · ${Math.round(n)} דק'`; };
+const tot = s => { const m=s.parts.reduce((a,p)=>a+B(p).m,0), n=s.parts.reduce((a,p)=>a+B(p).min,0); return `${(m/1000).toFixed(1)} ק"מ · ${n} דק'`; };
+
+function render(){
+  document.getElementById("days").innerHTML = DAYS.map((d,di)=>`
+    <div class="day"><div class="dh${di===1?" today":""}">${d}${di===1?" · היום":""}</div>
+    ${S.filter(s=>s.day===di).map(s=>`
+      <div class="ses" style="--c:${s.c}" onclick="openDlg('${s.id}')"
+        ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
+        ondrop="event.preventDefault();this.classList.remove('over');addTo('${s.id}',event.dataTransfer.getData('blk'))">
+        <span class="tm">${s.tm}</span><span class="gn">${s.g}</span>
+        ${s.parts.length ? `<div class="parts">${s.parts.map(p=>`<span class="pchip ${KIND[B(p).kind][1]}">${B(p).name}</span>`).join("")}</div><span class="tot">${tot(s)}</span>`
+          : `<div class="drop">גררו בלוקים לכאן</div>`}
+        ${LEVELS.filter(l=>s.var[l.id] && s.var[l.id].mode!=="same").map(l=>`<span class="lvnote" style="--c:${l.color}"><i></i>${l.name}: ${s.var[l.id].mode==="own"?"אימון משלהם":s.var[l.id].scale+"%"}</span>`).join("")}
+      </div>`).join("")}
+    </div>`).join("");
+  document.getElementById("blkList").innerHTML = BLOCKS.filter(b=>!b.custom).map(b=>`
+    <div class="blk" draggable="true" ondragstart="event.dataTransfer.setData('blk','${b.id}')">
+      <span class="pchip ${KIND[b.kind][1]}">${KIND[b.kind][0]}</span>
+      <div class="t"><b>${b.name}</b><span>${b.m} מ' · ${b.min} דק'</span></div><span class="grip">⋮⋮</span>
+    </div>`).join("");
+}
+
+let whenEdit = false, cancelAsk = false;
+function openDlg(sid){
+  const s = S.find(x=>x.id===sid);
+  const past = s.day < 1; // wireframe "now" = Monday 15.12 17:00: attendance + feedback only once the session has started
+  const L = LEVELS.find(l=>l.id===lvl);
+  const v = L ? varOf(s, lvl) : null;
+  const editable = !v || v.mode==="own";
+  const P = editable && v ? v.parts : s.parts;
+  const meta = (p) => v && v.mode==="scaled" ? `${Math.round(B(p).m*v.scale/100)} מ' · ${Math.round(B(p).min*v.scale/100)} דק'` : `${B(p).m} מ' · ${B(p).min} דק'`;
+  document.getElementById("dlg").innerHTML = `
+    <div class="dlg-head">
+      <b>${s.g}</b>
+      <button class="when${whenEdit?" on":""}" title="לחצו לשינוי יום או שעה" onclick="whenEdit=!whenEdit;cancelAsk=false;openDlg('${sid}')">${DAYS[s.day].split(" ")[0]} ${DAYS[s.day].split(" ")[1]} · <bdi dir="ltr">${s.tm}</bdi> <span class="pen">✎</span></button>
+      <span class="head-end">
+        <span class="rel">
+          <button class="icon-btn danger" title="ביטול האימון" onclick="event.stopPropagation();cancelAsk=!cancelAsk;whenEdit=false;openDlg('${sid}')">⊘</button>
+          ${cancelAsk ? `
+            <div class="pop" onclick="event.stopPropagation()">
+              <b>לבטל את האימון הזה?</b>
+              <p>הוא יישאר בלוח מסומן "בוטל", והספורטאים יראו את זה. אפשר לשחזר.</p>
+              <input placeholder="סיבה (לא חובה)">
+              <div class="pop-actions"><button class="btn danger sm" onclick="cancelAsk=false;closeDlg()">בטל אימון</button><button class="link muted" onclick="cancelAsk=false;openDlg('${sid}')">חזרה</button></div>
+            </div>` : ""}
+        </span>
+        <button class="x" onclick="closeDlg()">✕</button>
+      </span>
+    </div>
+    ${whenEdit ? `
+      <div class="when-edit">
+        <input type="date" value="2026-12-${String(14 + s.day).padStart(2,"0")}">
+        <input type="time" value="${s.tm.split("–")[0]}"><span>–</span><input type="time" value="${s.tm.split("–")[1]}">
+        <button class="btn primary sm" onclick="whenEdit=false;openDlg('${sid}')">הזז</button>
+        <button class="link muted" onclick="whenEdit=false;openDlg('${sid}')">ביטול</button>
+      </div>` : ""}
+    <div class="sec-title">האימון ${P.length?`<span class="sum">${totOf(P, v)}</span>`:""}<button class="link">פתח בעורך ✎</button></div>
+    <div class="lv-tabs" role="tablist">
+      <button class="lv${lvl==="base"?" on":""}" onclick="lvl='base';openPart=-1;writing=false;openDlg('${sid}')">כל הקבוצה <small>14</small></button>
+      ${LEVELS.map(l=>`<button class="lv${lvl===l.id?" on":""}" style="--c:${l.color}" onclick="lvl='${l.id}';openPart=-1;writing=false;openDlg('${sid}')"><i></i>${l.name} <small>${l.count} · ${varOf(s,l.id).mode==="scaled"?varOf(s,l.id).scale+"%":MODE[varOf(s,l.id).mode]}</small></button>`).join("")}
+    </div>
+    ${L ? `
+      <div class="lv-mode">
+        <span>מה ${L.name} עושים:</span>
+        <div class="seg2">${Object.entries(MODE).map(([k,n])=>`<button class="${v.mode===k?"on":""}" onclick="setMode('${sid}','${k}')">${n}</button>`).join("")}</div>
+        ${v.mode==="scaled" ? `<label class="pct"><input type="number" value="${v.scale}" step="5" onchange="varOf(S.find(x=>x.id==='${sid}'),'${lvl}').scale=+this.value;openDlg('${sid}')">%</label>` : ""}
+        <span class="lanes" title="מסלולים להיום (לחיצה לשינוי)">מסלולים ${L.lanes} ✎</span>
+      </div>
+      <div class="lv-hint">${v.mode==="same" ? `${L.name} עושים את האימון של כל הקבוצה.` : v.mode==="scaled" ? `האימון של כל הקבוצה, ב-${v.scale}% מהנפח.` : `אימון נפרד ל${L.name}. התחלנו מהעתק של אימון הקבוצה: מוסיפים, מסירים ומשנים כרגיל.`}</div>` : ""}
+    ${P.length ? `<div class="plist${editable?"":" ro"}">${P.map((p,i)=>`
+      <div class="pwrap${openPart===i?" open":""}">
+      <div class="prow" onclick="${editable?`openPart=openPart===${i}?-1:${i};openDlg('${sid}')`:""}" title="לחצו לראות ולערוך"><span class="grip">⋮⋮</span><span class="pchip ${KIND[B(p).kind][1]}">${KIND[B(p).kind][0]}</span>${B(p).name}${B(p).custom?`<span class="own">נכתב כאן</span>`:""}<span class="m">${meta(p)}</span>
+      ${editable?`<button title="הסר" onclick="event.stopPropagation();openPart=-1;cur('${sid}').splice(${i},1);render();openDlg('${sid}')">✕</button>`:""}</div>
+      ${openPart===i?`<textarea class="ptext">${B(p).text}</textarea><div class="pfoot"><span>שינוי כאן חל רק על האימון הזה${B(p).custom?"":" (הבלוק בספרייה לא משתנה)"}</span>${B(p).custom?`<button class="link">שמור כבלוק</button>`:""}</div>`:""}
+      </div>`).join("")}</div>`
+      : `<div class="empty-w">עדיין אין אימון. הוסיפו בלוקים, כתבו חלק משלכם<br>או בחרו <button class="link">אימון שמור</button>.</div>`}
+    ${!editable ? "" : writing ? `
+      <div class="writebox">
+        <textarea id="wtext" autofocus placeholder="כתבו כמו בעורך, למשל:&#10;MAIN:&#10;6*100 חתירה Z3 R:20''&#10;&#10;כותרת (חימום / MAIN / שחרור) קובעת איפה החלק נכנס. בלי כותרת = חלק עיקרי."></textarea>
+        <div class="wfoot"><label><input type="checkbox"> לשמור גם כבלוק לשימוש חוזר</label><button class="btn" onclick="writing=false;openDlg('${sid}')">ביטול</button><button class="btn primary" onclick="saveWritten('${sid}')">הוסף לאימון</button></div>
+      </div>` : `
+    <div class="addline">
+      <div class="addrow"><input placeholder="+ הוסף בלוק (הקלידו לחיפוש)" onfocus="sugg('${sid}',true)" onblur="setTimeout(()=>sugg('${sid}',false),150)"><div class="sugg" id="sugg" hidden></div></div>
+      <button class="btn" onclick="writing=true;openPart=-1;openDlg('${sid}')">✎ כתוב חלק</button>
+    </div>`}
+    <details class="fold"><summary>מי באיזו רמה היום, והתאמות אישיות <small>אין שינויים</small></summary><div class="in">העברת ספורטאי לרמה אחרת לאימון הזה (עם "הפוך לקבוע"), ובריכה אחרת להיום. התאמה אישית לספורטאי בודד (אחוז או אימון משלו) נשארת כאן, כמו היום.</div></details>
+    ${past ? `<details class="fold"><summary>משוב אחרי האימון</summary><div class="in">משוב המאמן ו-RPE של הספורטאים.</div></details>` : ""}
+    <div class="actions"><button class="btn primary" onclick="closeDlg()">סיום</button>${past ? `<button class="btn">נוכחות</button>` : ""}</div>`;
+  document.getElementById("ov").hidden = false;
+}
+function sugg(sid, on){
+  const el = document.getElementById("sugg"); if(!el) return;
+  el.hidden = !on;
+  el.innerHTML = BLOCKS.filter(b=>!b.custom).map(b=>`<div onmousedown="addTo('${sid}','${b.id}')"><span class="pchip ${KIND[b.kind][1]}">${KIND[b.kind][0]}</span>${b.name}<small>${b.m} מ' · ${b.min} דק'</small></div>`).join("");
+}
+function closeDlg(){ whenEdit = false; cancelAsk = false; document.getElementById("ov").hidden = true; }
+function tab(w){ tB.classList.toggle("on",!w); tW.classList.toggle("on",!!w); pB.hidden=!!w; pW.hidden=!w; }
+function toggleMenu(e){ e.stopPropagation(); weekMenu.hidden = !weekMenu.hidden; }
+document.addEventListener("click", ()=>{ weekMenu.hidden = true; });
+reset();
+const q = new URLSearchParams(location.search);
+if (q.get("write")) writing = true;
+if (q.get("when")) whenEdit = true;
+if (q.get("cancel")) cancelAsk = true;
+if (q.get("open")) openPart = +q.get("open");
+if (q.get("custom")) { S[0].parts.splice(3, 0, "cx"); BLOCKS.push({id:"cx",custom:true,kind:"main",name:"6*100 חתירה Z3",m:600,min:15,text:"MAIN:\n6*100 חתירה Z3 R:20''"}); render(); }
+if (q.get("lvl")) lvl = q.get("lvl");
+if (q.get("dlg")) openDlg(q.get("dlg"));
+</script>
+</body>
+</html>

@@ -61,7 +61,7 @@
 /* blocks: drag a card onto a folder, or pick one from the folder button */
 .lb-folder.drop { background: var(--accent-dim); color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .lb-drag-hint { margin: 6px 4px 0; font-size: 11px; }
-.lb-block-card, .lb-drag { cursor: grab; }
+.lb-block-card, .lb-drag { cursor: pointer; }
 .lb-block-card:active, .lb-drag:active { cursor: grabbing; }
 .lb-card-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .lb-move { position: relative; display: inline-flex; }

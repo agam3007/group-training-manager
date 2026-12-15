@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { CalendarClock, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2, X, XCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Ban, CalendarClock, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type { Group, SessionOccurrence, Training } from "@/shared/types";
-import { cancelSession, createExtraSession, moveSession, removeSessionException, setSessionWorkout } from "@/api/sessions";
+import { cancelSession, createExtraSession, moveSession, removeSessionException, setSessionWorkout, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 import WorkoutFeedback from "./WorkoutFeedback";
-import { SplitPanel } from "./SplitPanel";
+import SessionBuilder from "./SessionBuilder";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { fmtTime, fromInputs, toDateInput, toTimeInput } from "./boardUtils";
 
@@ -15,8 +15,10 @@ interface SessionDialogProps {
   onClose: () => void;
   onChanged: () => void;
   onOpenAttendance: (occ: SessionOccurrence) => void;
-  onEditWorkout: (occ: SessionOccurrence) => void;
-  onRemoveWorkout: (occ: SessionOccurrence) => void;
+  /** the full editor on one column's workout; `save` puts the result back */
+  onOpenEditor: (training: Training, save: (tr: Training) => Promise<void>) => void;
+  /** saved workouts, for the library in the window */
+  trainings: Training[];
   /** every athlete (id + name), to label the group's members */
   athletes: { id: string; name: string }[];
   onSavePlan: (occ: SessionOccurrence, athleteId: string, body: AthletePlanBody) => Promise<void>;
@@ -27,35 +29,75 @@ interface SessionDialogProps {
   group?: Group;
   /** refresh the board's data while this dialog stays open */
   onReload: () => void;
+  /** refresh the groups (lanes or a level made permanent) */
+  onGroupChanged: () => void;
+  /** the week's sessions on the board (a one-time move of an athlete to another session of the week) */
+  sessions?: SessionOccurrence[];
 }
 
-/** Details of one session + the one-time exceptions (cancel / move). The series itself never changes. */
+/** Attendance and feedback open this long before the start (the coach takes attendance poolside). */
+const STARTS_SOON_MS = 15 * 60 * 1000;
+
+/**
+ * One session: a wide window with the workout builder (a column per level, the pool lanes for a swim session) and the
+ * library on the side; the day/time editable in the header, cancel as a small header button. Notes, adaptations and
+ * feedback sit under the builder. Attendance and feedback only show once the session is about to start.
+ */
 export function SessionDialog({
   occ,
   onClose,
   onChanged,
   onOpenAttendance,
-  onEditWorkout,
-  onRemoveWorkout,
+  onOpenEditor,
+  trainings,
   athletes,
   onSavePlan,
   onRemovePlan,
   onWritePlanWorkout,
   group,
   onReload,
+  onGroupChanged,
+  sessions,
 }: SessionDialogProps) {
   const { t } = useLang();
   const start = new Date(occ.startTime);
   const end = new Date(occ.endTime);
-  const canChange = (occ.status === "regular" || occ.status === "moved") && !occ.source;
+  const started = start.getTime() - STARTS_SOON_MS <= Date.now();
+  // feedback on a session only means something once it is over
+  const ended = end.getTime() <= Date.now();
+  const live = occ.status !== "cancelled" && !occ.source;
+  /** regular and moved sessions get an exception; a one-time session is simply re-timed */
+  const canRetime = (occ.status === "regular" || occ.status === "moved" || occ.status === "extra") && !occ.source;
+  const canCancel = (occ.status === "regular" || occ.status === "moved") && !occ.source;
 
-  const [choice, setChoice] = useState<"" | "cancel" | "move">(""); // nothing preselected: a stray click must not cancel the session
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+
+  // ---- day / time, edited in the header ----
+  const [whenOpen, setWhenOpen] = useState(false);
   const [date, setDate] = useState(toDateInput(start));
   const [from, setFrom] = useState(toTimeInput(start));
   const [to, setTo] = useState(toTimeInput(end));
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const openWhen = () => {
+    setDate(toDateInput(start));
+    setFrom(toTimeInput(start));
+    setTo(toTimeInput(end));
+    setAsk(null);
+    setWhenOpen((o) => !o);
+  };
+
+  // ---- cancel (or delete a one-time session): a small confirm under the header button ----
+  const [ask, setAsk] = useState<"cancel" | "delete" | null>(null);
+  const [reason, setReason] = useState("");
+  const askRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!ask) return;
+    const onDown = (e: MouseEvent) => {
+      if (askRef.current && !askRef.current.contains(e.target as Node)) setAsk(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [ask]);
 
   // ---- personal adaptations (group sessions only) ----
   const showAdaptations = !occ.personal && occ.status !== "cancelled" && !!occ.groupId;
@@ -103,35 +145,103 @@ export function SessionDialog({
     }
   };
 
-  const apply = () =>
+  const applyMove = () =>
     run(() => {
-      if (!choice) return Promise.resolve();
-      if (choice === "cancel") return cancelSession(occ.id, note || undefined);
       const s = fromInputs(date, from);
       const e = fromInputs(date, to);
       if (e <= s) return Promise.reject(new Error("bad range"));
-      return moveSession(occ.id, s, e, note || undefined);
+      if (s.getTime() === start.getTime() && e.getTime() === end.getTime()) return Promise.resolve();
+      return occ.status === "extra" ? updateExtraSession(occ.id, s, e) : moveSession(occ.id, s, e);
     });
 
   const dayName = t(`day.full.${start.getDay()}`);
   const heading = occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName;
+  const when = (
+    <>
+      {dayName}{" "}
+      <bdi dir="ltr">
+        {start.getDate()}.{start.getMonth() + 1} · {fmtTime(occ.startTime)}–{fmtTime(occ.endTime)}
+      </bdi>
+    </>
+  );
+  const adaptCount = occ.adaptations?.length ?? 0;
+  const plan = occ.plannedTraining;
+  const hasPlan = !!plan && !!(plan.goal || plan.skills || plan.emphasis || plan.successCriteria || plan.levels?.length || plan.audience);
 
-  return (
-    <div className="bd-overlay" onMouseDown={onClose}>
-      <div className="bd-dialog" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <div className="bd-dlg-head">
-          <CalendarClock size={20} className="bd-dlg-icon" />
-          <div className="bd-dlg-title">
-            {heading} · {dayName}{" "}
-            <bdi dir="ltr">
-              {start.getDate()}.{start.getMonth() + 1} · {fmtTime(occ.startTime)}–{fmtTime(occ.endTime)}
-            </bdi>
+  const header = (
+    <div className="sd-top">
+        <div className="sd-head">
+          <div className="sd-title">
+            <b>{heading}</b>
+            {canRetime ? (
+              <button className={`sd-when${whenOpen ? " on" : ""}`} onClick={openWhen} title={t("sd.when")} aria-expanded={whenOpen}>
+                {when} <Pencil size={12} />
+              </button>
+            ) : (
+              <span className="sd-when-text">{when}</span>
+            )}
           </div>
-          <button className="bd-icon-btn" onClick={onClose} aria-label={t("board.close")}>
-            <X size={16} />
-          </button>
+          <span className="sd-head-end">
+            {(occ.status === "moved" || occ.status === "cancelled") && !occ.source && (
+              <button className="bd-btn sd-sm" disabled={busy} onClick={() => run(() => removeSessionException(occ.id))}>
+                <RotateCcw size={14} /> {t("board.restore")}
+              </button>
+            )}
+            {(canCancel || occ.status === "extra") && (
+              <span className="sd-rel" ref={askRef}>
+                <button
+                  className="bd-icon-btn sd-danger"
+                  onClick={() => {
+                    setWhenOpen(false);
+                    setAsk((a) => (a ? null : canCancel ? "cancel" : "delete"));
+                  }}
+                  title={canCancel ? t("sd.cancelSession") : t("board.deleteExtra")}
+                  aria-label={canCancel ? t("sd.cancelSession") : t("board.deleteExtra")}
+                  aria-expanded={!!ask}
+                >
+                  {canCancel ? <Ban size={16} /> : <Trash2 size={16} />}
+                </button>
+                {ask && (
+                  <div className="sd-pop" role="dialog">
+                    <b>{ask === "cancel" ? t("sd.cancelAsk") : t("sd.deleteAsk")}</b>
+                    <p>{ask === "cancel" ? t("sd.cancelDesc") : t("sd.deleteDesc")}</p>
+                    {ask === "cancel" && <input className="bd-text" autoFocus placeholder={t("sd.reason")} value={reason} onChange={(e) => setReason(e.target.value)} />}
+                    <div className="sd-pop-actions">
+                      <button
+                        className="bd-btn bd-btn-danger"
+                        disabled={busy}
+                        onClick={() => run(() => (ask === "cancel" ? cancelSession(occ.id, reason || undefined) : removeSessionException(occ.id)))}
+                      >
+                        {ask === "cancel" ? t("sd.doCancel") : t("sd.doDelete")}
+                      </button>
+                      <button className="bd-link" onClick={() => setAsk(null)}>
+                        {t("sd.back")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </span>
+            )}
+            <button className="bd-icon-btn" onClick={onClose} aria-label={t("board.close")}>
+              <X size={16} />
+            </button>
+          </span>
         </div>
 
+        {whenOpen && (
+          <div className="sd-when-edit">
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <span>–</span>
+            <input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+            <button className="bd-btn bd-btn-primary sd-sm" disabled={busy} onClick={applyMove}>
+              {t("sd.move")}
+            </button>
+            <button className="bd-link" onClick={() => setWhenOpen(false)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        )}
         <div className="bd-dlg-badges">
           {occ.status === "moved" && occ.originalStartTime && (
             <span className="bd-chip bd-chip-warn">
@@ -142,7 +252,8 @@ export function SessionDialog({
             </span>
           )}
           {occ.status === "cancelled" && <span className="bd-chip bd-chip-bad">{t("board.cancelled")}</span>}
-          {occ.sports?.map((sp) => (
+          {/* the builder already says the sport (pool / pace groups) */}
+          {!live && occ.sports?.map((sp) => (
             <span key={sp} className="bd-chip bd-chip-dim">
               {t(`dv.sport.${sp}`)}
             </span>
@@ -151,181 +262,173 @@ export function SessionDialog({
           {occ.source && <span className="bd-chip bd-chip-dim">{t("board.legacyAssignment")}</span>}
           {occ.status === "extra" && !occ.personal && <span className="bd-chip bd-chip-info">{t("board.extra")}</span>}
           {occ.done && <span className="bd-chip bd-chip-ok">{t("board.attendanceDone")}</span>}
+          {/* the builder picks the coach (and a substitute): here only the other staff of the session */}
           {occ.staff?.length ? (
-            occ.staff.map((s) => (
-              <span key={s.id} className="bd-chip bd-chip-dim">
-                {s.name} · {t(`st.assign.${s.role}`)}
-              </span>
-            ))
+            occ.staff
+              .filter((s) => !live || s.role === "assistant")
+              .map((s) => (
+                <span key={s.id} className="bd-chip bd-chip-dim">
+                  {s.name} · {t(`st.assign.${s.role}`)}
+                  {s.substitute ? ` · ${t("cp.today")}` : ""}
+                </span>
+              ))
           ) : (
-            occ.coach && <span className="bd-chip bd-chip-dim">{occ.coach}</span>
+            !live && occ.coach && <span className="bd-chip bd-chip-dim">{occ.coach}</span>
           )}
         </div>
+    </div>
+  );
 
-        <div className="bd-planned">
-          <b>{t("board.workout")}</b>
-          <span className="bd-planned-title">{occ.plannedTraining ? occ.plannedTraining.title || t("board.untitled") : t("board.noPlan")}</span>
-          {occ.status !== "cancelled" && !occ.source && (
-            <span className="bd-planned-actions">
-              <button className="bd-link" onClick={() => onEditWorkout(occ)}>
-                <Pencil size={13} /> {occ.plannedTraining ? t("board.editWorkout") : t("board.writeWorkout")}
-              </button>
-              {occ.plannedTraining && (
-                <button className="bd-link bd-link-danger" onClick={() => onRemoveWorkout(occ)}>
-                  <Trash2 size={13} /> {t("board.removeWorkout")}
-                </button>
-              )}
-            </span>
-          )}
-        </div>
-        {occ.plannedTraining && occ.status !== "cancelled" && <CoachingPlan plan={occ.plannedTraining} />}
+  const body = (
+    <>
+
         {occ.note && <div className="bd-note">{occ.note}</div>}
 
-        {occ.plannedTraining && occ.status !== "cancelled" && !occ.source && new Date(occ.startTime).getTime() <= Date.now() && (
-          <WorkoutFeedback key={occ.id} occ={occ} onChanged={onChanged} />
-        )}
-
-        {!!occ.athleteFeedback?.length && (
-          <div className="bd-adapt">
-            <div className="bd-adapt-head">
-              <b>{t("board.athleteFeedback")}</b>
+        {/* a live session edits its plan in the builder */}
+        {hasPlan && !live && occ.status !== "cancelled" && (
+          <details className="sd-fold">
+            <summary>{t("coach.title")}</summary>
+            <div className="sd-fold-in">
+              <CoachingPlan plan={plan} />
             </div>
-            {occ.athleteFeedback.map((f) => (
-              <div key={f.athleteId} className="bd-adapt-row">
-                <span className="bd-adapt-name">{f.athleteName}</span>
-                <span className="bd-adapt-what">
-                  RPE {f.rpe}
-                  {f.note ? ` · ${f.note}` : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {showAdaptations && group && !!group.divisions?.length && (
-          <SplitPanel occ={occ} group={group} members={members} nameOf={nameOf} onReload={onReload} onWriteVariantWorkout={onWritePlanWorkout} />
+          </details>
         )}
 
         {showAdaptations && (
-          <div className="bd-adapt">
-            <div className="bd-adapt-head">
-              <b>{t("board.adaptations")}</b>
-              <button className="bd-link" onClick={() => setAdding((a) => !a)}>
-                <Plus size={13} /> {t("board.addAdaptation")}
-              </button>
-            </div>
-            {(occ.adaptations ?? []).map((a) => (
-              <div key={a.athleteId} className="bd-adapt-row">
-                <span className="bd-adapt-name">{a.athleteName || nameOf(a.athleteId)}</span>
-                <span className="bd-adapt-what">
-                  {a.mode === "adapted" ? `${t("board.adapted")} ${a.scale ?? 100}%` : `${t("board.ownWorkout")}: ${a.trainingTitle || t("board.untitled")}`}
-                  {a.note ? ` · ${a.note}` : ""}
-                </span>
-                <button className="bd-icon-btn bd-icon-sm" onClick={() => onRemovePlan(occ, a.athleteId)} aria-label={t("common.delete")}>
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-            {adding && (
-              <div className="bd-adapt-form">
-                <select value={planAthlete} onChange={(e) => setPlanAthlete(e.target.value)}>
-                  <option value="">{t("board.pickAthlete")}</option>
-                  {members.map((id) => (
-                    <option key={id} value={id}>
-                      {nameOf(id)}
-                    </option>
-                  ))}
-                </select>
-                <div className="bd-adapt-modes">
-                  <label className={planMode === "adapted" ? "sel" : ""}>
-                    <input type="radio" checked={planMode === "adapted"} onChange={() => setPlanMode("adapted")} />
-                    {t("board.modeAdapted")}
-                  </label>
-                  <label className={planMode === "replaced" ? "sel" : ""}>
-                    <input type="radio" checked={planMode === "replaced"} onChange={() => setPlanMode("replaced")} />
-                    {t("board.modeReplaced")}
-                  </label>
+          <details className="sd-fold" open={!!occ.adaptations?.length || adding}>
+            <summary>
+              {t("sd.adaptFoldPlain")} <small>{adaptCount ? adaptCount : t("sd.none")}</small>
+            </summary>
+            <div className="sd-fold-in">
+              <div className="bd-adapt">
+                <div className="bd-adapt-head">
+                  <b>{t("board.adaptations")}</b>
+                  <button className="bd-link" onClick={() => setAdding((a) => !a)}>
+                    <Plus size={13} /> {t("board.addAdaptation")}
+                  </button>
                 </div>
-                {planMode === "adapted" && (
-                  <label className="bd-adapt-scale">
-                    {t("board.scale")}
-                    <input type="number" min={10} max={200} step={5} value={planScale} onChange={(e) => setPlanScale(Number(e.target.value))} />
-                  </label>
-                )}
-                <input className="bd-text" placeholder={t("board.notePlaceholder")} value={planNote} onChange={(e) => setPlanNote(e.target.value)} />
-                <button className="bd-btn bd-btn-primary" disabled={busy || !planAthlete} onClick={savePlan}>
-                  {planMode === "replaced" ? t("board.writePersonal") : t("common.save")}
-                </button>
-              </div>
-            )}
-            {!(occ.adaptations ?? []).length && !adding && <div className="bd-adapt-empty">{t("board.noAdaptations")}</div>}
-          </div>
-        )}
-
-        {canChange && (
-          <>
-            <div className="bd-dlg-sub">{t("board.exceptionSub")}</div>
-            <label className={`bd-opt ${choice === "cancel" ? "sel" : ""}`}>
-              <input type="radio" checked={choice === "cancel"} onChange={() => setChoice("cancel")} />
-              <span className="bd-rad" />
-              <div>
-                <b>
-                  <XCircle size={15} /> {t("board.optCancel")}
-                </b>
-                <p>{t("board.optCancelDesc")}</p>
-              </div>
-            </label>
-            <label className={`bd-opt ${choice === "move" ? "sel" : ""}`}>
-              <input type="radio" checked={choice === "move"} onChange={() => setChoice("move")} />
-              <span className="bd-rad" />
-              <div className="bd-opt-body">
-                <b>
-                  <CalendarClock size={15} /> {t("board.optMove")}
-                </b>
-                <p>{t("board.optMoveDesc")}</p>
-                {choice === "move" && (
-                  <div className="bd-fields">
-                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-                    <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
-                    <span>–</span>
-                    <input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+                {(occ.adaptations ?? []).map((a) => (
+                  <div key={a.athleteId} className="bd-adapt-row">
+                    <span className="bd-adapt-name">{a.athleteName || nameOf(a.athleteId)}</span>
+                    <span className="bd-adapt-what">
+                      {a.mode === "adapted" ? `${t("board.adapted")} ${a.scale ?? 100}%` : `${t("board.ownWorkout")}: ${a.trainingTitle || t("board.untitled")}`}
+                      {a.note ? ` · ${a.note}` : ""}
+                    </span>
+                    <button className="bd-icon-btn bd-icon-sm" onClick={() => onRemovePlan(occ, a.athleteId)} aria-label={t("common.delete")}>
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+                {adding && (
+                  <div className="bd-adapt-form">
+                    <select value={planAthlete} onChange={(e) => setPlanAthlete(e.target.value)}>
+                      <option value="">{t("board.pickAthlete")}</option>
+                      {members.map((id) => (
+                        <option key={id} value={id}>
+                          {nameOf(id)}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="bd-adapt-modes">
+                      <label className={planMode === "adapted" ? "sel" : ""}>
+                        <input type="radio" checked={planMode === "adapted"} onChange={() => setPlanMode("adapted")} />
+                        {t("board.modeAdapted")}
+                      </label>
+                      <label className={planMode === "replaced" ? "sel" : ""}>
+                        <input type="radio" checked={planMode === "replaced"} onChange={() => setPlanMode("replaced")} />
+                        {t("board.modeReplaced")}
+                      </label>
+                    </div>
+                    {planMode === "adapted" && (
+                      <label className="bd-adapt-scale">
+                        {t("board.scale")}
+                        <input type="number" min={10} max={200} step={5} value={planScale} onChange={(e) => setPlanScale(Number(e.target.value))} />
+                      </label>
+                    )}
+                    <input className="bd-text" placeholder={t("board.notePlaceholder")} value={planNote} onChange={(e) => setPlanNote(e.target.value)} />
+                    <button className="bd-btn bd-btn-primary" disabled={busy || !planAthlete} onClick={savePlan}>
+                      {planMode === "replaced" ? t("board.writePersonal") : t("common.save")}
+                    </button>
                   </div>
                 )}
+                {!(occ.adaptations ?? []).length && !adding && <div className="bd-adapt-empty">{t("board.noAdaptations")}</div>}
               </div>
-            </label>
-            <input
-              className="bd-text"
-              placeholder={t("board.notePlaceholder")}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </>
+            </div>
+          </details>
+        )}
+
+        {ended && occ.status !== "cancelled" && (!!plan || !!occ.athleteFeedback?.length) && (
+          <details className="sd-fold">
+            <summary>
+              {t("sd.feedbackFold")}
+              {!!occ.athleteFeedback?.length && <small>{`RPE ${(occ.athleteFeedback.reduce((n, f) => n + f.rpe, 0) / occ.athleteFeedback.length).toFixed(1)}`}</small>}
+            </summary>
+            <div className="sd-fold-in">
+              {plan && !occ.source && <WorkoutFeedback key={occ.id} occ={occ} onChanged={onChanged} />}
+              {!!occ.athleteFeedback?.length && (
+                <div className="bd-adapt">
+                  <div className="bd-adapt-head">
+                    <b>{t("board.athleteFeedback")}</b>
+                  </div>
+                  {occ.athleteFeedback.map((f) => (
+                    <div key={f.athleteId} className="bd-adapt-row">
+                      <span className="bd-adapt-name">{f.athleteName}</span>
+                      <span className="bd-adapt-what">
+                        RPE {f.rpe}
+                        {f.note ? ` · ${f.note}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
         )}
 
         {error && <div className="bd-error">{t("board.error")}</div>}
 
         <div className="bd-dlg-actions">
-          {canChange && choice && (
-            <button className="bd-btn bd-btn-primary" disabled={busy} onClick={apply}>
-              {t("board.apply")}
-            </button>
-          )}
-          {occ.status !== "cancelled" && !occ.personal && (
+          <button className="bd-btn bd-btn-primary" onClick={onClose}>
+            {t("sd.done")}
+          </button>
+          {started && occ.status !== "cancelled" && !occ.personal && (
             <button className="bd-btn" onClick={() => onOpenAttendance(occ)}>
               <ClipboardCheck size={15} /> {t("board.openAttendance")}
             </button>
           )}
-          {(occ.status === "moved" || occ.status === "cancelled") && (
-            <button className="bd-btn" disabled={busy} onClick={() => run(() => removeSessionException(occ.id))}>
-              <RotateCcw size={15} /> {t("board.restore")}
-            </button>
-          )}
-          {occ.status === "extra" && (
-            <button className="bd-btn bd-btn-danger" disabled={busy} onClick={() => run(() => removeSessionException(occ.id))}>
-              <Trash2 size={15} /> {t("board.deleteExtra")}
-            </button>
-          )}
         </div>
+    </>
+  );
+
+  return (
+    <div className="bd-overlay" onMouseDown={onClose}>
+      <div className={`bd-dialog sd${live ? " sd-wide" : ""}`} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        {header}
+        {live ? (
+          <SessionBuilder
+            occ={occ}
+            group={group}
+            members={members}
+            weekSessions={sessions}
+            nameOf={nameOf}
+            trainings={trainings}
+            onReload={onReload}
+            onGroupChanged={onGroupChanged}
+            onOpenEditor={onOpenEditor}
+          >
+            {body}
+          </SessionBuilder>
+        ) : (
+          <div className="sd-main">
+            {occ.status !== "cancelled" && (
+              <div className="bd-planned">
+                <b>{t("board.workout")}</b>
+                <span className="bd-planned-title">{plan ? plan.title || t("board.untitled") : t("board.noPlan")}</span>
+              </div>
+            )}
+            {body}
+          </div>
+        )}
       </div>
     </div>
   );

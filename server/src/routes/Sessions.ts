@@ -312,13 +312,29 @@ router.get("/:id/split", async (req, res) => {
   res.json((await getSplit(id)) ?? emptySplit(id));
 });
 
-// PUT /sessions/:id/split { facilityId?, lanes?, moves? } - lanes / pool / one-off athlete moves of THIS session (variants have their own route)
+// PUT /sessions/:id/split { facilityId?, place?, lanes?, moves? } - lanes / pool / one-off athlete moves of THIS session (variants have their own route)
 router.put("/:id/split", validate(sessionSplitSchema), async (req, res) => {
   const id = String(req.params.id);
   if (!(await isGroupSession(id))) return res.status(404).json({ message: "Group session not found", error: { code: "NOT_FOUND" } });
   const split = (await getSplit(id)) ?? emptySplit(id);
-  const { facilityId, lanes, moves } = req.body;
+  const { facilityId, place, perLane, coachId, levelCoaches, attend, lanes, moves } = req.body;
   if (facilityId !== undefined) split.facilityId = facilityId || undefined;
+  if (place !== undefined) split.place = place?.trim() || undefined;
+  if (coachId !== undefined) split.coachId = coachId || undefined;
+  if (levelCoaches !== undefined) {
+    const clean = Object.fromEntries(Object.entries(levelCoaches as Record<string, string>).filter(([, v]) => v));
+    split.levelCoaches = Object.keys(clean).length ? clean : undefined;
+  }
+  if (attend !== undefined) {
+    // a patch, so two sessions changed together (a one-time move of day) never overwrite each other
+    const next: Record<string, boolean> = { ...(split.attend ?? {}) };
+    for (const [athleteId, v] of Object.entries(attend as Record<string, boolean | null>)) {
+      if (v === null) delete next[athleteId];
+      else next[athleteId] = v;
+    }
+    split.attend = Object.keys(next).length ? next : undefined;
+  }
+  if (perLane !== undefined) split.perLane = perLane.length ? [...new Set(perLane as string[])] : undefined;
   if (lanes !== undefined) {
     split.lanes = Object.fromEntries(Object.entries(lanes as Record<string, number[]>).filter(([, l]) => l.length));
   }
@@ -332,15 +348,16 @@ router.put("/:id/split/variants/:divisionId/:subgroupId", validate(sessionVarian
   const divisionId = String(req.params.divisionId);
   const subgroupId = String(req.params.subgroupId);
   if (!(await isGroupSession(id))) return res.status(404).json({ message: "Group session not found", error: { code: "NOT_FOUND" } });
-  const { mode, scale, note, training } = req.body;
+  const { mode, scale, note, training, lane } = req.body;
   if (mode === "replaced" && !training) {
     return res.status(400).json({ message: "A replaced level needs its own workout (training)" });
   }
   const split = (await getSplit(id)) ?? emptySplit(id);
-  split.variants = split.variants.filter((v) => !(v.divisionId === divisionId && v.subgroupId === subgroupId));
+  split.variants = split.variants.filter((v) => !(v.divisionId === divisionId && v.subgroupId === subgroupId && (v.lane ?? null) === (lane ?? null)));
   split.variants.push({
     divisionId,
     subgroupId,
+    ...(lane ? { lane } : {}),
     mode,
     scale: mode === "scaled" ? (scale ?? 100) : undefined,
     note: note || undefined,
@@ -350,13 +367,14 @@ router.put("/:id/split/variants/:divisionId/:subgroupId", validate(sessionVarian
   res.json(await saveSplit(split));
 });
 
-// DELETE /sessions/:id/split/variants/:divisionId/:subgroupId - back to the base workout
+// DELETE /sessions/:id/split/variants/:divisionId/:subgroupId[?lane=n] - back to the base workout (a lane: back to its level's)
 router.delete("/:id/split/variants/:divisionId/:subgroupId", async (req, res) => {
   const id = String(req.params.id);
   const split = await getSplit(id);
   if (!split) return res.json(emptySplit(id));
+  const lane = req.query.lane ? Number(req.query.lane) : null;
   split.variants = split.variants.filter(
-    (v) => !(v.divisionId === String(req.params.divisionId) && v.subgroupId === String(req.params.subgroupId))
+    (v) => !(v.divisionId === String(req.params.divisionId) && v.subgroupId === String(req.params.subgroupId) && (v.lane ?? null) === lane)
   );
   res.json(await saveSplit(split));
 });

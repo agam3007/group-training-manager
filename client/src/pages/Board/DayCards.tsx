@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarPlus, Plus } from "lucide-react";
-import type { BoardEvent, GoalEvent, SessionOccurrence } from "@/shared/types";
+import type { BoardEvent, GoalEvent, Group, SessionOccurrence } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
 import { DEFAULT_GROUP_COLOR, fmtTime, sameDay, toDateInput } from "./boardUtils";
 import type { SkeletonSlot } from "./ProgramBar";
+import { autoTitle, toParts, workoutLabel, workoutStats, type WorkoutPart } from "./workoutParts";
+import { divisionsFor, SUBGROUP_COLORS } from "./splitUtils";
 
 /**
  * The week as day cards (wireframe weekly-plan): one column per day listing that day's sessions as cards, with the
@@ -24,6 +26,7 @@ export default function DayCards({
   onOpenGoal,
   onOpenPlan,
   drag,
+  groups,
 }: {
   days: Date[];
   sessions: SessionOccurrence[];
@@ -45,13 +48,54 @@ export default function DayCards({
     end: () => void;
     accepts: (e: React.DragEvent) => boolean;
     dropOnDay: (e: React.DragEvent, day: Date) => void;
-    dropOnSession: (e: React.DragEvent, occ: SessionOccurrence) => boolean;
   };
+  /** to show what each level does when a session's levels do different things */
+  groups: Group[];
 }) {
   const { t } = useLang();
   const today = new Date();
   const [overDay, setOverDay] = useState<string | null>(null);
-  const [overCard, setOverCard] = useState<string | null>(null);
+  // a click on a day's empty space: what to add there (a session or an event), at the click
+  const [addAt, setAddAt] = useState<{ day: Date; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!addAt) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
+      if (e instanceof MouseEvent && (e.target as HTMLElement).closest(".bd-addmenu")) return;
+      setAddAt(null);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [addAt]);
+  const openAdd = (e: React.MouseEvent, day: Date) => {
+    // only the day's own space: a session, an event or a goal opens itself
+    if ((e.target as HTMLElement).closest("button, a, input, select")) return;
+    setAddAt({ day, x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - 110) });
+  };
+  const label = (p: WorkoutPart) => p.name || t(`blk.kind.${p.kind}`);
+
+  /** one line per level, only when the levels of a session do not all do the base workout */
+  const levelLines = (s: SessionOccurrence) => {
+    const group = groups.find((g) => g.id === s.groupId);
+    const division = divisionsFor(group?.divisions, s.plannedTraining, s.sports)[0];
+    const variants = (s.split?.variants ?? []).filter((v) => division && v.divisionId === division.id);
+    if (!division || !variants.some((v) => v.mode !== "inherit")) return [];
+    return division.subgroups.map((sub, i) => {
+      const v = variants.find((x) => x.subgroupId === sub.id && !x.lane);
+      const w = v?.mode === "replaced" ? v.training : s.plannedTraining;
+      const empty = !w?.steps?.length;
+      const text = empty
+        ? t("sb.noWorkout")
+        : [workoutStats(w.steps, t("tp.km"), t("plan.min")) || workoutLabel(w, label), v?.mode === "scaled" ? `${v.scale ?? 100}%` : ""].filter(Boolean).join(" · ");
+      return { id: sub.id, name: sub.name, color: sub.color ?? SUBGROUP_COLORS[i % SUBGROUP_COLORS.length], text, empty };
+    });
+  };
 
   return (
     <div className="bd-cards">
@@ -65,7 +109,8 @@ export default function DayCards({
         return (
           <section
             key={key}
-            className={`bd-card-day ${sameDay(d, today) ? "today" : ""} ${overDay === key ? "drop" : ""}`}
+            className={`bd-card-day ${sameDay(d, today) ? "today" : ""} ${overDay === key ? "drop" : ""} ${addAt && sameDay(addAt.day, d) ? "adding" : ""}`}
+            onClick={(e) => openAdd(e, d)}
             onDragOver={(e) => {
               if (!drag.accepts(e)) return;
               e.preventDefault();
@@ -76,7 +121,6 @@ export default function DayCards({
             }}
             onDrop={(e) => {
               setOverDay(null);
-              setOverCard(null);
               drag.dropOnDay(e, d);
             }}
           >
@@ -88,7 +132,10 @@ export default function DayCards({
                 {sameDay(d, today) ? ` · ${t("board.today")}` : ""}
               </small>
               <b>{t(`day.full.${d.getDay()}`)}</b>
+              <Plus size={14} className="bd-card-plus" aria-hidden />
             </header>
+
+            <div className="bd-card-list">
 
             {dayGoals.map((g) => (
               <button key={g.id} className={`bd-goal bd-goal-${g.kind === "race" ? g.priority ?? "B" : g.kind}`} onClick={() => onOpenGoal(g)} title={g.title}>
@@ -99,8 +146,14 @@ export default function DayCards({
 
             {list.map((s) => {
               const training = s.myPlan?.mode === "replaced" ? s.myPlan.training : s.plannedTraining;
+              // a workout built from parts shows them as chips; a title the coach typed still shows above them
+              const parts = toParts(training?.steps);
+              const named = parts.some((p) => p.source) ? parts : [];
+              const ownTitle = training?.title && training.title !== autoTitle(parts, label) ? training.title : "";
               const minutes = training?.duration;
+              const stats = !minutes && named.length ? workoutStats(training?.steps, t("tp.km"), t("plan.min")) : "";
               const names = (s.staff ?? []).map((x) => x.name).join(", ");
+              const levels = athleteView ? [] : levelLines(s);
               return (
                 <button
                   key={s.id}
@@ -113,24 +166,8 @@ export default function DayCards({
                   onDragEnd={() => {
                     drag.end();
                     setOverDay(null);
-                    setOverCard(null);
                   }}
-                  onDragOver={(e) => {
-                    // a library workout over a card = "put this workout in this session"
-                    if (s.status === "cancelled" || s.source || !e.dataTransfer.types.includes("trainingid")) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setOverCard(s.id);
-                  }}
-                  onDragLeave={() => setOverCard((o) => (o === s.id ? null : o))}
-                  onDrop={(e) => {
-                    setOverCard(null);
-                    if (drag.dropOnSession(e, s)) {
-                      e.stopPropagation();
-                      setOverDay(null);
-                    }
-                  }}
-                  className={`bd-dcard bd-ev-${s.status} ${s.personal ? "bd-ev-personal" : ""} ${overCard === s.id ? "lib-over" : ""}`}
+                  className={`bd-dcard bd-ev-${s.status} ${s.personal ? "bd-ev-personal" : ""}`}
                   style={{ ["--bd-c" as string]: s.groupColor || DEFAULT_GROUP_COLOR }}
                   onClick={() => onOpen(s)}
                 >
@@ -141,17 +178,40 @@ export default function DayCards({
                     </bdi>
                   </span>
                   {(showGroup || s.personal) && <span className="bd-dcard-group">{s.groupName}</span>}
-                  {s.status !== "cancelled" &&
-                    (training ? (
+                  {s.status !== "cancelled" && levels.length > 0 ? (
+                    <span className="bd-dcard-levels">
+                      {levels.map((l) => (
+                        <span key={l.id} className={`bd-dcard-level${l.empty ? " none" : ""}`} style={{ ["--c" as string]: l.color }}>
+                          <i />
+                          <b>{l.name}</b>
+                          <span>{l.text}</span>
+                        </span>
+                      ))}
+                    </span>
+                  ) : s.status !== "cancelled" &&
+                    (training && named.length ? (
+                      <>
+                        {ownTitle && <b className="bd-dcard-title">{ownTitle}</b>}
+                        <span className="bd-dcard-parts">
+                          {named.map((p) => (
+                            <span key={p.id} className={`bp-kind bp-k-${p.kind}`}>
+                              {label(p)}
+                            </span>
+                          ))}
+                        </span>
+                      </>
+                    ) : training ? (
                       <b className="bd-dcard-title">{training.title || t("board.untitled")}</b>
                     ) : (
                       <b className="bd-dcard-title bd-ev-empty">{t("board.noPlan")}</b>
                     ))}
                   {names && <span className="bd-dcard-meta">{names}</span>}
-                  {minutes ? (
+                  {levels.length > 0 ? null : minutes ? (
                     <span className="bd-dcard-meta">
                       {minutes} {t("plan.min")}
                     </span>
+                  ) : stats ? (
+                    <span className="bd-dcard-meta">{stats}</span>
                   ) : null}
                   <span className="bd-dcard-tags">
                     {s.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
@@ -184,17 +244,41 @@ export default function DayCards({
               </button>
             ))}
 
-            <div className={`bd-card-add ${empty ? "empty" : ""}`}>
-              <button onClick={() => onAddSession(d)}>
-                <Plus size={14} /> {t("view.addWorkout")}
-              </button>
-              <button onClick={() => onAddEvent(d)}>
-                <CalendarPlus size={14} /> {t("ev.new")}
-              </button>
+            {empty && (
+              <div className="bd-card-empty">
+                <Plus size={18} />
+                <span>{t("board.dayAddHint")}</span>
+              </div>
+            )}
             </div>
           </section>
         );
       })}
+      {addAt && (
+        <div className="bd-addmenu" role="menu" style={{ left: addAt.x, top: addAt.y }}>
+          <small>
+            {t(`day.full.${addAt.day.getDay()}`)} {addAt.day.getDate()}.{addAt.day.getMonth() + 1}
+          </small>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setAddAt(null);
+              onAddSession(addAt.day);
+            }}
+          >
+            <Plus size={14} /> {t("view.addWorkout")}
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setAddAt(null);
+              onAddEvent(addAt.day);
+            }}
+          >
+            <CalendarPlus size={14} /> {t("ev.new")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

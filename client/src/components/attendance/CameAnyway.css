@@ -1,0 +1,6 @@
+.ca-box { margin-top: 10px; border: 1px dashed var(--border, #e2e8f0); border-radius: 10px; }
+.ca-head { width: 100%; padding: 9px 12px; border: none; background: none; color: var(--text-muted, #64748b); font: inherit; font-size: 13px; font-weight: 800; text-align: start; cursor: pointer; }
+.ca-list { display: flex; flex-direction: column; padding: 0 8px 8px; gap: 2px; }
+.ca-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.ca-row:hover { background: var(--surface-hover, #f1f5f9); }
+.ca-row button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 999px; background: var(--surface, #fff); color: var(--primary, #2563eb); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }

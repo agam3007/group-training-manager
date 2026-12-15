@@ -1,21 +1,116 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, FileText, Printer, X } from "lucide-react";
-import type { SessionOccurrence } from "@/shared/types";
+import type { Group, SessionOccurrence, TrainingSnapshot } from "@/shared/types";
 import { getWeekNote } from "@/api/weekTools";
+import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
+import { getStaffList } from "@/api/staff";
+import { comesTo } from "@/components/groups/AttendDays/attendDays";
 import { workoutStepsToText } from "@/components/calendar/components/trainingPopup/utils";
 import { useLang } from "@/i18n/LanguageContext";
 import { addDays, fmtTime, toDateInput } from "./boardUtils";
+import { divisionsFor, laneLabel, lanesOf, subgroupOf, SUBGROUP_COLORS } from "./splitUtils";
 
 const dm = (d: Date) => `${d.getDate()}.${d.getMonth() + 1}`;
 
 type T = (key: string) => string;
 
+/** One level (or one lane of a level split per lane) of a session, and what it does. */
+interface LevelRow {
+  name: string;
+  color: string;
+  lanes: number[];
+  people: string[];
+  training?: TrainingSnapshot;
+  /** the base workout at x % */
+  scale?: number;
+  /** the same workout as this earlier level */
+  sameAs?: string;
+  /** one lane of a level split per lane (its name already says the lane) */
+  laneRow?: boolean;
+  /** the level's instructor (a substitute for this session wins) */
+  coach?: string;
+}
+export interface SessionLevels {
+  rows: LevelRow[];
+  /** athletes with no level: they do the first level's workout */
+  loose: string[];
+  /** every level does the same workout */
+  allSame: boolean;
+}
+
+const sigOf = (r: LevelRow) => JSON.stringify([r.training?.steps ?? [], r.scale ?? 100]);
+
+/** The levels of a session as the builder shows them: each level (or lane) with its lanes, its athletes today and its workout. */
+function levelsOf(
+  s: SessionOccurrence,
+  group: Group | undefined,
+  members: string[],
+  nameOf: (id: string) => string,
+  staffName: (id: string) => string | undefined,
+  t: T
+): SessionLevels | null {
+  const division = divisionsFor(group?.divisions, s.plannedTraining, s.sports)[0];
+  if (!division?.subgroups.length) return null;
+  const split = s.split;
+  // only the athletes expected at this session (some come only on some days)
+  members = members.filter((a) => comesTo(group, split, a, s));
+  const base = s.plannedTraining;
+  const rows: LevelRow[] = [];
+  division.subgroups.forEach((sub, i) => {
+    const v = split?.variants.find((x) => x.divisionId === division.id && x.subgroupId === sub.id && !x.lane);
+    const training = v?.mode === "replaced" ? v.training : base;
+    const scale = v?.mode === "scaled" ? (v.scale ?? 100) : undefined;
+    const lanes = lanesOf(sub, split);
+    const people = members.filter((a) => subgroupOf(division, split, a)?.id === sub.id).map(nameOf);
+    const color = sub.color ?? SUBGROUP_COLORS[i % SUBGROUP_COLORS.length];
+    const subId = split?.levelCoaches?.[sub.id];
+    const coach = (subId && staffName(subId)) || sub.coachName || undefined;
+    if (split?.perLane?.includes(sub.id) && lanes.length > 1)
+      lanes.forEach((n, k) => {
+        const lv = k ? split.variants.find((x) => x.divisionId === division.id && x.subgroupId === sub.id && x.lane === n) : undefined;
+        rows.push({ name: `${sub.name} · ${t("sb.lane")} ${n}`, laneRow: true, coach: k ? undefined : coach, color, lanes: [n], people: k ? [] : people, training: lv?.mode === "replaced" ? lv.training : training, scale: lv ? undefined : scale });
+      });
+    else rows.push({ name: sub.name, color, lanes, people, training, scale, coach });
+  });
+  rows.forEach((r, i) => {
+    const same = rows.findIndex((o, k) => k < i && sigOf(o) === sigOf(r));
+    if (same >= 0) r.sameAs = rows[same].name;
+  });
+  const loose = members.filter((a) => !subgroupOf(division, split, a)).map(nameOf);
+  return { rows, loose, allSame: rows.every((r) => sigOf(r) === sigOf(rows[0])) };
+}
+
+/** A workout's lines: its title (when not the session's), description and sets. The notes are for the staff only. */
+function workoutLines(tr: TrainingSnapshot, sessionTitle?: string): string[] {
+  const out: string[] = [];
+  if (tr.title && tr.title !== sessionTitle) out.push(tr.title);
+  if (tr.description?.trim()) out.push(tr.description.trim());
+  const steps = workoutStepsToText(tr.steps ?? []);
+  if (steps) out.push(...steps.split("\n"));
+  return out;
+}
+
+const levelHead = (r: LevelRow, t: T) =>
+  [r.name, r.lanes.length && !r.laneRow ? `${r.lanes.length > 1 ? t("sb.lanes") : t("sb.lane")} ${laneLabel(r.lanes)}` : "", r.coach ? `👤 ${r.coach}` : ""].filter(Boolean).join(" · ");
+
+/** Who coaches the session: a substitute for this session, else the responsible coach, else the instructor, else the group's coach. */
+const coachOf = (s: SessionOccurrence) =>
+  (s.staff?.find((x) => x.substitute) ?? s.staff?.find((x) => x.role === "responsible") ?? s.staff?.find((x) => x.role === "instructor"))?.name ?? s.coach ?? "";
+
 /**
  * The week as plain text, ready to paste into WhatsApp (`*bold*` headings): per day, each session with its time,
  * and the full workout detail under it. Personal sessions are left out - this is what the group does.
  */
-export function buildWeekText(opts: { t: T; title: string; weekStart: Date; sessions: SessionOccurrence[]; note: string; showGroup: boolean }): string {
-  const { t, title, weekStart, sessions, note, showGroup } = opts;
+export function buildWeekText(opts: {
+  t: T;
+  title: string;
+  weekStart: Date;
+  sessions: SessionOccurrence[];
+  note: string;
+  showGroup: boolean;
+  levels?: (s: SessionOccurrence) => SessionLevels | null;
+}): string {
+  const { t, title, weekStart, sessions, note, showGroup, levels } = opts;
   const lines: string[] = [`*${title} · ${dm(weekStart)}–${dm(addDays(weekStart, 6))}*`];
   if (note.trim()) lines.push("", `📌 ${note.trim()}`);
 
@@ -29,22 +124,30 @@ export function buildWeekText(opts: { t: T; title: string; weekStart: Date; sess
     if (items.length === 0) continue;
     lines.push("", `*${t(`day.full.${day.getDay()}`)} ${dm(day)}*`);
     for (const s of items) {
-      const head = `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}${showGroup ? ` · ${s.groupName}` : ""}${s.title ? ` · ${s.title}` : ""}`;
+      const head = `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}${showGroup ? ` · ${s.groupName}` : ""}${s.title ? ` · ${s.title}` : ""}${coachOf(s) && s.status !== "cancelled" ? ` · 👤 ${coachOf(s)}` : ""}`;
       if (s.status === "cancelled") {
         lines.push(`❌ ${head} (${t("wx.cancelled")})`);
         continue;
       }
       lines.push(head);
-      const tr = s.plannedTraining;
-      if (!tr) {
-        lines.push(`   ${t("wx.noWorkout")}`);
-        continue;
-      }
-      if (tr.title && tr.title !== s.title) lines.push(`   ${tr.title}`);
-      if (tr.description?.trim()) lines.push(`   ${tr.description.trim()}`);
-      const steps = workoutStepsToText(tr.steps ?? []);
-      if (steps) lines.push(...steps.split("\n").map((l) => (l ? `   ${l}` : l)));
-      if (tr.notes?.trim()) lines.push(`   ${tr.notes.trim()}`);
+      const lv = levels?.(s);
+      const indent = (l: string[], pad: string) => l.map((x) => (x ? `${pad}${x}` : x));
+      const who = (r: LevelRow) => (r.people.length ? `: ${r.people.join(", ")}` : "");
+      if (lv && lv.allSame) {
+        // one workout for everyone: the levels say who swims where
+        const tr = lv.rows[0].training;
+        lines.push(...(tr ? indent(workoutLines(tr, s.title), "   ") : [`   ${t("wx.noWorkout")}`]));
+        for (const r of lv.rows) lines.push(`   ▸ ${levelHead(r, t)}${who(r)}`);
+      } else if (lv) {
+        for (const r of lv.rows) {
+          lines.push(`   ▸ *${levelHead(r, t)}*${who(r)}`);
+          if (r.sameAs) lines.push(`      ${t("wx.sameAs").replace("{l}", r.sameAs)}`);
+          else if (r.scale) lines.push(`      ${t("wx.baseAt").replace("{p}", String(r.scale))}`);
+          else lines.push(...(r.training ? indent(workoutLines(r.training, s.title), "      ") : [`      ${t("wx.noWorkout")}`]));
+        }
+      } else if (!s.plannedTraining) lines.push(`   ${t("wx.noWorkout")}`);
+      else lines.push(...indent(workoutLines(s.plannedTraining, s.title), "   "));
+      if (lv?.loose.length) lines.push(`   ▸ ${t("sb.noLevel")}: ${lv.loose.join(", ")} (${t("wx.looseDo").replace("{l}", lv.rows[0].name)})`);
     }
   }
   return lines.join("\n").replace(/\n{3,}/g, "\n\n");
@@ -68,67 +171,112 @@ const SET_LABELS: Record<string, { he: string; en: string }> = {
 const PRINT_CSS = `
 @page{size:A4 landscape;margin:12mm}
 *{box-sizing:border-box}
-body{font-family:"Segoe UI",Arial,sans-serif;color:#1e293b;font-size:12px;line-height:1.45;margin:0}
-.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #2563eb;padding-bottom:8px;margin-bottom:10px}
-.hd h1{margin:0;font-size:22px;color:#1e3a8a}
-.hd .wk{font-size:14px;font-weight:700;color:#475569}
-.note{background:#eff6ff;border-inline-start:4px solid #2563eb;padding:6px 10px;margin-bottom:10px;border-radius:4px;font-weight:600}
-table{width:100%;border-collapse:separate;border-spacing:6px 0;table-layout:fixed}
-th{background:#2563eb;color:#fff;padding:7px 8px;font-size:13px;border-radius:6px 6px 0 0;text-align:center}
-th small{display:block;font-weight:400;opacity:.85;font-size:11px}
-td{vertical-align:top;background:#f8fafc;border:1px solid #e2e8f0;border-top:0;padding:6px}
-.s{background:#fff;border:1px solid #cbd5e1;border-inline-start:4px solid var(--c,#2563eb);border-radius:6px;padding:6px 8px;margin-bottom:8px;break-inside:avoid}
+body{font-family:"Segoe UI",Arial,sans-serif;color:#1e293b;font-size:13px;line-height:1.45;margin:0}
+.day{break-after:page;page-break-after:always}
+.day:last-child{break-after:auto;page-break-after:auto}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #2563eb;padding-bottom:8px;margin-bottom:12px}
+.hd h1{margin:0;font-size:26px;color:#1e3a8a}
+.hd h1 small{font-size:15px;color:#475569;font-weight:600;margin-inline-start:10px}
+.hd .wk{font-size:13px;font-weight:700;color:#64748b;text-align:end}
+.note{background:#eff6ff;border-inline-start:4px solid #2563eb;padding:6px 10px;margin-bottom:12px;border-radius:4px;font-weight:600}
+.s{border:1px solid #cbd5e1;border-inline-start:6px solid var(--c,#2563eb);border-radius:8px;padding:10px 12px;margin-bottom:14px;break-inside:avoid}
 .s.x{opacity:.55}
-.tm{font-weight:800;font-size:12px;direction:ltr;unicode-bidi:plaintext}
-.ti{font-weight:700;color:#1e3a8a}
-.gr{font-size:10px;color:#64748b}
-.ph{font-size:10px;font-weight:800;color:#2563eb;margin-top:5px;text-transform:uppercase;letter-spacing:.3px}
+.sh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:6px}
+.tm{font-weight:800;font-size:16px;direction:ltr;unicode-bidi:plaintext}
+.ti{font-weight:800;font-size:15px;color:#1e3a8a}
+.gr{font-size:12px;color:#475569;font-weight:600}
+.ph{font-size:10.5px;font-weight:800;color:#2563eb;margin-top:6px;text-transform:uppercase;letter-spacing:.3px}
 .ln{white-space:pre-wrap;direction:ltr;text-align:start;unicode-bidi:plaintext}
 .ds{color:#475569;margin-top:3px}
 .em{color:#94a3b8;font-style:italic;margin-top:3px}
 .bad{color:#b91c1c;font-weight:700;margin-top:3px}
+.lvs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:6px}
+.lv{border:1px solid #e2e8f0;border-top:4px solid var(--lc,#94a3b8);background:#f8fafc;border-radius:6px;padding:6px 9px;break-inside:avoid}
+.lv.loose{border-top-style:dashed}
+.lh{font-weight:800;font-size:13px;color:#0f172a}
+.pp{font-size:11px;color:#64748b;margin-top:1px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips .lv{flex:1 1 200px}
 `;
 
-function sessionHtml(s: SessionOccurrence, t: T, lang: "he" | "en", showGroup: boolean): string {
+/** A workout's description and sets as print lines (set headers as small labels). */
+function workoutHtml(tr: TrainingSnapshot, lang: "he" | "en"): string {
+  let out = "";
+  if (tr.description?.trim()) out += `<div class="ds">${esc(tr.description.trim())}</div>`;
+  for (const line of workoutStepsToText(tr.steps ?? []).split("\n")) {
+    const m = /^([A-Z0-9]+):$/.exec(line.trim());
+    if (m) out += `<div class="ph">${esc(SET_LABELS[m[1].toLowerCase()]?.[lang] ?? m[1])}</div>`;
+    else if (line.trim()) out += `<div class="ln">${esc(line)}</div>`;
+  }
+  return out;
+}
+
+function sessionHtml(s: SessionOccurrence, t: T, lang: "he" | "en", showGroup: boolean, lv: SessionLevels | null): string {
   const cancelled = s.status === "cancelled";
   const tr = s.plannedTraining;
+  const levelBox = (r: LevelRow, inner: string) =>
+    `<div class="lv" style="--lc:${esc(r.color)}"><div class="lh">${esc(levelHead(r, t))}</div>${r.people.length ? `<div class="pp">${esc(r.people.join(", "))}</div>` : ""}${inner}</div>`;
+  const loose = !cancelled && lv?.loose.length ? `<div class="lv loose"><div class="lh">${esc(t("sb.noLevel"))}</div><div class="pp">${esc(lv.loose.join(", "))} · ${esc(t("wx.looseDo").replace("{l}", lv.rows[0].name))}</div></div>` : "";
   let body = "";
   if (cancelled) body = `<div class="bad">❌ ${esc(t("wx.cancelled"))}</div>`;
-  else if (!tr) body = `<div class="em">${esc(t("wx.noWorkout"))}</div>`;
-  else {
-    if (tr.description?.trim()) body += `<div class="ds">${esc(tr.description.trim())}</div>`;
-    for (const line of workoutStepsToText(tr.steps ?? []).split("\n")) {
-      const m = /^([A-Z0-9]+):$/.exec(line.trim());
-      if (m) body += `<div class="ph">${esc(SET_LABELS[m[1].toLowerCase()]?.[lang] ?? m[1])}</div>`;
-      else if (line.trim()) body += `<div class="ln">${esc(line)}</div>`;
-    }
-    if (tr.notes?.trim()) body += `<div class="ds">${esc(tr.notes.trim())}</div>`;
-  }
-  const name = tr?.title && tr.title !== s.title ? [s.title, tr.title].filter(Boolean).join(" · ") : s.title || tr?.title || "";
+  else if (lv && lv.allSame) {
+    // one workout for everyone, then who swims where
+    const first = lv.rows[0].training;
+    body = (first ? workoutHtml(first, lang) : `<div class="em">${esc(t("wx.noWorkout"))}</div>`) + `<div class="chips">${lv.rows.map((r) => levelBox(r, "")).join("")}${loose}</div>`;
+  } else if (lv) {
+    // a column per level, side by side
+    const boxes = lv.rows.map((r) =>
+      levelBox(
+        r,
+        r.sameAs
+          ? `<div class="em">${esc(t("wx.sameAs").replace("{l}", r.sameAs))}</div>`
+          : r.scale
+            ? `<div class="em">${esc(t("wx.baseAt").replace("{p}", String(r.scale)))}</div>`
+            : r.training
+              ? workoutHtml(r.training, lang)
+              : `<div class="em">${esc(t("wx.noWorkout"))}</div>`
+      )
+    );
+    body = `<div class="lvs">${boxes.join("")}${loose}</div>`;
+  } else if (!tr) body = `<div class="em">${esc(t("wx.noWorkout"))}</div>`;
+  else body = workoutHtml(tr, lang);
+  const name = tr?.title && tr.title !== s.title && !(lv && !lv.allSame) ? [s.title, tr.title].filter(Boolean).join(" · ") : s.title || (lv && !lv.allSame ? "" : tr?.title) || "";
+  const coach = cancelled ? "" : coachOf(s);
   return `<div class="s${cancelled ? " x" : ""}" style="--c:${esc(s.groupColor || "#2563eb")}">
-<div class="tm">${fmtTime(s.startTime)}–${fmtTime(s.endTime)}</div>
-${name ? `<div class="ti">${esc(name)}</div>` : ""}
-${showGroup ? `<div class="gr">${esc(s.groupName)}</div>` : ""}${s.coach ? `<div class="gr">${esc(s.coach)}</div>` : ""}
+<div class="sh"><span class="tm">${fmtTime(s.startTime)}–${fmtTime(s.endTime)}</span>${name ? `<span class="ti">${esc(name)}</span>` : ""}${showGroup ? `<span class="gr">${esc(s.groupName)}</span>` : ""}${coach ? `<span class="gr">👤 ${esc(coach)}</span>` : ""}</div>
 ${body}</div>`;
 }
 
-/** A designed print view (also "Save as PDF" from the browser's print dialog): a column per training day. */
-function printWeek(opts: { t: T; lang: "he" | "en"; title: string; weekStart: Date; sessions: SessionOccurrence[]; note: string; showGroup: boolean }) {
-  const { t, lang, title, weekStart, sessions, note, showGroup } = opts;
+/** A designed print view (also "Save as PDF" from the browser's print dialog): a page per training day. */
+function printWeek(opts: {
+  t: T;
+  lang: "he" | "en";
+  title: string;
+  weekStart: Date;
+  sessions: SessionOccurrence[];
+  note: string;
+  showGroup: boolean;
+  levels: (s: SessionOccurrence) => SessionLevels | null;
+}) {
+  const { t, lang, title, weekStart, sessions, note, showGroup, levels } = opts;
   const group = sessions.filter((s) => !s.personal).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     .map((d) => ({ d, items: group.filter((s) => toDateInput(new Date(s.startTime)) === toDateInput(d)) }))
     .filter((x) => x.items.length > 0);
-  const table = days.length
-    ? `<table><thead><tr>${days.map((x) => `<th>${esc(t(`day.full.${x.d.getDay()}`))}<small>${dm(x.d)}</small></th>`).join("")}</tr></thead>
-<tbody><tr>${days.map((x) => `<td>${x.items.map((s) => sessionHtml(s, t, lang, showGroup)).join("")}</td>`).join("")}</tr></tbody></table>`
-    : `<p>${esc(t("wx.noSessions"))}</p>`;
+  const week = `${dm(weekStart)} – ${dm(addDays(weekStart, 6))}`;
+  const pages = days.length
+    ? days
+        .map(
+          (x, i) => `<section class="day">
+<div class="hd"><h1>${esc(t(`day.full.${x.d.getDay()}`))} ${dm(x.d)}<small>${esc(title)}</small></h1><div class="wk">${week}</div></div>
+${i === 0 && note.trim() ? `<div class="note">📌 ${esc(note.trim())}</div>` : ""}${x.items.map((s) => sessionHtml(s, t, lang, showGroup, levels(s))).join("")}</section>`
+        )
+        .join("")
+    : `<section class="day"><div class="hd"><h1>${esc(title)}</h1><div class="wk">${week}</div></div><p>${esc(t("wx.noSessions"))}</p></section>`;
   const dir = lang === "he" ? "rtl" : "ltr";
   const w = window.open("", "_blank");
   if (!w) return;
-  w.document.write(`<!doctype html><html dir="${dir}" lang="${lang}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>
-<div class="hd"><h1>${esc(title)}</h1><div class="wk">${dm(weekStart)} – ${dm(addDays(weekStart, 6))}</div></div>
-${note.trim() ? `<div class="note">📌 ${esc(note.trim())}</div>` : ""}${table}</body></html>`);
+  w.document.write(`<!doctype html><html dir="${dir}" lang="${lang}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${pages}</body></html>`);
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 250);
@@ -139,15 +287,47 @@ export default function WeekExportDialog({
   groupName,
   weekStart,
   sessions,
+  groups,
+  athletes,
   onClose,
 }: {
   groupId: string;
   groupName: string;
   weekStart: Date;
   sessions: SessionOccurrence[];
+  groups: Group[];
+  athletes: { id: string; name: string }[];
   onClose: () => void;
 }) {
   const { t, lang } = useLang();
+  // the members of every group that splits into levels this week (who is in which level)
+  const [members, setMembers] = useState<Record<string, string[]> | null>(null);
+  const splitGroups = useMemo(
+    () => [...new Set(sessions.filter((s) => !s.personal && groups.find((g) => g.id === s.groupId)?.divisions?.length).map((s) => s.groupId))].sort().join(","),
+    [sessions, groups]
+  );
+  useEffect(() => {
+    let live = true;
+    const ids = splitGroups ? splitGroups.split(",") : [];
+    Promise.all(ids.map((id) => getAthleteGroupsByGroupId(id).then((l: { athleteId: string }[]) => [id, l.map((x) => x.athleteId)] as const).catch(() => [id, [] as string[]] as const))).then(
+      (pairs) => live && setMembers(Object.fromEntries(pairs))
+    );
+    return () => {
+      live = false;
+    };
+  }, [splitGroups]);
+  // staff names: a level's substitute instructor is kept by id
+  const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    getStaffList()
+      .then(setStaff)
+      .catch(() => setStaff([]));
+  }, []);
+  const levels = useMemo(() => {
+    const nameOf = (id: string) => athletes.find((a) => a.id === id)?.name ?? "";
+    const staffName = (id: string) => staff.find((x) => x.id === id)?.name;
+    return (s: SessionOccurrence) => levelsOf(s, groups.find((g) => g.id === s.groupId), members?.[s.groupId] ?? [], nameOf, staffName, t);
+  }, [groups, members, athletes, staff, t]);
   const week = toDateInput(weekStart);
   const [note, setNote] = useState<string | null>(groupId ? null : "");
   const [copied, setCopied] = useState(false);
@@ -164,8 +344,8 @@ export default function WeekExportDialog({
   }, [groupId, week]);
 
   const text = useMemo(
-    () => (note === null ? "" : buildWeekText({ t, title: groupName || t("wx.allGroups"), weekStart, sessions, note, showGroup: !groupId })),
-    [t, groupName, weekStart, sessions, note, groupId]
+    () => (note === null || members === null ? "" : buildWeekText({ t, title: groupName || t("wx.allGroups"), weekStart, sessions, note, showGroup: !groupId, levels })),
+    [t, groupName, weekStart, sessions, note, groupId, members, levels]
   );
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? text;
@@ -206,10 +386,10 @@ export default function WeekExportDialog({
           onChange={(e) => setDraft(e.target.value)}
         />
         <div className="bd-dlg-actions">
-          <button className="bd-btn bd-btn-primary" onClick={copy} disabled={note === null}>
+          <button className="bd-btn bd-btn-primary" onClick={copy} disabled={note === null || members === null}>
             {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("wx.copied") : t("wx.copy")}
           </button>
-          <button className="bd-btn" onClick={() => printWeek({ t, lang, title: groupName || t("wx.allGroups"), weekStart, sessions, note: note ?? "", showGroup: !groupId })} disabled={note === null}>
+          <button className="bd-btn" onClick={() => printWeek({ t, lang, title: groupName || t("wx.allGroups"), weekStart, sessions, note: note ?? "", showGroup: !groupId, levels })} disabled={note === null || members === null}>
             <Printer size={14} /> {t("wx.print")}
           </button>
         </div>

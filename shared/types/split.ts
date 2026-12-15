@@ -30,6 +30,16 @@ export interface Division {
   subgroups: Subgroup[];
   /** athleteId → subgroupId. Missing = base workout */
   assignments: Record<string, string>;
+  /**
+   * Athletes moved to their level on trial: the move is already in `assignments`; this keeps until when (ISO date) and
+   * the level they came from (""= none), so the coach can keep the move or send them back when it ends.
+   */
+  trials?: Record<string, LevelTrial>;
+}
+
+export interface LevelTrial {
+  until: string;
+  prev: string;
 }
 
 /** inherit = same as the base workout; scaled = base at `scale` %; replaced = own workout */
@@ -38,6 +48,8 @@ export type VariantMode = "inherit" | "scaled" | "replaced";
 export interface SessionVariant {
   divisionId: string;
   subgroupId: string;
+  /** set: what ONE lane of the level does (the level is split per lane, see SessionSplit.perLane); its other lanes do the level's workout */
+  lane?: number;
   mode: VariantMode;
   scale?: number;
   note?: string;
@@ -56,6 +68,19 @@ export interface SessionSplit {
   id: string; // = occurrence id
   /** overrides the group's pool for this occurrence */
   facilityId?: string;
+  /** where this occurrence takes place when it is not one of the facilities (free text, wins over the pool) */
+  place?: string;
+  /** a substitute coach for this occurrence only (a staff id): replaces the session's main coach */
+  coachId?: string;
+  /** subgroupId → staff id: a level's substitute instructor for this occurrence only */
+  levelCoaches?: Record<string, string>;
+  /**
+   * athleteId → a one-time change of who comes: true = comes to this occurrence although it is not one of their days,
+   * false = does not come although it is (see Group.attendDays)
+   */
+  attend?: Record<string, boolean>;
+  /** levels (subgroup ids) that get a workout per lane in this occurrence; the first lane does the level's own workout */
+  perLane?: string[];
   /** subgroupId → lanes, overriding the sub-group's default lanes for this occurrence */
   lanes?: Record<string, number[]>;
   variants: SessionVariant[];

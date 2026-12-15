@@ -15,6 +15,8 @@ import { getEventAttendance, recordBulkAttendance } from "@/api/attendance";
 import { updateEvent } from "@/api/events";
 import { createNote } from "@/api/notes";
 import { useLang } from "@/i18n/LanguageContext";
+import CameAnyway from "@/components/attendance/CameAnyway";
+import { comesTo } from "@/components/groups/AttendDays/attendDays";
 import "./Poolside.css";
 
 // null = not marked yet. Only marked athletes are saved.
@@ -30,6 +32,8 @@ export default function Poolside() {
 
   const [event, setEvent] = useState<CalendarEvent | null>(null);
   const [athletes, setAthletes] = useState<Athlete[]>([]);
+  // members not expected today (they come on other days): listed below, "came anyway" adds them
+  const [others, setOthers] = useState<Athlete[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -52,7 +56,8 @@ export default function Poolside() {
 
         const links: { athleteId: string }[] = ev.groupId ? await getAthleteGroupsByGroupId(ev.groupId) : [];
         const loaded: Athlete[] = await Promise.all(links.map((l) => getAthlete(l.athleteId)));
-        setAthletes(loaded);
+        let g0: Group | null = null;
+        let o0: SessionOccurrence | null = null;
 
         // levels and lanes are secondary: the attendance list works without them
         if (ev.groupId) {
@@ -63,6 +68,8 @@ export default function Poolside() {
               facilitiesApi.all(),
             ]);
             const o = occs.find((x) => x.id === ev.id) ?? null;
+            g0 = g;
+            o0 = o;
             setGroup(g);
             setOcc(o);
             setFacility(facs.find((f) => f.id === (o?.split?.facilityId ?? g.facilityId)) ?? null);
@@ -76,6 +83,10 @@ export default function Poolside() {
         const prefill: Record<string, Mark> = {};
         for (const a of existing) prefill[a.athleteId] = a.status;
         setMarks(prefill);
+        // only who is expected today (some come only on some days), and anyone already marked
+        const expected = (a: Athlete) => !!prefill[a.id] || !g0 || comesTo(g0, o0?.split, a.id, { id: ev.id, startTime: new Date(ev.startTime).toISOString() });
+        setAthletes(loaded.filter(expected));
+        setOthers(loaded.filter((a) => !expected(a)));
       } catch (err) {
         console.error("Failed to load poolside view:", err);
         setFailed(true);
@@ -154,7 +165,7 @@ export default function Poolside() {
   const sections: { key: string; title?: string; color?: string; coach?: string; lanes?: string; what?: string; people: Athlete[] }[] = division
     ? [
         ...division.subgroups.map((sub) => {
-          const v = occ?.split?.variants.find((x) => x.divisionId === division.id && x.subgroupId === sub.id);
+          const v = occ?.split?.variants.find((x) => x.divisionId === division.id && x.subgroupId === sub.id && !x.lane);
           return {
             key: sub.id,
             title: sub.name,
@@ -266,6 +277,14 @@ export default function Poolside() {
         })}
           </div>
         ))}
+        <CameAnyway
+          others={others}
+          onAdd={(a) => {
+            setOthers((o) => o.filter((x) => x.id !== a.id));
+            setAthletes((list) => [...list, a]);
+            setMarks((m) => ({ ...m, [a.id]: "ATTENDED" }));
+          }}
+        />
       </div>
 
       <div className="ps-bottom">

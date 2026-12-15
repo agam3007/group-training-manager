@@ -34,6 +34,7 @@ export async function saveOccurrenceWorkout(opts: {
       successCriteria: t.successCriteria ?? "",
       levels: t.levels ?? [],
       audience: t.audience ?? "",
+      ownPlan: t.ownPlan,
       duration: t.duration,
       creationDate: t.creationDate ?? now,
     },

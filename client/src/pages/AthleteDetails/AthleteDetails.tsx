@@ -5,7 +5,8 @@ import { ArrowRight, Calendar, RotateCcw, Trash2, UserMinus } from "lucide-react
 import type { Athlete, AthleteAnalytics, AthleteDocument, AthleteMeasurement, AthleteMembership, Group } from "@/shared/types";
 import { deleteAthlete, getAthlete, getAthleteAnalytics, leaveAthlete, reactivateAthlete, updateAthlete } from "@/api/athlete";
 import { createAthleteGroup, deleteAthleteGroup, getMembershipHistory, transferAthlete, updateMembershipStart } from "@/api/athleteGroup";
-import { getGroups } from "@/api/group";
+import { getGroups, updateGroup } from "@/api/group";
+import { withDays } from "@/components/groups/AttendDays/attendDays";
 import { AddTestModal, GoalActionModal } from "@/components/athletes";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import { saveGoalAthletePlan } from "@/api/goals";
@@ -153,6 +154,12 @@ export default function AthleteDetails() {
     setHistory(await getMembershipHistory(athlete.id));
   };
 
+  /** the days the athlete comes to a group: kept on the group */
+  const saveDays = async (g: Group, days: number[] | undefined) => {
+    const saved: Group = await updateGroup(g.id, { attendDays: withDays(g, athlete.id, days) });
+    if (saved?.id) setAllGroups((all) => all.map((x) => (x.id === saved.id ? saved : x)));
+  };
+
   const join = async (groupId: string) => {
     await createAthleteGroup({ athleteId: athlete.id, groupId });
     await load();
@@ -274,7 +281,7 @@ export default function AthleteDetails() {
 
       {tab === "overview" && <OverviewTab athlete={athlete} analytics={analytics} onOpenZones={() => setTab("zones")} onOpenCalculator={() => setShowTest(true)} />}
       {tab === "details" && <DetailsTab data={data} edit={edit} onChange={changeField} />}
-      {tab === "groups" && <MembershipTab groups={groups} allGroups={allGroups} history={history} onLeave={leave} onJoin={join} onTransfer={() => setShowTransfer(true)} onChangeStart={changeStart} />}
+      {tab === "groups" && <MembershipTab athleteId={athlete.id} onDays={saveDays} groups={groups} allGroups={allGroups} history={history} onLeave={leave} onJoin={join} onTransfer={() => setShowTransfer(true)} onChangeStart={changeStart} />}
       {tab === "zones" && <ZonesTab athlete={athlete} onAddTest={() => setShowTest(true)} />}
       {tab === "results" && <ResultsTab athlete={athlete} onAddTest={() => setShowTest(true)} onAddGoal={() => setShowGoal(true)} onGoalAction={openGoal} />}
       {tab === "metrics" && (

@@ -36,7 +36,7 @@ export interface SessionOccurrence {
   /** the filtered athlete's level variant of this session (athlete view only; a personal plan wins over it) */
   myVariant?: SessionVariant & { subgroupName?: string; lanes?: number[] };
   /** staff assigned to this session (group assignment covering its date and slot) */
-  staff?: { id: string; name: string; role: AssignmentRole }[];
+  staff?: { id: string; name: string; role: AssignmentRole; /** for this session only (SessionSplit.coachId) */ substitute?: boolean; /** the coach the substitute stands in for */ replaces?: string }[];
   plannedTraining?: TrainingSnapshot;
   done?: boolean; // attendance recorded
   exceptionId?: string;

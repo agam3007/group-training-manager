@@ -66,6 +66,17 @@ function normalizeLine(line: string): string {
   return l.trim();
 }
 
+/** "2 סטים", "3 סבבים:", "4 rounds" (the whole line): the lines under it are one repeated group, like "4x". */
+const ROUNDS_LINE = /^(\d+)(?:\s*[-–]\s*(\d+))?\s*(?:סטים|סטי|סט|סבבים|סבב|סיבובים|סיבוב|פעמים|rounds?|sets?|times)\s*:?\s*$/iu;
+
+/** "2", "3" -> [2, 3]; "3", "2" -> [2, 3]; a range of one number is no range */
+function range(a: string, b?: string): [number, number | undefined] {
+  const x = parseInt(a, 10);
+  const y = b ? parseInt(b, 10) : NaN;
+  if (isNaN(y) || y === x) return [x, undefined];
+  return [Math.min(x, y), Math.max(x, y)];
+}
+
 const EQUIPMENT_TAGS = [
   "paddles", "pullbuoy", "fins", "snorkel", 
   "band", "kickboard", "shoes", "belt", "parachute"
@@ -151,10 +162,18 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
         line = header.rest;
       }
 
+      const rounds = ROUNDS_LINE.exec(line);
+      const [lo, hi] = rounds ? range(rounds[1], rounds[2]) : [1, undefined];
+      if (rounds && (hi ?? lo) > 1) {
+        currentGroupBlock = makeStep(currentBlockType, { mode: "text", reps: lo, repsMax: hi });
+        blocks.push(currentGroupBlock);
+        return;
+      }
+
       const block = parseWorkoutLine(line, sport, currentBlockType);
       
       if (block) {
-        const isLoneMultiplier = block.mode === "text" && !block.notes && ((block.reps && block.reps > 1) || (block.sets && block.sets > 1));
+        const isLoneMultiplier = block.mode === "text" && !block.notes && (((block.repsMax ?? block.reps ?? 1) > 1) || (block.sets && block.sets > 1));
 
         if (isLoneMultiplier) {
           currentGroupBlock = block;
@@ -235,14 +254,14 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     notes: ""
   };
 
-  const repsRegex = /^(\d+)\s*[xX*×]\s*(?:(\d+)\s*[xX*×]\s*)?/;
+  const repsRegex = /^(\d+)(?:\s*[-–]\s*(\d+))?\s*[xX*×]\s*(?:(\d+)\s*[xX*×]\s*)?/;
   const repsMatch = workStr.match(repsRegex);
   if (repsMatch) {
-    const val1 = parseInt(repsMatch[1], 10);
-    const val2 = repsMatch[2] ? parseInt(repsMatch[2], 10) : null;
-    
-    if (val2) { set.sets = val1; set.reps = val2; } 
-    else { set.reps = val1; }
+    const [val1, max1] = range(repsMatch[1], repsMatch[2]);
+    const val2 = repsMatch[3] ? parseInt(repsMatch[3], 10) : null;
+
+    if (val2) { set.sets = val1; set.reps = val2; }
+    else { set.reps = val1; set.repsMax = max1; }
     workStr = workStr.replace(repsRegex, "");
   }
 
@@ -402,7 +421,24 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     if (!u) u = (valStr.includes(':') ? "min" : "m") as Unit;
 
     const isT = ["min", "s", "sec", "h"].includes(u);
-    
+
+    // a bare number in front of an exercise is a count, not meters ("5 ג'אמפ סקוואט", "10 לאנג'ים"):
+    // it is a distance only with a unit, a stroke/movement/intensity/equipment, or a round distance (25, 50, 100, 400...)
+    let after = workStr.replace(m[0], "");
+    // "8-10 לאנג'ים": a range of counts
+    const top = !m[2] ? /^\s*[-–]\s*(\d+)(?![\d.:]|\s*(?:m|km|mi|min|s|sec|h)\b)/i.exec(after) : null;
+    if (top) after = after.slice(top[0].length);
+    const rest = after.replace(/^[,\-\s*()]+|[,\-\s()]+$/g, "").trim();
+    const bare = !m[2] && !valStr.includes(":");
+    const looksLikeDistance = !!(set.stroke || set.movement || set.intensity || set.tags?.length) || (v >= 25 && v % 25 === 0);
+    if (bare && rest && !looksLikeDistance) {
+      set.mode = "text";
+      if (set.reps === 1 && !set.repsMax) [set.reps, set.repsMax] = range(valStr, top?.[1]);
+      else set.notes = `${valStr}${top ? `-${top[1]}` : ""} `;
+      set.notes = `${set.notes ?? ""}${rest}`.trim();
+      return set as EnduranceSet;
+    }
+
     set.mode = isT ? "time" : "distance";
     if (isT) { set.duration = v; set.unit = u; }
     else { set.distance = v; set.unit = u; }
@@ -432,11 +468,14 @@ export function workoutStepsToText(steps: EnduranceSet[]): string {
 
     let line = "";
 
+    // a counted exercise ("5 ג'אמפ סקוואט") is written back as it was, without "*"
+    const times = (step.repsMax ?? step.reps ?? 1) > 1 ? `${step.reps ?? 1}${step.repsMax ? `-${step.repsMax}` : ""}` : "";
+    const counted = step.mode === "text" && !step.sets && !!times && !step._hasBreakdownLine && /^\p{L}/u.test(step.notes ?? "");
     if (step.sets && step.sets > 1) line += `${step.sets} * `;
-    if (step.reps && step.reps > 1) line += `${step.reps} * `;
+    if (times) line += counted ? times : `${times} * `;
 
     // 🎯 השינוי החדש: נסתיר את הזמן רק אם זה בלוק של הכפלה (כמו * 4) שיש לו פירוט
-    const isGroupMultiplier = (step.sets && step.sets > 1) || (step.reps && step.reps > 1);
+    const isGroupMultiplier = (step.sets && step.sets > 1) || !!times;
     
     if (!step._hasBreakdownLine || !isGroupMultiplier) {
       if (step.mode === "distance" && step.distance) {
@@ -480,7 +519,7 @@ export function workoutStepsToText(steps: EnduranceSet[]): string {
       }
     }
 
-    text += `${line.trim()}\n`;
+    text += `${line.replace(/\* {2,}/, "* ").trim()}\n`;
   });
 
   return text.trim();

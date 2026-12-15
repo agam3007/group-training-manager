@@ -6,7 +6,7 @@
  */
 import { listDocs, getDoc, upsertDoc, query, getTenantId } from "../db";
 import { getOccurrences } from "./occurrenceService";
-import { variantFor } from "./splitService";
+import { attends, variantFor } from "./splitService";
 import { pubId, weekKey } from "./publicationService";
 import type { AthleteWeek, AthleteWeekSession, AthleteFeedback, WeekPublication, SessionAthletePlan, SessionSplit } from "@shared/types";
 
@@ -51,6 +51,8 @@ export async function getAthleteWeek(athleteId: string, weekStart: Date): Promis
     for (const p of pub.sessions) {
       const t = new Date(p.startTime).getTime();
       if (!periods.some((r) => new Date(r.joined_at).getTime() <= t && (!r.left_at || new Date(r.left_at).getTime() >= t))) continue;
+      // only the athlete's days (and one-time changes of this session)
+      if (!attends(group, splitById.get(p.id), athleteId, p.id)) continue;
       const plan = planByOcc.get(p.id);
       // the athlete's level in this session (a personal plan wins over the level's version)
       const lv = variantFor(group, splitById.get(p.id), p.training, athleteId);

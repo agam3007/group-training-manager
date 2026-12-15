@@ -96,11 +96,13 @@ export const removeSessionReport = (id: string) => send<{ message: string }>(`${
 export const getSessionSplit = (id: string) => send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split`, "GET");
 
 /** Pool, lanes and one-off athlete moves of ONE session. Only the fields you pass change. */
-export const saveSessionSplit = (id: string, body: { facilityId?: string | null; lanes?: Record<string, number[]>; moves?: SplitMove[] }) =>
+export const saveSessionSplit = (id: string, body: { facilityId?: string | null; place?: string | null; perLane?: string[]; coachId?: string | null; levelCoaches?: Record<string, string>; attend?: Record<string, boolean | null>; lanes?: Record<string, number[]>; moves?: SplitMove[] }) =>
   send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split`, "PUT", body);
 
 export interface VariantBody {
   mode: VariantMode;
+  /** a lane of the level (the level is split per lane) */
+  lane?: number;
   scale?: number;
   note?: string;
   training?: Training;
@@ -109,8 +111,8 @@ export interface VariantBody {
 export const saveLevelVariant = (id: string, divisionId: string, subgroupId: string, body: VariantBody) =>
   send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split/variants/${encodeURIComponent(divisionId)}/${encodeURIComponent(subgroupId)}`, "PUT", body);
 
-export const removeLevelVariant = (id: string, divisionId: string, subgroupId: string) =>
-  send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split/variants/${encodeURIComponent(divisionId)}/${encodeURIComponent(subgroupId)}`, "DELETE");
+export const removeLevelVariant = (id: string, divisionId: string, subgroupId: string, lane?: number) =>
+  send<SessionSplit>(`${API}/${encodeURIComponent(id)}/split/variants/${encodeURIComponent(divisionId)}/${encodeURIComponent(subgroupId)}${lane ? `?lane=${lane}` : ""}`, "DELETE");
 
 /** Drop every level / lane override of one session. */
 export const resetSessionSplit = (id: string) => send<{ message: string }>(`${API}/${encodeURIComponent(id)}/split`, "DELETE");
