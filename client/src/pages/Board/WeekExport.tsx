@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, FileText, Printer, X } from "lucide-react";
-import type { Group, SessionOccurrence, TrainingSnapshot } from "@/shared/types";
+import type { Facility, Group, SessionOccurrence, TrainingSnapshot } from "@/shared/types";
+import { facilitiesApi } from "@/api/orgSettings";
 import { getWeekNote } from "@/api/weekTools";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { getStaffList } from "@/api/staff";
@@ -93,6 +94,25 @@ function workoutLines(tr: TrainingSnapshot, sessionTitle?: string): string[] {
 const levelHead = (r: LevelRow, t: T) =>
   [r.name, r.lanes.length && !r.laneRow ? `${r.lanes.length > 1 ? t("sb.lanes") : t("sb.lane")} ${laneLabel(r.lanes)}` : "", r.coach ? `👤 ${r.coach}` : ""].filter(Boolean).join(" · ");
 
+/**
+ * Where the session takes place, as the session window shows it: a place typed for this session, else its facility, else
+ * the group's (a pool counts for swim sessions only).
+ */
+function placeOf(s: SessionOccurrence, group: Group | undefined, facilities: Facility[]): string {
+  if (s.split?.place) return s.split.place;
+  const sport = s.plannedTraining?.type ?? s.sports?.[0] ?? s.sport;
+  const own = facilities.find((f) => f.id === group?.facilityId);
+  const fallback = group?.facilityId && (sport === "swim" || (own && own.kind !== "pool")) ? group.facilityId : "";
+  return facilities.find((f) => f.id === (s.split?.facilityId ?? fallback))?.name ?? "";
+}
+
+const SPORT_ICON: Record<string, string> = { swim: "🏊", run: "🏃", bike: "🚴" };
+/** The session's sport(s): the slot's (a combined session has several), else its workout's, else the group's. */
+function sportsText(s: SessionOccurrence, t: T): string {
+  const list = s.sports?.length ? s.sports : [s.plannedTraining?.type ?? s.sport].filter(Boolean);
+  return list.map((sp) => `${SPORT_ICON[sp as string] ?? ""} ${t(`dv.sport.${sp}`)}`.trim()).join(" + ");
+}
+
 /** Who coaches the session: a substitute for this session, else the responsible coach, else the instructor, else the group's coach. */
 const coachOf = (s: SessionOccurrence) =>
   (s.staff?.find((x) => x.substitute) ?? s.staff?.find((x) => x.role === "responsible") ?? s.staff?.find((x) => x.role === "instructor"))?.name ?? s.coach ?? "";
@@ -109,8 +129,9 @@ export function buildWeekText(opts: {
   note: string;
   showGroup: boolean;
   levels?: (s: SessionOccurrence) => SessionLevels | null;
+  place?: (s: SessionOccurrence) => string;
 }): string {
-  const { t, title, weekStart, sessions, note, showGroup, levels } = opts;
+  const { t, title, weekStart, sessions, note, showGroup, levels, place } = opts;
   const lines: string[] = [`*${title} · ${dm(weekStart)}–${dm(addDays(weekStart, 6))}*`];
   if (note.trim()) lines.push("", `📌 ${note.trim()}`);
 
@@ -124,7 +145,7 @@ export function buildWeekText(opts: {
     if (items.length === 0) continue;
     lines.push("", `*${t(`day.full.${day.getDay()}`)} ${dm(day)}*`);
     for (const s of items) {
-      const head = `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}${showGroup ? ` · ${s.groupName}` : ""}${s.title ? ` · ${s.title}` : ""}${coachOf(s) && s.status !== "cancelled" ? ` · 👤 ${coachOf(s)}` : ""}`;
+      const head = `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}${showGroup ? ` · ${s.groupName}` : ""}${s.title ? ` · ${s.title}` : ""}${coachOf(s) && s.status !== "cancelled" ? ` · 👤 ${coachOf(s)}` : ""}${place?.(s) && s.status !== "cancelled" ? ` · 📍 ${place(s)}` : ""}`;
       if (s.status === "cancelled") {
         lines.push(`❌ ${head} (${t("wx.cancelled")})`);
         continue;
@@ -211,7 +232,7 @@ function workoutHtml(tr: TrainingSnapshot, lang: "he" | "en"): string {
   return out;
 }
 
-function sessionHtml(s: SessionOccurrence, t: T, lang: "he" | "en", showGroup: boolean, lv: SessionLevels | null): string {
+function sessionHtml(s: SessionOccurrence, t: T, lang: "he" | "en", showGroup: boolean, lv: SessionLevels | null, where: string): string {
   const cancelled = s.status === "cancelled";
   const tr = s.plannedTraining;
   const levelBox = (r: LevelRow, inner: string) =>
@@ -243,7 +264,7 @@ function sessionHtml(s: SessionOccurrence, t: T, lang: "he" | "en", showGroup: b
   const name = tr?.title && tr.title !== s.title && !(lv && !lv.allSame) ? [s.title, tr.title].filter(Boolean).join(" · ") : s.title || (lv && !lv.allSame ? "" : tr?.title) || "";
   const coach = cancelled ? "" : coachOf(s);
   return `<div class="s${cancelled ? " x" : ""}" style="--c:${esc(s.groupColor || "#2563eb")}">
-<div class="sh"><span class="tm">${fmtTime(s.startTime)}–${fmtTime(s.endTime)}</span>${name ? `<span class="ti">${esc(name)}</span>` : ""}${showGroup ? `<span class="gr">${esc(s.groupName)}</span>` : ""}${coach ? `<span class="gr">👤 ${esc(coach)}</span>` : ""}</div>
+<div class="sh"><span class="tm">${fmtTime(s.startTime)}–${fmtTime(s.endTime)}</span>${name ? `<span class="ti">${esc(name)}</span>` : ""}${showGroup ? `<span class="gr">${esc(s.groupName)}</span>` : ""}${sportsText(s, t) ? `<span class="gr">${esc(sportsText(s, t))}</span>` : ""}${coach ? `<span class="gr">👤 ${esc(coach)}</span>` : ""}${where && !cancelled ? `<span class="gr">📍 ${esc(where)}</span>` : ""}</div>
 ${body}</div>`;
 }
 
@@ -257,8 +278,9 @@ function printWeek(opts: {
   note: string;
   showGroup: boolean;
   levels: (s: SessionOccurrence) => SessionLevels | null;
+  place: (s: SessionOccurrence) => string;
 }) {
-  const { t, lang, title, weekStart, sessions, note, showGroup, levels } = opts;
+  const { t, lang, title, weekStart, sessions, note, showGroup, levels, place } = opts;
   const group = sessions.filter((s) => !s.personal).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     .map((d) => ({ d, items: group.filter((s) => toDateInput(new Date(s.startTime)) === toDateInput(d)) }))
@@ -269,7 +291,7 @@ function printWeek(opts: {
         .map(
           (x, i) => `<section class="day">
 <div class="hd"><h1>${esc(t(`day.full.${x.d.getDay()}`))} ${dm(x.d)}<small>${esc(title)}</small></h1><div class="wk">${week}</div></div>
-${i === 0 && note.trim() ? `<div class="note">📌 ${esc(note.trim())}</div>` : ""}${x.items.map((s) => sessionHtml(s, t, lang, showGroup, levels(s))).join("")}</section>`
+${i === 0 && note.trim() ? `<div class="note">📌 ${esc(note.trim())}</div>` : ""}${x.items.map((s) => sessionHtml(s, t, lang, showGroup, levels(s), place(s))).join("")}</section>`
         )
         .join("")
     : `<section class="day"><div class="hd"><h1>${esc(title)}</h1><div class="wk">${week}</div></div><p>${esc(t("wx.noSessions"))}</p></section>`;
@@ -328,6 +350,15 @@ export default function WeekExportDialog({
     const staffName = (id: string) => staff.find((x) => x.id === id)?.name;
     return (s: SessionOccurrence) => levelsOf(s, groups.find((g) => g.id === s.groupId), members?.[s.groupId] ?? [], nameOf, staffName, t);
   }, [groups, members, athletes, staff, t]);
+  // facilities: where each session takes place
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  useEffect(() => {
+    facilitiesApi
+      .all()
+      .then(setFacilities)
+      .catch(() => setFacilities([]));
+  }, []);
+  const place = useMemo(() => (s: SessionOccurrence) => placeOf(s, groups.find((g) => g.id === s.groupId), facilities), [groups, facilities]);
   const week = toDateInput(weekStart);
   const [note, setNote] = useState<string | null>(groupId ? null : "");
   const [copied, setCopied] = useState(false);
@@ -344,8 +375,8 @@ export default function WeekExportDialog({
   }, [groupId, week]);
 
   const text = useMemo(
-    () => (note === null || members === null ? "" : buildWeekText({ t, title: groupName || t("wx.allGroups"), weekStart, sessions, note, showGroup: !groupId, levels })),
-    [t, groupName, weekStart, sessions, note, groupId, members, levels]
+    () => (note === null || members === null ? "" : buildWeekText({ t, title: groupName || t("wx.allGroups"), weekStart, sessions, note, showGroup: !groupId, levels, place })),
+    [t, groupName, weekStart, sessions, note, groupId, members, levels, place]
   );
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? text;
@@ -389,7 +420,7 @@ export default function WeekExportDialog({
           <button className="bd-btn bd-btn-primary" onClick={copy} disabled={note === null || members === null}>
             {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("wx.copied") : t("wx.copy")}
           </button>
-          <button className="bd-btn" onClick={() => printWeek({ t, lang, title: groupName || t("wx.allGroups"), weekStart, sessions, note: note ?? "", showGroup: !groupId, levels })} disabled={note === null || members === null}>
+          <button className="bd-btn" onClick={() => printWeek({ t, lang, title: groupName || t("wx.allGroups"), weekStart, sessions, note: note ?? "", showGroup: !groupId, levels, place })} disabled={note === null || members === null}>
             <Printer size={14} /> {t("wx.print")}
           </button>
         </div>

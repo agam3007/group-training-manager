@@ -1,5 +1,7 @@
 # נקודת בדיקה (Checkpoint) — 2026-12-15
 
+> **עודכן:** המצב העדכני נמצא ב-[24-session-checkpoint-2026-12-16.md](24-session-checkpoint-2026-12-16.md). הכל כבר ב-commit (`e2bb5d1`), ו"לא ב-commit" שכתוב כאן כבר לא נכון.
+
 > לפתיחת סשן חדש: קראו קודם את המסמך הזה, אחר כך [22-levels-and-lanes.md](22-levels-and-lanes.md) (רמות ומסלולים, המודל), [21-session-checkpoint-2026-12-02.md](21-session-checkpoint-2026-12-02.md) (בלוקים, עורך, פארסר) ו-[20-session-checkpoint-2026-11-24.md](20-session-checkpoint-2026-11-24.md) §5–§6 (חובות הפיילוט, עדיין בתוקף). כללי עבודה: [17-ui-alignment-handoff.md](17-ui-alignment-handoff.md).
 
 ## 1. איפה אנחנו (במשפט)
