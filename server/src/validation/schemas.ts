@@ -89,13 +89,13 @@ const scheduleSlotSchema = z.object({
   day: coercedNumber.min(0).max(6),
   start: z.object({ hour: coercedNumber.min(0).max(23), min: coercedNumber.min(0).max(59) }),
   end: z.object({ hour: coercedNumber.min(0).max(23), min: coercedNumber.min(0).max(59) }),
-  sports: z.array(z.enum(["swim", "run", "bike"])).optional(),
+  sports: z.array(z.enum(["swim", "run", "bike", "gym"])).optional(),
 });
 
 const divisionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  sports: z.array(z.enum(["swim", "run", "bike"])).min(1),
+  sports: z.array(z.enum(["swim", "run", "bike", "gym"])).min(1),
   subgroups: z.array(
     z.object({
       id: z.string().min(1),
@@ -135,7 +135,7 @@ export const groupUpdateSchema = groupCreateSchema.partial().extend({
 // ---------- Training ----------
 
 export const trainingCreateSchema = z.object({
-  type: z.enum(["swim", "run", "bike"]),
+  type: z.enum(["swim", "run", "bike", "gym"]),
   title: z.string().optional(),
   description: z.string().optional(),
   equipment: z.array(z.string()).optional(),
@@ -206,9 +206,23 @@ export const sessionWorkoutSchema = z.object({
   training: z.looseObject({ id: z.string().min(1, "training.id is required") }),
 });
 
+const timeOfDay = z.enum(["day", "morning", "noon", "evening"]);
+const sessionSports = z.array(z.enum(["swim", "run", "bike", "gym"]));
+
 export const sessionExtraTimeSchema = z.object({
   startTime: isoDate,
   endTime: isoDate,
+  /** personal sessions: a part of the day instead of an hour; null = back to an exact hour */
+  timeOfDay: timeOfDay.nullable().optional(),
+  /** the session's sports; [] = not set */
+  sports: sessionSports.optional(),
+});
+
+export const sessionDuplicateSchema = z.object({
+  targets: z
+    .array(z.object({ startTime: isoDate, endTime: isoDate, timeOfDay: timeOfDay.optional() }))
+    .min(1)
+    .max(60),
 });
 
 export const sessionExtraSchema = z
@@ -219,8 +233,11 @@ export const sessionExtraSchema = z
     endTime: isoDate,
     title: z.string().optional(),
     note: z.string().optional(),
+    timeOfDay: timeOfDay.optional(),
+    sports: sessionSports.optional(),
   })
-  .refine((v) => !!v.groupId !== !!v.athleteId, { message: "Exactly one of groupId / athleteId is required" });
+  .refine((v) => !!v.groupId !== !!v.athleteId, { message: "Exactly one of groupId / athleteId is required" })
+  .refine((v) => !v.timeOfDay || !!v.athleteId, { message: "A group session needs an exact hour" });
 
 export const sessionAthletePlanSchema = z.object({
   mode: z.enum(["adapted", "replaced"]),

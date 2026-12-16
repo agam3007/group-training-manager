@@ -8,7 +8,7 @@ import { getStaffList } from "@/api/staff";
 import { comesTo } from "@/components/groups/AttendDays/attendDays";
 import { workoutStepsToText } from "@/components/calendar/components/trainingPopup/utils";
 import { useLang } from "@/i18n/LanguageContext";
-import { addDays, fmtTime, toDateInput } from "./boardUtils";
+import { addDays, toDateInput, whenText } from "./boardUtils";
 import { divisionsFor, laneLabel, lanesOf, subgroupOf, SUBGROUP_COLORS } from "./splitUtils";
 
 const dm = (d: Date) => `${d.getDate()}.${d.getMonth() + 1}`;
@@ -106,7 +106,7 @@ function placeOf(s: SessionOccurrence, group: Group | undefined, facilities: Fac
   return facilities.find((f) => f.id === (s.split?.facilityId ?? fallback))?.name ?? "";
 }
 
-const SPORT_ICON: Record<string, string> = { swim: "🏊", run: "🏃", bike: "🚴" };
+const SPORT_ICON: Record<string, string> = { swim: "🏊", run: "🏃", bike: "🚴", gym: "🏋️" };
 /** The session's sport(s): the slot's (a combined session has several), else its workout's, else the group's. */
 function sportsText(s: SessionOccurrence, t: T): string {
   const list = s.sports?.length ? s.sports : [s.plannedTraining?.type ?? s.sport].filter(Boolean);
@@ -145,7 +145,7 @@ export function buildWeekText(opts: {
     if (items.length === 0) continue;
     lines.push("", `*${t(`day.full.${day.getDay()}`)} ${dm(day)}*`);
     for (const s of items) {
-      const head = `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}${showGroup ? ` · ${s.groupName}` : ""}${s.title ? ` · ${s.title}` : ""}${coachOf(s) && s.status !== "cancelled" ? ` · 👤 ${coachOf(s)}` : ""}${place?.(s) && s.status !== "cancelled" ? ` · 📍 ${place(s)}` : ""}`;
+      const head = `${whenText(s, t)}${showGroup ? ` · ${s.groupName}` : ""}${s.title ? ` · ${s.title}` : ""}${coachOf(s) && s.status !== "cancelled" ? ` · 👤 ${coachOf(s)}` : ""}${place?.(s) && s.status !== "cancelled" ? ` · 📍 ${place(s)}` : ""}`;
       if (s.status === "cancelled") {
         lines.push(`❌ ${head} (${t("wx.cancelled")})`);
         continue;
@@ -264,7 +264,7 @@ function sessionHtml(s: SessionOccurrence, t: T, lang: "he" | "en", showGroup: b
   const name = tr?.title && tr.title !== s.title && !(lv && !lv.allSame) ? [s.title, tr.title].filter(Boolean).join(" · ") : s.title || (lv && !lv.allSame ? "" : tr?.title) || "";
   const coach = cancelled ? "" : coachOf(s);
   return `<div class="s${cancelled ? " x" : ""}" style="--c:${esc(s.groupColor || "#2563eb")}">
-<div class="sh"><span class="tm">${fmtTime(s.startTime)}–${fmtTime(s.endTime)}</span>${name ? `<span class="ti">${esc(name)}</span>` : ""}${showGroup ? `<span class="gr">${esc(s.groupName)}</span>` : ""}${sportsText(s, t) ? `<span class="gr">${esc(sportsText(s, t))}</span>` : ""}${coach ? `<span class="gr">👤 ${esc(coach)}</span>` : ""}${where && !cancelled ? `<span class="gr">📍 ${esc(where)}</span>` : ""}</div>
+<div class="sh"><span class="tm">${esc(whenText(s, t))}</span>${name ? `<span class="ti">${esc(name)}</span>` : ""}${showGroup ? `<span class="gr">${esc(s.groupName)}</span>` : ""}${sportsText(s, t) ? `<span class="gr">${esc(sportsText(s, t))}</span>` : ""}${coach ? `<span class="gr">👤 ${esc(coach)}</span>` : ""}${where && !cancelled ? `<span class="gr">📍 ${esc(where)}</span>` : ""}</div>
 ${body}</div>`;
 }
 

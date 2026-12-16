@@ -242,7 +242,7 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
 }
 
 // 🎯 שינוי החתימה ל-SetType
-function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: SetType): EnduranceSet | null {
+function parseWorkoutLine(line: string, sport: TrainingType, currentBlockType: SetType): EnduranceSet | null {
   let workStr = line;
   
   // 🎯 מוגדר כ-Partial כדי שנוכל לבנות את האובייקט בהדרגה ללא שגיאות TS
@@ -430,7 +430,8 @@ function parseWorkoutLine(line: string, _sport: TrainingType, currentBlockType: 
     if (top) after = after.slice(top[0].length);
     const rest = after.replace(/^[,\-\s*()]+|[,\-\s()]+$/g, "").trim();
     const bare = !m[2] && !valStr.includes(":");
-    const looksLikeDistance = !!(set.stroke || set.movement || set.intensity || set.tags?.length) || (v >= 25 && v % 25 === 0);
+    // in the gym a bare number is always a count ("25 כפיפות בטן" = 25 reps); a distance there needs its unit
+    const looksLikeDistance = sport !== "gym" && (!!(set.stroke || set.movement || set.intensity || set.tags?.length) || (v >= 25 && v % 25 === 0));
     if (bare && rest && !looksLikeDistance) {
       set.mode = "text";
       if (set.reps === 1 && !set.repsMax) [set.reps, set.repsMax] = range(valStr, top?.[1]);

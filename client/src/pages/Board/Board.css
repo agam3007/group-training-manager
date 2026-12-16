@@ -1055,3 +1055,102 @@
 .at-dialog { width: min(480px, 100%); }
 .at-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 9px; display: flex; flex-direction: column; gap: 1px; }
 .at-body .at-away { margin: 8px 0 0; }
+
+/* ---- personal sessions with no exact hour (morning / noon / evening / during the day) ---- */
+.bd-todseg { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.bd-todseg button { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.bd-todseg button:hover { border-color: var(--accent); color: var(--accent); }
+.bd-todseg button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.sd-when-edit .bd-todseg { margin: 0 0 2px; width: 100%; }
+.bd-minutes { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.bd-minutes input { width: 72px; }
+.bd-tod-hint { font-size: 11px; color: var(--text-faint); font-weight: 600; margin-top: -4px; margin-bottom: 6px; }
+.bd-ghead.drop { outline: 2px dashed var(--accent); outline-offset: 1px; border-radius: 6px; }
+.bd-untimed {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%;
+  padding: 3px 7px; border-radius: 6px; cursor: pointer; text-align: start; font: inherit; font-size: 11px; color: var(--text);
+  background: color-mix(in srgb, #7C3AED 12%, var(--surface)); border: 1.5px dashed #7C3AED;
+}
+.bd-untimed b { color: #6D28D9; font-weight: 800; }
+.bd-untimed span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.bd-untimed.done { opacity: .7; }
+.bd-untimed.bd-ev-cancelled span { text-decoration: line-through; }
+
+/* ---- the week's load meter (weekly-plan wireframe: week summary) ---- */
+.wl { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); margin-bottom: 8px; box-shadow: var(--shadow-sm, none); }
+.wl-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; width: 100%; padding: 8px 12px; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: start; }
+.wl-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; margin-inline-end: 4px; }
+.wl-title svg { color: var(--accent); }
+.wl-chev { color: var(--text-faint); transition: transform .2s; }
+.wl.open .wl-chev { transform: rotate(180deg); }
+.wl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; background: var(--surface-hover); font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.wl-chip b { color: var(--text); }
+.wl-chip b.up, .wl-cmp td.up { color: var(--danger); }
+.wl-chip b.down, .wl-cmp td.down { color: var(--success); }
+.wl-load svg { color: var(--accent); }
+.wl-load small { color: var(--text-faint); font-weight: 800; }
+.wl-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.wl-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.wl-bar.over i { background: var(--danger); }
+.wl-warn { background: var(--warning-bg); color: var(--warning); }
+.wl-stat { font-size: 12px; color: var(--text-muted); padding: 4px 6px; }
+.wl-stat b { color: var(--text); }
+.wl-zonebar { display: inline-flex; gap: 2px; width: 110px; height: 7px; border-radius: 4px; overflow: hidden; }
+.wl-z1 { background: #84CC16; } .wl-z2 { background: #38BDF8; } .wl-z3 { background: #FBBF24; } .wl-z4 { background: #F87171; } .wl-z5 { background: #DC2626; }
+.wl-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 0 12px 12px; }
+.wl-tile { background: var(--surface-hover); border-radius: 12px; padding: 10px 12px; }
+.wl-tile h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 11.5px; font-weight: 800; color: var(--text-faint); }
+.wl-days { display: flex; gap: 4px; align-items: flex-end; height: 74px; }
+.wl-day { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; font-size: 11px; color: var(--text-faint); }
+.wl-day i { width: 100%; max-width: 26px; background: var(--accent); border-radius: 3px 3px 0 0; }
+.wl-day small { font-size: 10px; color: var(--text-muted); font-weight: 700; min-height: 12px; }
+.wl-cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wl-cmp th, .wl-cmp td { padding: 3px 4px; text-align: start; }
+.wl-cmp thead th { font-size: 11px; color: var(--text-faint); font-weight: 800; }
+.wl-cmp tbody th { color: var(--text-muted); font-weight: 700; }
+.wl-cmp td:last-child { font-weight: 800; }
+.wl-zone { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 11px; font-weight: 700; }
+.wl-zone > span { min-width: 22px; }
+.wl-zone-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.wl-zone-bar i { display: block; height: 100%; border-radius: 3px; }
+.wl-zone small { min-width: 32px; color: var(--text-muted); }
+.wl-note { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; }
+
+/* ---- the sport of a session before its workout is written ---- */
+.bd-sportseg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.bd-sportseg button { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.bd-sportseg button:hover { border-color: var(--accent); color: var(--accent); }
+.bd-sportseg button.on { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+.bd-field-sport { margin-top: 10px; }
+
+/* ---- duplicate a session (session window header) ---- */
+.bd-icon-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+.dup-pop { width: 330px; }
+.dup-week small { display: block; font-size: 11px; font-weight: 800; color: var(--text-faint); margin-bottom: 4px; }
+.dup-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dup-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); font: inherit; cursor: pointer; }
+.dup-day b { font-size: 12px; color: var(--text); }
+.dup-day span { font-size: 10px; }
+.dup-day:hover { border-color: var(--accent); }
+.dup-day.src { border-style: dashed; }
+.dup-day.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.dup-day.on b { color: var(--accent-text); }
+.dup-time { display: flex; align-items: center; gap: 6px; }
+.dup-time input { padding: 5px 7px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 700; }
+.dup-pop .bd-todseg { margin-top: 0; }
+
+/* ---- ⧉ on a session block: duplicate without opening the session (shown on hover) ---- */
+.bd-dcard, .bd-untimed { position: relative; }
+.bd-acts { position: absolute; top: 3px; inset-inline-end: 3px; z-index: 3; display: inline-flex; gap: 3px; }
+.bd-dup { display: inline-flex; }
+.bd-dup-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); cursor: pointer;
+  opacity: 0; transition: opacity .12s; box-shadow: var(--shadow-sm, none);
+}
+.bd-ev:hover .bd-dup-btn, .bd-dcard:hover .bd-dup-btn, .bd-untimed:hover .bd-dup-btn, .bd-dup-btn:focus-visible, .bd-dup-btn.on, .bd-acts:has(.on) .bd-dup-btn { opacity: 1; }
+.bd-del-btn:hover, .bd-del-btn.on { border-color: var(--danger); color: var(--danger); background: var(--danger-bg); }
+.del-pop { width: 260px; }
+.bd-dup-btn:hover, .bd-dup-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+.dup-pop { position: fixed; z-index: 3000; }
+@media (hover: none) { .bd-dup-btn { opacity: .8; } }

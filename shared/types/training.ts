@@ -1,4 +1,5 @@
-export type TrainingType = "swim" | "run" | "bike";
+/** "gym" = strength / gym work (no distance, sets x reps) */
+export type TrainingType = "swim" | "run" | "bike" | "gym";
 
 export type SetType =
   | "warmup"

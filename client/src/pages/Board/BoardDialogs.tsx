@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Ban, CalendarClock, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import type { Group, SessionOccurrence, Training } from "@/shared/types";
+import type { Group, SessionOccurrence, TimeOfDay, Training, TrainingType } from "@/shared/types";
 import { cancelSession, createExtraSession, moveSession, removeSessionException, setSessionWorkout, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
@@ -8,7 +8,10 @@ import { useLang } from "@/i18n/LanguageContext";
 import WorkoutFeedback from "./WorkoutFeedback";
 import SessionBuilder from "./SessionBuilder";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
-import { fmtTime, fromInputs, toDateInput, toTimeInput } from "./boardUtils";
+import { asSport, fmtTime, fromInputs, toDateInput, toTimeInput, todRange, whenText } from "./boardUtils";
+import TimeOfDayPicker from "./TimeOfDayPicker";
+import SportPicker from "./SportPicker";
+import DuplicateSession from "./DuplicateSession";
 
 interface SessionDialogProps {
   occ: SessionOccurrence;
@@ -62,9 +65,13 @@ export function SessionDialog({
   const { t } = useLang();
   const start = new Date(occ.startTime);
   const end = new Date(occ.endTime);
-  const started = start.getTime() - STARTS_SOON_MS <= Date.now();
+  // a personal session with no exact hour counts from the start of its day to its end
+  const dayStart = new Date(start);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
+  const started = (occ.timeOfDay ? dayStart.getTime() : start.getTime() - STARTS_SOON_MS) <= Date.now();
   // feedback on a session only means something once it is over
-  const ended = end.getTime() <= Date.now();
+  const ended = (occ.timeOfDay ? dayEnd : end).getTime() <= Date.now();
   const live = occ.status !== "cancelled" && !occ.source;
   /** regular and moved sessions get an exception; a one-time session is simply re-timed */
   const canRetime = (occ.status === "regular" || occ.status === "moved" || occ.status === "extra") && !occ.source;
@@ -72,16 +79,44 @@ export function SessionDialog({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [dupDone, setDupDone] = useState(0); // copies just made of this session
 
   // ---- day / time, edited in the header ----
   const [whenOpen, setWhenOpen] = useState(false);
   const [date, setDate] = useState(toDateInput(start));
   const [from, setFrom] = useState(toTimeInput(start));
   const [to, setTo] = useState(toTimeInput(end));
+  // personal one-time sessions can have a part of the day instead of an hour
+  const canUntime = !!occ.personal && occ.status === "extra" && !occ.source;
+  const [tod, setTod] = useState<TimeOfDay | "">(occ.timeOfDay ?? "");
+  const [minutes, setMinutes] = useState(Math.round((end.getTime() - start.getTime()) / 60000));
+
+  // ---- the sport of a one-time session, until its workout is written (the workout's sport wins then) ----
+  const canSport = live && occ.status === "extra" && !occ.plannedTraining;
+  const [sports, setSports] = useState<TrainingType[]>(occ.sports ?? []);
+  const [seenSports, setSeenSports] = useState(occ.sports);
+  if (seenSports !== occ.sports) {
+    // the board reloaded this session: follow what was saved
+    setSeenSports(occ.sports);
+    setSports(occ.sports ?? []);
+  }
+  const saveSports = async (next: TrainingType[]) => {
+    setSports(next);
+    setError(false);
+    try {
+      await updateExtraSession(occ.id, start, end, undefined, next);
+      onReload();
+    } catch {
+      setError(true);
+      setSports(occ.sports ?? []);
+    }
+  };
   const openWhen = () => {
     setDate(toDateInput(start));
     setFrom(toTimeInput(start));
     setTo(toTimeInput(end));
+    setTod(occ.timeOfDay ?? "");
+    setMinutes(Math.round((end.getTime() - start.getTime()) / 60000));
     setAsk(null);
     setWhenOpen((o) => !o);
   };
@@ -147,11 +182,16 @@ export function SessionDialog({
 
   const applyMove = () =>
     run(() => {
+      if (canUntime && tod) {
+        const r = todRange(fromInputs(date, "00:00"), tod, minutes);
+        if (tod === occ.timeOfDay && r.start.getTime() === start.getTime() && r.end.getTime() === end.getTime()) return Promise.resolve();
+        return updateExtraSession(occ.id, r.start, r.end, tod);
+      }
       const s = fromInputs(date, from);
       const e = fromInputs(date, to);
       if (e <= s) return Promise.reject(new Error("bad range"));
-      if (s.getTime() === start.getTime() && e.getTime() === end.getTime()) return Promise.resolve();
-      return occ.status === "extra" ? updateExtraSession(occ.id, s, e) : moveSession(occ.id, s, e);
+      if (!occ.timeOfDay && s.getTime() === start.getTime() && e.getTime() === end.getTime()) return Promise.resolve();
+      return occ.status === "extra" ? updateExtraSession(occ.id, s, e, occ.timeOfDay ? null : undefined) : moveSession(occ.id, s, e);
     });
 
   const dayName = t(`day.full.${start.getDay()}`);
@@ -160,8 +200,10 @@ export function SessionDialog({
     <>
       {dayName}{" "}
       <bdi dir="ltr">
-        {start.getDate()}.{start.getMonth() + 1} · {fmtTime(occ.startTime)}–{fmtTime(occ.endTime)}
+        {start.getDate()}.{start.getMonth() + 1}
       </bdi>
+      {" · "}
+      {occ.timeOfDay ? whenText(occ, t) : <bdi dir="ltr">{whenText(occ, t)}</bdi>}
     </>
   );
   const adaptCount = occ.adaptations?.length ?? 0;
@@ -180,8 +222,18 @@ export function SessionDialog({
             ) : (
               <span className="sd-when-text">{when}</span>
             )}
+            {canSport && <SportPicker value={sports} onChange={saveSports} />}
           </div>
           <span className="sd-head-end">
+            {live && (
+              <DuplicateSession
+                occ={occ}
+                onDone={(n) => {
+                  setDupDone(n);
+                  onReload();
+                }}
+              />
+            )}
             {(occ.status === "moved" || occ.status === "cancelled") && !occ.source && (
               <button className="bd-btn sd-sm" disabled={busy} onClick={() => run(() => removeSessionException(occ.id))}>
                 <RotateCcw size={14} /> {t("board.restore")}
@@ -230,10 +282,20 @@ export function SessionDialog({
 
         {whenOpen && (
           <div className="sd-when-edit">
+            {canUntime && <TimeOfDayPicker value={tod} onChange={setTod} />}
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <span>–</span>
-            <input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+            {canUntime && tod ? (
+              <label className="bd-minutes">
+                <input type="number" min={5} max={600} step={5} value={minutes} onChange={(e) => setMinutes(Number(e.target.value) || 0)} />
+                <span>{t("tod.minutes")}</span>
+              </label>
+            ) : (
+              <>
+                <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <span>–</span>
+                <input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+              </>
+            )}
             <button className="bd-btn bd-btn-primary sd-sm" disabled={busy} onClick={applyMove}>
               {t("sd.move")}
             </button>
@@ -252,6 +314,7 @@ export function SessionDialog({
             </span>
           )}
           {occ.status === "cancelled" && <span className="bd-chip bd-chip-bad">{t("board.cancelled")}</span>}
+          {dupDone > 0 && <span className="bd-chip bd-chip-ok">{t("dup.done").replace("{n}", String(dupDone))}</span>}
           {/* the builder already says the sport (pool / pace groups) */}
           {!live && occ.sports?.map((sp) => (
             <span key={sp} className="bd-chip bd-chip-dim">
@@ -444,12 +507,14 @@ interface ExtraDialogProps {
   defaultStart: Date;
   /** A library workout dropped on an empty slot: it goes onto the new session. */
   training?: Training;
+  /** a personal session starts with no exact hour (added from a day card, not from an hour of the grid) */
+  untimed?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
 
 /** One-time extra session for a group (not part of its recurring schedule). */
-export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, training, onClose, onSaved }: ExtraDialogProps) {
+export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, training, untimed, onClose, onSaved }: ExtraDialogProps) {
   const { t } = useLang();
   const [target, setTarget] = useState(defaultTarget || (groups[0] ? `g:${groups[0].id}` : athlete ? `a:${athlete.id}` : ""));
   const [date, setDate] = useState(toDateInput(defaultStart));
@@ -458,10 +523,22 @@ export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, trai
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  // a personal session may have only a part of the day instead of an hour (a group session always has an hour)
+  const personal = target.startsWith("a:");
+  const [tod, setTod] = useState<TimeOfDay | "">(untimed ? "day" : "");
+  const [minutes, setMinutes] = useState(training?.duration || 60);
+  const untimedNow = personal && !!tod;
+  // what the session is (counted per sport in the week's load before a workout is written): a group's own sport by default
+  const groupSport = (tg: string) => (tg.startsWith("g:") ? asSport(groups.find((g) => g.id === tg.slice(2))?.sport) : undefined);
+  const [sports, setSports] = useState<TrainingType[]>(() => {
+    const sp = training?.type ?? groupSport(target);
+    return sp ? [sp] : [];
+  });
 
   const save = async () => {
-    const s = fromInputs(date, from);
-    const e = fromInputs(date, to);
+    const range = untimedNow ? todRange(fromInputs(date, "00:00"), tod as TimeOfDay, minutes) : null;
+    const s = range ? range.start : fromInputs(date, from);
+    const e = range ? range.end : fromInputs(date, to);
     if (!target || e <= s) {
       setError(true);
       return;
@@ -474,6 +551,8 @@ export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, trai
         startTime: s,
         endTime: e,
         title: title || undefined,
+        timeOfDay: untimedNow ? (tod as TimeOfDay) : undefined,
+        sports: sports.length ? sports : undefined,
       });
       if (training) await setSessionWorkout(created.id, training);
       onSaved();
@@ -503,7 +582,14 @@ export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, trai
 
         <label className="bd-field">
           <span>{t("board.group")}</span>
-          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <select
+            value={target}
+            onChange={(e) => {
+              setTarget(e.target.value);
+              const sp = training?.type ?? groupSport(e.target.value);
+              setSports(sp ? [sp] : []);
+            }}
+          >
             {athlete && <option value={`a:${athlete.id}`}>{`${t("board.forAthlete")}: ${athlete.name}`}</option>}
             {groups.map((g) => (
               <option key={g.id} value={`g:${g.id}`}>
@@ -512,12 +598,29 @@ export function ExtraDialog({ groups, athlete, defaultTarget, defaultStart, trai
             ))}
           </select>
         </label>
+        {!training && (
+          <div className="bd-field bd-field-sport">
+            <span>{t("sp.label")}</span>
+            <SportPicker value={sports} onChange={setSports} />
+          </div>
+        )}
+        {personal && <TimeOfDayPicker value={tod} onChange={setTod} />}
         <div className="bd-fields bd-fields-row">
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <span>–</span>
-          <input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+          {untimedNow ? (
+            <label className="bd-minutes">
+              <input type="number" min={5} max={600} step={5} value={minutes} onChange={(e) => setMinutes(Number(e.target.value) || 0)} />
+              <span>{t("tod.minutes")}</span>
+            </label>
+          ) : (
+            <>
+              <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <span>–</span>
+              <input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+            </>
+          )}
         </div>
+        {untimedNow && <div className="bd-tod-hint">{t("tod.hint")}</div>}
         <input
           className="bd-text"
           placeholder={t("board.extraName")}

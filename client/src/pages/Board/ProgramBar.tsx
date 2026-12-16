@@ -2,37 +2,33 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClipboardList } from "lucide-react";
 import type { ProgramWeekContext } from "@/shared/types/periodization";
-import type { SessionOccurrence } from "@/shared/types";
 import { getProgramContext } from "@/api/program";
 import { useLang } from "@/i18n/LanguageContext";
 import { toDateInput, addDays } from "./boardUtils";
-import { totalLoad } from "@/load/loadEngine";
 
 export type SkeletonSlot = ProgramWeekContext["skeleton"][number];
 
 const hours = (n: number) => (Math.round(n * 10) / 10).toString();
 
-// the week's planned load comes from the load engine (today: hours), see load/loadEngine.ts
-const plannedHours = totalLoad;
-
 /**
- * The season plan on top of the week (doc 18 step 5): "week 20 of 24 · Peak · target 16 h · planned on the
- * board 7.5 h · A race in 18 days". Read-only; the plan itself is edited in the training-plan screen.
+ * The season plan on top of the week (doc 18 step 5): "week 20 of 24 · Peak · A race in 18 days". The week's target
+ * goes to the load meter (WeekLoad) through `onTarget`. Read-only; the plan itself is edited in the training-plan screen.
  */
 export default function ProgramBar({
   owner,
   weekStart,
-  sessions,
   onSkeleton,
   onSelectWeek,
+  onTarget,
 }: {
   owner: { type: "group" | "athlete"; id: string };
   weekStart: Date;
-  sessions: SessionOccurrence[];
   /** the plan's empty slots of this week, for the board to draw as placeholders */
   onSkeleton?: (slots: SkeletonSlot[]) => void;
   /** a week of the season strip was clicked: YYYY-MM-DD of its Monday */
   onSelectWeek?: (monday: string) => void;
+  /** this week's target volume (hours) from the plan, for the load meter; undefined = no target */
+  onTarget?: (hours: number | undefined) => void;
 }) {
   const { t } = useLang();
   const navigate = useNavigate();
@@ -46,27 +42,28 @@ export default function ProgramBar({
         if (!live) return;
         setContexts(c);
         onSkeleton?.(c.flatMap((x) => x.skeleton ?? []));
+        const targets = c.map((x) => x.targetVolumeHours).filter((h): h is number => h !== undefined);
+        onTarget?.(targets.length ? targets.reduce((a, b) => a + b, 0) : undefined);
       })
       .catch(() => {
         if (!live) return;
         setContexts([]); // optional: the board works without a plan
         onSkeleton?.([]);
+        onTarget?.(undefined);
       });
     return () => {
       live = false;
       onSkeleton?.([]);
+      onTarget?.(undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner.type, owner.id, midWeek]);
 
   if (contexts.length === 0) return null;
-  const planned = plannedHours(sessions);
 
   return (
     <>
       {contexts.map((c) => {
-        const target = c.targetVolumeHours;
-        const pct = target ? Math.min(100, Math.round((planned / target) * 100)) : 0;
         return (
           <div className="bd-program" key={c.programId}>
             <div className="bd-program-main">
@@ -117,14 +114,6 @@ export default function ProgramBar({
               </div>
             )}
             <div className="bd-program-stats">
-              {target !== undefined && (
-                <span className="bd-program-vol">
-                  {t("plan.target")} {hours(target)} {t("plan.h")} · {t("plan.scheduled")} {hours(planned)} {t("plan.h")}
-                  <i className="bd-program-bar">
-                    <i style={{ width: `${pct}%` }} />
-                  </i>
-                </span>
-              )}
               {c.anchors.map((a) => (
                 <span key={a.id} className={`bd-program-anchor${a.priority === "A" ? " a" : ""}`}>
                   {a.priority ? `${a.priority} · ` : ""}

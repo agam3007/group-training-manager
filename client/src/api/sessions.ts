@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { SessionOccurrence, SessionException, SessionAthletePlan, SessionReport, SessionSplit, SplitMove, VariantMode, ExecutionStatus, Training } from "@/shared/types";
+import type { SessionOccurrence, SessionException, TimeOfDay, SessionAthletePlan, SessionReport, SessionSplit, SplitMove, VariantMode, ExecutionStatus, Training } from "@/shared/types";
 
 const API = `${env.apiUrl}/sessions`;
 
@@ -41,18 +41,43 @@ export const moveSession = (id: string, startTime: Date, endTime: Date, note?: s
     note,
   });
 
-export const updateExtraSession = (id: string, startTime: Date, endTime: Date) =>
+/**
+ * Re-time a one-time session. `timeOfDay` (personal sessions): a part of the day; null = an exact hour again.
+ * `sports`: the session's sports ([] = not set). Omitted = unchanged.
+ */
+export const updateExtraSession = (id: string, startTime: Date, endTime: Date, timeOfDay?: TimeOfDay | null, sports?: SessionSport[]) =>
   send<SessionException>(`${API}/extra/${encodeURIComponent(id)}`, "PUT", {
     startTime: startTime.toISOString(),
     endTime: endTime.toISOString(),
+    ...(timeOfDay !== undefined ? { timeOfDay } : {}),
+    ...(sports ? { sports } : {}),
   });
 
+type SessionSport = "swim" | "run" | "bike" | "gym";
+
 /** One-time session for a group OR (personal session) for one athlete. */
-export const createExtraSession = (data: { groupId?: string; athleteId?: string; startTime: Date; endTime: Date; title?: string; note?: string }) =>
+export const createExtraSession = (data: {
+  groupId?: string;
+  athleteId?: string;
+  startTime: Date;
+  endTime: Date;
+  title?: string;
+  note?: string;
+  /** personal sessions only: no exact hour */
+  timeOfDay?: TimeOfDay;
+  /** what the session is, before a workout is written */
+  sports?: SessionSport[];
+}) =>
   send<SessionException>(`${API}/extra`, "POST", {
     ...data,
     startTime: data.startTime.toISOString(),
     endTime: data.endTime.toISOString(),
+  });
+
+/** Copies of one session (workout, levels, lanes, place, sports) as one-time sessions on other dates / times. */
+export const duplicateSession = (id: string, targets: { startTime: Date; endTime: Date; timeOfDay?: TimeOfDay }[]) =>
+  send<SessionException[]>(`${API}/${encodeURIComponent(id)}/duplicate`, "POST", {
+    targets: targets.map((x) => ({ startTime: x.startTime.toISOString(), endTime: x.endTime.toISOString(), timeOfDay: x.timeOfDay })),
   });
 
 /** Write / replace the workout of one session (stored as a copy, independent of the library). */

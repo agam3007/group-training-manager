@@ -1,4 +1,4 @@
-import type { SessionOccurrence } from "@/shared/types";
+import type { SessionOccurrence, TimeOfDay, TrainingType } from "@/shared/types";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_GROUP_COLOR = "#2563EB";
@@ -42,6 +42,30 @@ export function fromInputs(date: string, time: string): Date {
 }
 
 export const fmtTime = (iso: string) => toTimeInput(new Date(iso));
+
+/** Nominal start (minutes from midnight) of a session with no exact hour: sorts them in the day. */
+export const TOD_START: Record<TimeOfDay, number> = { day: 0, morning: 7 * 60, noon: 12 * 60, evening: 18 * 60 };
+
+/** Start / end of a session with no exact hour on `day`, lasting `minutes`. */
+export function todRange(day: Date, tod: TimeOfDay, minutes: number): { start: Date; end: Date } {
+  const start = new Date(day);
+  start.setHours(0, TOD_START[tod], 0, 0);
+  return { start, end: new Date(start.getTime() + Math.max(5, minutes) * 60000) };
+}
+
+/** "🏃 Run · Not planned yet": a session with no workout says what sport it will be, when one was set. */
+export const SESSION_SPORTS: TrainingType[] = ["swim", "run", "bike", "gym"];
+export const SPORT_ICON: Record<string, string> = { swim: "🏊", run: "🏃", bike: "🚴", gym: "🏋️" };
+
+/** A known sport from a group's free-text `sport` ("swim" / "run" / "bike"), else none. */
+export const asSport = (s?: string): TrainingType | undefined => (SESSION_SPORTS.includes(s as TrainingType) ? (s as TrainingType) : undefined);
+
+export const emptyText = (s: Pick<SessionOccurrence, "sports">, t: (k: string) => string) =>
+  s.sports?.length ? `${s.sports.map((sp) => `${SPORT_ICON[sp] ?? ""} ${t(`lib.sport.${sp}`)}`).join(" + ")} · ${t("board.noPlan")}` : t("board.noPlan");
+
+/** "18:00–19:00", or "Morning" / "During the day" for a personal session with no exact hour. */
+export const whenText = (s: Pick<SessionOccurrence, "startTime" | "endTime" | "timeOfDay">, t: (k: string) => string) =>
+  s.timeOfDay ? t(`tod.${s.timeOfDay}`) : `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}`;
 
 export interface Placed {
   occ: SessionOccurrence;

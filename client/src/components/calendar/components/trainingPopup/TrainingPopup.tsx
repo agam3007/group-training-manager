@@ -365,7 +365,7 @@ ${b.name}: ${a}` : a;
                 <WorkoutVisualizer
                   compact
                   steps={s.steps}
-                  sport={s.sport}
+                  sport={s.sport === "gym" ? "strength" : s.sport}
                   totalDuration={summary.totalDuration}
                   onDropPreset={(pt: SetType, idx: number) => insertPresetAt(s.id, pt, idx)}
                 />

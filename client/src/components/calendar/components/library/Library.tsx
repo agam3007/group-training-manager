@@ -13,7 +13,7 @@ interface Props {
   onUpdateTraining?: (training: Training) => void;
 }
 
-type SportFilter = "" | "swim" | "bike" | "run" | "multi";
+type SportFilter = "" | "swim" | "bike" | "run" | "gym" | "multi";
 
 const sportOf = (t: Training): SportFilter =>
   new Set((t.steps ?? []).map((s) => s.sport ?? t.type)).size > 1 ? "multi" : t.type;
@@ -40,6 +40,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
       case "multi":
         return "🏅";
       case "strength":
+      case "gym":
         return "🏋️";
       default:
         return "📋";
@@ -193,7 +194,7 @@ export default function Library({ trainings, onAdd, onSelect, onUpdateTraining }
           </div>
         )}
         <div className="library-chips">
-          {(["", "swim", "bike", "run", "multi"] as SportFilter[]).map((f) => (
+          {(["", "swim", "bike", "run", "gym", "multi"] as SportFilter[]).map((f) => (
             <button key={f || "all"} className={`library-chip${sportFilter === f ? " active" : ""}`} onClick={() => setSportFilter(f)}>
               {f ? `${getIcon(f)} ` : ""}
               {tr(f ? `lib.sport.${f}` : "lib.all")}

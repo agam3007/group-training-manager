@@ -7,7 +7,7 @@ import { useLang } from "@/i18n/LanguageContext";
 
 const SPORTS = ["run", "bike", "swim", "triathlon", "gym"];
 const LEVELS = ["beginner", "intermediate", "advanced", "elite"];
-const SLOT_SPORTS: TrainingType[] = ["swim", "bike", "run"];
+const SLOT_SPORTS: TrainingType[] = ["swim", "bike", "run", "gym"];
 const COLORS = ["#2563EB", "#0D9488", "#D97706", "#DC2626", "#7C3AED"];
 
 const pad = (n: number) => n.toString().padStart(2, "0");

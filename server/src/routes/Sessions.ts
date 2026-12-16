@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { getDoc, upsertDoc, deleteDoc, listDocs } from "../db";
 import { validate } from "../validation/middleware";
-import { sessionMoveSchema, sessionCancelSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema, sessionSplitSchema, sessionVariantSchema } from "../validation/schemas";
+import { sessionMoveSchema, sessionCancelSchema, sessionDuplicateSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema, sessionSplitSchema, sessionVariantSchema } from "../validation/schemas";
 import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
 import { saveOccurrenceWorkout } from "../services/sessionWorkoutService";
@@ -109,7 +109,7 @@ router.put("/:id/move", validate(sessionMoveSchema), async (req, res) => {
 
 // POST /sessions/extra — add a one-off session to a group
 router.post("/extra", validate(sessionExtraSchema), async (req, res) => {
-  const { groupId, athleteId, startTime, endTime, title, note } = req.body;
+  const { groupId, athleteId, startTime, endTime, title, note, timeOfDay, sports } = req.body;
   if (groupId) {
     const group = (await listDocs("groups")).find((g: any) => g.id === groupId);
     if (!group) return res.status(404).json({ message: "Group not found", error: { code: "NOT_FOUND" } });
@@ -128,12 +128,70 @@ router.post("/extra", validate(sessionExtraSchema), async (req, res) => {
     startTime: start.toISOString(),
     endTime: end.toISOString(),
     title,
+    timeOfDay: athleteId ? timeOfDay : undefined,
+    sports: sports?.length ? sports : undefined,
     note,
     createdAt: new Date().toISOString(),
   };
   await upsertDoc("session_exceptions", exc.id, exc);
   logger.info(`Extra session created for ${groupId ? `group ${groupId}` : `athlete ${athleteId}`}`);
   res.status(201).json(exc);
+});
+
+// POST /sessions/:id/duplicate { targets: [{ startTime, endTime, timeOfDay? }] } - copies of one session as one-off
+// sessions of the same group / athlete: title, sports, the workout (with its notes and plan) and the levels / lanes /
+// place. Not copied: who comes on which day, one-time athlete moves and substitute coaches (they belong to that date).
+router.post("/:id/duplicate", validate(sessionDuplicateSchema), async (req, res) => {
+  const id = String(req.params.id);
+  const exc = await getDoc("session_exceptions", id);
+  let groupId: string | undefined;
+  let athleteId: string | undefined;
+  let around: Date;
+  if (exc?.kind === "extra") {
+    groupId = exc.groupId || undefined;
+    athleteId = exc.athleteId || undefined;
+    around = new Date(exc.startTime);
+  } else {
+    const occ = await resolveOccurrence(id);
+    if (!occ) return res.status(404).json({ message: "Session not found", error: { code: "NOT_FOUND" } });
+    groupId = occ.group.id;
+    around = occ.start;
+  }
+  // the session as the board shows it (a moved session is found within two weeks of its slot)
+  const span = 14 * 24 * 3600 * 1000;
+  const list = await getOccurrences(new Date(around.getTime() - span), new Date(around.getTime() + span), athleteId ? { athleteId } : { groupId });
+  const src = list.find((o) => o.id === id);
+  if (!src) return res.status(404).json({ message: "Session not found", error: { code: "NOT_FOUND" } });
+  const split = await getSplit(id);
+
+  const created: SessionException[] = [];
+  for (const target of req.body.targets as { startTime: string; endTime: string; timeOfDay?: SessionException["timeOfDay"] }[]) {
+    const start = new Date(target.startTime);
+    const end = new Date(target.endTime);
+    if (end <= start) return res.status(400).json({ message: "endTime must be after startTime" });
+    const copy: SessionException = {
+      id: `extra-${crypto.randomUUID()}`,
+      kind: "extra",
+      groupId,
+      athleteId,
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      title: src.title,
+      timeOfDay: athleteId ? target.timeOfDay : undefined,
+      sports: src.sports?.length ? src.sports : undefined,
+      createdAt: new Date().toISOString(),
+    };
+    await upsertDoc("session_exceptions", copy.id, copy);
+    if (src.plannedTraining) {
+      await saveOccurrenceWorkout({ occurrenceId: copy.id, groupId: groupId ?? null, athleteId: athleteId ?? null, start, end, training: src.plannedTraining });
+    }
+    if (split) {
+      await saveSplit({ ...split, id: copy.id, attend: undefined, moves: [], coachId: undefined, levelCoaches: undefined });
+    }
+    created.push(copy);
+  }
+  logger.info(`Session ${id} duplicated ${created.length}x`);
+  res.status(201).json(created);
 });
 
 // PUT /sessions/extra/:id - change the time of a one-off session (drag on the board)
@@ -147,6 +205,13 @@ router.put("/extra/:id", validate(sessionExtraTimeSchema), async (req, res) => {
   const end = new Date(req.body.endTime);
   if (end <= start) return res.status(400).json({ message: "endTime must be after startTime" });
   const updated: SessionException = { ...existing, startTime: start.toISOString(), endTime: end.toISOString() };
+  // a personal session can switch between an exact hour and a part of the day; omitted = keep what it was
+  if (req.body.timeOfDay === null || (req.body.timeOfDay && !existing.athleteId)) delete updated.timeOfDay;
+  else if (req.body.timeOfDay) updated.timeOfDay = req.body.timeOfDay;
+  if (req.body.sports) {
+    if (req.body.sports.length) updated.sports = req.body.sports;
+    else delete updated.sports;
+  }
   await upsertDoc("session_exceptions", id, updated);
   res.json(updated);
 });

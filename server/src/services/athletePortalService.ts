@@ -90,6 +90,7 @@ export async function getAthleteWeek(athleteId: string, weekStart: Date): Promis
       id: o.id,
       startTime: o.startTime,
       endTime: o.endTime,
+      timeOfDay: o.timeOfDay,
       groupId: "",
       groupName: "",
       cancelled: o.status === "cancelled",

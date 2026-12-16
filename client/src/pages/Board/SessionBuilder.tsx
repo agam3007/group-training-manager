@@ -111,6 +111,8 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
   const members = allMembers.filter((id) => comesTo(group, split, id, occ));
   const away = allMembers.length - members.length;
 
+  // one column without levels: the whole group, or the athlete of a personal session (no group, no head count)
+  const baseName = occ.personal ? occ.athleteName || t("board.personalSession") : t("sb.wholeGroup");
   const cols: Col[] = division
     ? division.subgroups.flatMap((s, i) => {
         const lanes = lanesOf(s, split);
@@ -129,7 +131,7 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
         const laneName = (n: number) => `${s.name} · ${t("sb.lane")} ${n}`;
         return lanes.map((n, k): Col => (k === 0 ? { ...head, lanes: [n], perLane: true, name: laneName(n) } : { ...head, id: `${s.id}@${n}`, lane: n, lanes: [n], perLane: true, name: laneName(n), people: 0 }));
       })
-    : [{ id: BASE, name: t("sb.wholeGroup"), color: occ.groupColor || "#2563EB", lanes: [], subLanes: [], laneOverride: false, people: members.length }];
+    : [{ id: BASE, name: baseName, color: occ.groupColor || "#2563EB", lanes: [], subLanes: [], laneOverride: false, people: members.length }];
   const unassigned = division ? members.filter((id) => !subgroupOf(division, split, id)).length : 0;
 
   // ---- what each column does (local copy so a change shows at once) ----
@@ -340,7 +342,7 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
     return apply({ [cid]: tr });
   };
   const partsOf = (cid: string) => toParts(workRef.current[cid]?.steps);
-  const nameOf = (c: Col) => (division ? c.name : t("sb.wholeGroup"));
+  const nameOf = (c: Col) => (division ? c.name : baseName);
 
   const addBlock = (cid: string, b: WorkoutBlock) => {
     setActive(cid);
@@ -671,7 +673,7 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
                 <Users size={11} /> {c.people} {t("sb.athletes")}
                 {away > 0 && <em className="sb-away">{t("ad.awayCount").replace("{n}", String(away))}</em>}
               </button>
-            ) : (
+            ) : occ.personal ? null : (
               <small>
                 {c.people} {t("sb.athletes")}
               </small>

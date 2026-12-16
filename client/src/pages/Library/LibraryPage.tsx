@@ -15,11 +15,11 @@ import { createWorkoutBlock } from "@/api/workoutBlock";
 import { BLOCKS_CHANGED, applyKind, kindFromSteps } from "@/components/calendar/components/trainingPopup/components/blockTools";
 import "./LibraryPage.css";
 
-type Sport = "" | "swim" | "bike" | "run" | "multi";
+type Sport = "" | "swim" | "bike" | "run" | "gym" | "multi";
 const ALL = "__all";
 const GOOD = "__good";
 const NONE = "__none";
-const ICON: Record<string, string> = { swim: "🏊", bike: "🚴", run: "🏃", multi: "🏅" };
+const ICON: Record<string, string> = { swim: "🏊", bike: "🚴", run: "🏃", gym: "🏋️", multi: "🏅" };
 
 const sportOf = (t: Training): Exclude<Sport, ""> => (new Set((t.steps ?? []).map((s) => s.sport ?? t.type)).size > 1 ? "multi" : t.type);
 const zonesOf = (t: Training): string => {
@@ -248,6 +248,7 @@ export default function LibraryPage() {
               <option value="swim">{t("lib.sport.swim")}</option>
               <option value="bike">{t("lib.sport.bike")}</option>
               <option value="run">{t("lib.sport.run")}</option>
+              <option value="gym">{t("lib.sport.gym")}</option>
               <option value="multi">{t("lib.sport.multi")}</option>
             </select>
             <select value={maxMin} onChange={(e) => setMaxMin(Number(e.target.value))} aria-label={t("lb.duration")}>

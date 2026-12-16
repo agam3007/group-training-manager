@@ -8,7 +8,7 @@ import { useLang } from "@/i18n/LanguageContext";
 import { SUBGROUP_COLORS, laneLabel } from "@/pages/Board/splitUtils";
 import "./DivisionsCard.css";
 
-const SPORTS: TrainingType[] = ["swim", "run", "bike"];
+const SPORTS: TrainingType[] = ["swim", "run", "bike", "gym"];
 const uid = () => crypto.randomUUID().slice(0, 8);
 
 interface Props {

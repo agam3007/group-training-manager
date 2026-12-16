@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import type { BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
-import { getSessionsRange, moveSession, removeAthletePlan, removeSessionException, setAthletePlan, updateExtraSession } from "@/api/sessions";
+import { duplicateSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, setAthletePlan, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthletes } from "@/api/athlete";
 import { getGoals } from "@/api/goals";
@@ -17,6 +17,8 @@ import { useLang } from "@/i18n/LanguageContext";
 import { ExtraDialog, SessionDialog } from "./BoardDialogs";
 import { GoalDialog } from "@/components/goals/GoalDialog";
 import ProgramBar, { type SkeletonSlot } from "./ProgramBar";
+import WeekLoad from "./WeekLoad";
+import BlockActions, { type BlockChange } from "./BlockActions";
 import PublishControl from "./PublishControl";
 import WeekExportDialog from "./WeekExport";
 import { CopyWeekDialog, WeekMeta } from "./WeekTools";
@@ -29,6 +31,8 @@ import {
   addDays,
   fmtTime,
   isoWeek,
+  emptyText,
+  whenText,
   placeDay,
   sameDay,
   startOfWeek,
@@ -82,6 +86,26 @@ export default function Board() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  // last week, for the load meter's comparison (loaded once per week / athlete, not after every edit)
+  const [prevAll, setPrevAll] = useState<SessionOccurrence[] | null>(null);
+  const [planTarget, setPlanTarget] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    setPrevAll(null);
+    getSessionsRange(addDays(weekStart, -7), weekStart, { athleteId: athleteId || undefined })
+      .then((list) => live && setPrevAll(list))
+      .catch(() => live && setPrevAll([]));
+    return () => {
+      live = false;
+    };
+  }, [weekStart, athleteId]);
+  const prevSessions = useMemo(
+    () =>
+      prevAll &&
+      prevAll.filter((s) => (!groupId || s.groupId === groupId) && (!sport || s.sport === sport) && (!staffId || s.staff?.some((x) => x.id === staffId))),
+    [prevAll, groupId, sport, staffId]
+  );
+
   // races / tests / camps / goals (doc 18 §6)
   const [goals, setGoals] = useState<GoalEvent[]>([]);
   const [goalDlg, setGoalDlg] = useState<{ goal?: GoalEvent; date: string } | null>(null);
@@ -111,8 +135,9 @@ export default function Board() {
 
   const [selected, setSelected] = useState<SessionOccurrence | null>(null);
   const [attendance, setAttendance] = useState<CalendarEvent | null>(null);
-  const [adding, setAdding] = useState<{ start: Date; training?: Training } | null>(null);
+  const [adding, setAdding] = useState<{ start: Date; training?: Training; untimed?: boolean } | null>(null);
   const [hint, setHint] = useState<{ di: number; top: number; height: number; label: string } | null>(null);
+  const [topDrop, setTopDrop] = useState<number | null>(null); // a session with no hour dragged over a day's top strip
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null);
   const dragRef = useRef<{ occ: SessionOccurrence; grabY: number } | null>(null);
 
@@ -219,17 +244,23 @@ export default function Board() {
     const key = `${weekStart.getTime()}|${groupId}`;
     if (scrolledKey.current === key) return;
     scrolledKey.current = key;
-    const first = sessions.length
-      ? Math.min(...sessions.map((s) => new Date(s.startTime).getHours() + new Date(s.startTime).getMinutes() / 60))
+    const timed = sessions.filter((s) => !s.timeOfDay); // a session with no hour sits in the top strip
+    const first = timed.length
+      ? Math.min(...timed.map((s) => new Date(s.startTime).getHours() + new Date(s.startTime).getMinutes() / 60))
       : DEFAULT_SCROLL_HOUR;
     if (scrollRef.current) scrollRef.current.scrollTop = Math.max(0, (first - 0.5 - FROM_HOUR) * ROW_H);
   }, [loading, sessions, weekStart, groupId]);
 
+  // sessions with an hour sit on the time grid; personal ones with only a part of the day go in the strip on top
   const byDay = useMemo(
     () =>
       days.map((d) =>
-        placeDay(sessions.filter((s) => sameDay(new Date(s.startTime), d)))
+        placeDay(sessions.filter((s) => !s.timeOfDay && sameDay(new Date(s.startTime), d)))
       ),
+    [days, sessions]
+  );
+  const untimedByDay = useMemo(
+    () => days.map((d) => sessions.filter((s) => s.timeOfDay && sameDay(new Date(s.startTime), d)).sort((a, b) => a.startTime.localeCompare(b.startTime))),
     [days, sessions]
   );
 
@@ -364,6 +395,7 @@ export default function Board() {
   const onDragOver = (e: React.DragEvent<HTMLDivElement>, di: number) => {
     if (!dragRef.current) return;
     e.preventDefault();
+    e.dataTransfer.dropEffect = copyKey(e) ? "copy" : "move";
     const target = dropTarget(e, di);
     if (!target) return;
     const top = (target.minutes / 60 - fromHour) * ROW_H;
@@ -382,22 +414,46 @@ export default function Board() {
     setHint(null);
     if (!target) return;
     if (!drag) return;
-    await performMove(drag.occ, target.start, target.end);
+    if (copyKey(e) && drag.occ.status !== "cancelled") await performCopy(drag.occ, target.start, target.end, true);
+    else await performMove(drag.occ, target.start, target.end, true);
   };
 
   /** Move (or re-time) one session, with undo. Shared by the time grid and the day cards. */
-  const performMove = async (occ: SessionOccurrence, start: Date, end: Date) => {
+  /** a block's ⧉ or a Ctrl-drag made copies: refresh and say so */
+  const duplicated = (n: number) => {
+    setToast({ text: t("dup.done").replace("{n}", String(n)) });
+    load();
+  };
+  /** a block's delete / cancel / restore: say so (with undo for a cancel) and reload */
+  const blockChanged: BlockChange = (text, undo) => {
+    setToast({ text, undo: undo ? () => undo().then(load) : undefined });
+    load();
+  };
+  /** Ctrl (or Alt) held while dropping a dragged session = a copy there instead of a move */
+  const copyKey = (e: React.DragEvent) => e.ctrlKey || e.altKey || e.metaKey;
+  const performCopy = async (occ: SessionOccurrence, start: Date, end: Date, toHour = false) => {
+    try {
+      await duplicateSession(occ.id, [{ startTime: start, endTime: end, timeOfDay: toHour ? undefined : occ.timeOfDay }]);
+      duplicated(1);
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  /** `toHour`: dropped on an hour of the grid, so a session with only a part of the day gets that hour. */
+  const performMove = async (occ: SessionOccurrence, start: Date, end: Date, toHour = false) => {
     const prevStart = new Date(occ.startTime);
     const prevEnd = new Date(occ.endTime);
-    if (start.getTime() === prevStart.getTime()) return;
+    const timing = toHour && occ.timeOfDay ? null : undefined;
+    if (start.getTime() === prevStart.getTime() && timing === undefined) return;
     try {
-      if (occ.status === "extra") await updateExtraSession(occ.id, start, end);
+      if (occ.status === "extra") await updateExtraSession(occ.id, start, end, timing);
       else await moveSession(occ.id, start, end);
       const undo = () =>
         (occ.status === "regular"
           ? removeSessionException(occ.id)
           : occ.status === "extra"
-            ? updateExtraSession(occ.id, prevStart, prevEnd)
+            ? updateExtraSession(occ.id, prevStart, prevEnd, timing === null ? occ.timeOfDay : undefined)
             : moveSession(occ.id, prevStart, prevEnd)
         ).then(load);
       setToast({ text: t("board.movedToast"), undo });
@@ -424,7 +480,9 @@ export default function Board() {
       const from = new Date(drag.occ.startTime);
       const start = new Date(day);
       start.setHours(from.getHours(), from.getMinutes(), 0, 0);
-      await performMove(drag.occ, start, new Date(start.getTime() + (new Date(drag.occ.endTime).getTime() - from.getTime())));
+      const end = new Date(start.getTime() + (new Date(drag.occ.endTime).getTime() - from.getTime()));
+      if (copyKey(e) && drag.occ.status !== "cancelled") await performCopy(drag.occ, start, end);
+      else await performMove(drag.occ, start, end);
     },
   };
 
@@ -584,11 +642,13 @@ export default function Board() {
         </div>
       </div>
       {(groupId || athleteId) && (
-        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} sessions={sessions} onSkeleton={setSkeleton} onSelectWeek={(monday) => { const m = monday.split("-").map(Number); setWeekStart(startOfWeek(new Date(m[0], m[1] - 1, m[2]))); }} />
+        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} onSkeleton={setSkeleton} onTarget={setPlanTarget} onSelectWeek={(monday) => { const m = monday.split("-").map(Number); setWeekStart(startOfWeek(new Date(m[0], m[1] - 1, m[2]))); }} />
       )}
       {groupId && groups.find((g) => g.id === groupId) && (
         <WeekMeta group={groups.find((g) => g.id === groupId)!} weekStart={weekStart} onEditSchedule={() => navigate(`/groups/${groupId}`)} />
       )}
+
+      {!loading && <WeekLoad sessions={sessions} prevSessions={prevSessions} days={days} target={groupId || athleteId ? planTarget : undefined} athleteView={!!athleteId} />}
 
       {failed && <div className="bd-banner bd-banner-bad">{t("board.loadFailed")}</div>}
       {empty && <div className="bd-banner bd-banner-info">{t("board.empty")}</div>}
@@ -611,11 +671,49 @@ export default function Board() {
             </div>
           ))}
 
-          {(visibleGoals.length > 0 || skeleton.length > 0 || visibleEvents.length > 0) && (
+          {(visibleGoals.length > 0 || skeleton.length > 0 || visibleEvents.length > 0 || untimedByDay.some((l) => l.length > 0)) && (
             <>
               <div className="bd-gcorner" />
-              {days.map((d) => (
-                <div key={d.toISOString()} className="bd-ghead">
+              {days.map((d, di) => (
+                <div
+                  key={d.toISOString()}
+                  className={`bd-ghead${topDrop === di ? " drop" : ""}`}
+                  onDragOver={(e) => {
+                    if (!dragRef.current?.occ.timeOfDay) return;
+                    e.preventDefault();
+                    setTopDrop(di);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setTopDrop((x) => (x === di ? null : x));
+                  }}
+                  onDrop={(e) => {
+                    setTopDrop(null);
+                    if (dragRef.current?.occ.timeOfDay) cardDrag.dropOnDay(e, d);
+                  }}
+                >
+                  {untimedByDay[di].map((occ) => (
+                    <button
+                      key={occ.id}
+                      className={`bd-untimed bd-ev-${occ.status}${occ.done ? " done" : ""}`}
+                      draggable={occ.status !== "cancelled"}
+                      onDragStart={(e) => {
+                        dragRef.current = { occ, grabY: 0 };
+                        e.dataTransfer.effectAllowed = "copyMove";
+                        e.dataTransfer.setData("text/plain", occ.id);
+                      }}
+                      onDragEnd={() => {
+                        dragRef.current = null;
+                        setHint(null);
+                        setTopDrop(null);
+                      }}
+                      onClick={() => setSelected(occ)}
+                      title={`${whenText(occ, t)} · ${occ.title || workoutLabel(occ.plannedTraining, partLabel) || occ.groupName}`}
+                    >
+                      <BlockActions occ={occ} onDuplicated={duplicated} onChange={blockChanged} />
+                      <b>{whenText(occ, t)}</b>
+                      <span>{occ.title || (occ.plannedTraining ? workoutLabel(occ.plannedTraining, partLabel) || t("board.untitled") : emptyText(occ, t))}</span>
+                    </button>
+                  ))}
                   {skeleton
                     .filter((k) => k.date === toDateInput(d))
                     .map((k) => (
@@ -690,7 +788,7 @@ export default function Board() {
                     draggable={occ.status !== "cancelled" && !occ.source}
                     onDragStart={(e) => {
                       dragRef.current = { occ, grabY: e.clientY - e.currentTarget.getBoundingClientRect().top };
-                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.effectAllowed = "copyMove";
                       e.dataTransfer.setData("text/plain", occ.id);
                     }}
                     onDragEnd={() => {
@@ -711,6 +809,7 @@ export default function Board() {
                     onClick={() => setSelected(occ)}
                     title={`${occ.groupName} ${fmtTime(occ.startTime)}–${fmtTime(occ.endTime)}`}
                   >
+                    <BlockActions occ={occ} onDuplicated={duplicated} onChange={blockChanged} />
                     <span className="bd-ev-time">
                       <i className="bd-dot" />
                       <bdi dir="ltr">
@@ -741,7 +840,7 @@ export default function Board() {
                           {workoutLabel(occ.myPlan?.mode === "replaced" ? occ.myPlan.training : occ.plannedTraining, partLabel) || t("board.untitled")}
                         </span>
                       ) : (
-                        <span className="bd-ev-plan bd-ev-empty">{t("board.noPlan")}</span>
+                        <span className="bd-ev-plan bd-ev-empty">{emptyText(occ, t)}</span>
                       ))}
                     {!athleteId &&
                       occ.status !== "cancelled" &&
@@ -772,7 +871,9 @@ export default function Board() {
           showGroup={!groupId}
           athleteView={!!athleteId}
           onOpen={setSelected}
-          onAddSession={(d) => setAdding({ start: atMinutes(d, 18 * 60) })}
+          onDuplicated={duplicated}
+          onBlockChange={blockChanged}
+          onAddSession={(d) => setAdding({ start: atMinutes(d, 18 * 60), untimed: true })}
           onAddEvent={(d) => setEventDlg({ date: toDateInput(d) })}
           onOpenEvent={(ev, d) => setEventDlg({ event: ev, date: toDateInput(d) })}
           onOpenGoal={(g) => setGoalDlg({ goal: g, date: g.date })}
@@ -827,6 +928,7 @@ export default function Board() {
           defaultTarget={defaultTarget}
           defaultStart={adding.start}
           training={adding.training}
+          untimed={adding.untimed}
           onClose={() => setAdding(null)}
           onSaved={changed}
         />

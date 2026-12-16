@@ -12,7 +12,7 @@ function clean(body: any, id: string, createdAt?: string) {
     id,
     name: String(body.name ?? "").trim() || "Block",
     kind: KINDS.includes(body.kind) ? body.kind : "other",
-    sport: ["swim", "run", "bike"].includes(body.sport) ? body.sport : "swim",
+    sport: ["swim", "run", "bike", "gym"].includes(body.sport) ? body.sport : "swim",
     steps: Array.isArray(body.steps) ? body.steps : [],
     notes: body.notes ?? "",
     goal: body.goal ?? "",

@@ -10,7 +10,7 @@ import TrainingPopup from "@/components/calendar/components/trainingPopup/Traini
 import { BLOCKS_CHANGED, BLOCK_KINDS, applyKind, blockPreviewText, kindFromSteps } from "@/components/calendar/components/trainingPopup/components/blockTools";
 import { useLang } from "@/i18n/LanguageContext";
 
-const ICON: Record<string, string> = { swim: "🏊", bike: "🚴", run: "🏃" };
+const ICON: Record<string, string> = { swim: "🏊", bike: "🚴", run: "🏃", gym: "🏋️" };
 export const BLOCK_ALL = "__all";
 export const BLOCK_NONE = "__none";
 

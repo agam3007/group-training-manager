@@ -284,6 +284,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
         athleteName: athleteName.get(exc.athleteId) ?? "",
         startTime: start.toISOString(),
         endTime: end.toISOString(),
+        timeOfDay: exc.timeOfDay,
+        sports: exc.sports?.length ? exc.sports : undefined,
         status: "extra",
         title: exc.title,
         plannedTraining: plannedFor(exc.id, "", dayStart, start),
@@ -307,6 +309,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       sport: group.sport,
       coach: group.coach,
       staff: withSubstitute(staffFor(group.id, dayStart, null), splitById.get(exc.id)),
+      sports: exc.sports?.length ? exc.sports : undefined,
       startTime: start.toISOString(),
       endTime: end.toISOString(),
       status: "extra",
@@ -321,7 +324,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       adaptations: adaptationsOf(exc.id),
       myPlan: athleteId ? (plansByOcc.get(exc.id) ?? []).find((p) => p.athleteId === athleteId) : undefined,
       split: splitById.get(exc.id),
-      myVariant: myVariantOf(exc.id, group, plannedFor(exc.id, group.id, dayStart, start)),
+      myVariant: myVariantOf(exc.id, group, plannedFor(exc.id, group.id, dayStart, start), exc.sports),
     });
   }
 

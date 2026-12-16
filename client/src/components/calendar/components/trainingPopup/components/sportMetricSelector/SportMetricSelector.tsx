@@ -26,6 +26,7 @@ const TYPES: { id: TrainingType; icon: string }[] = [
   { id: "swim", icon: "🏊" },
   { id: "bike", icon: "🚴" },
   { id: "run", icon: "🏃" },
+  { id: "gym", icon: "🏋️" },
 ];
 
 /** Segmented sport picker: the chosen sport shows its name, the others only their icon. */

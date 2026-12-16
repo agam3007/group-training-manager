@@ -10,7 +10,7 @@ import { getWeekStatuses } from "@/api/publications";
 import { branchesApi } from "@/api/orgSettings";
 import { useLang } from "@/i18n/LanguageContext";
 import PublishControl from "../Board/PublishControl";
-import { DEFAULT_GROUP_COLOR, addDays, fmtTime, sameDay, startOfWeek, toDateInput } from "../Board/boardUtils";
+import { DEFAULT_GROUP_COLOR, addDays, sameDay, startOfWeek, toDateInput, whenText } from "../Board/boardUtils";
 import { deviates, plannedHours, sessionHours, sessionIssues, type Issue } from "./health";
 import "../Board/Board.css";
 import "./AdminBoard.css";
@@ -272,9 +272,7 @@ export default function AdminBoard() {
                             onClick={() => open(s)}
                             title={[s.groupName, (s.staff ?? []).map((x) => x.name).join(", "), flagged ? issueText(s.id) : ""].filter(Boolean).join(" · ")}
                           >
-                            <bdi dir="ltr">
-                              {fmtTime(s.startTime)}–{fmtTime(s.endTime)}
-                            </bdi>
+                            <bdi dir={s.timeOfDay ? undefined : "ltr"}>{whenText(s, t)}</bdi>
                             <span>{by === "group" ? s.plannedTraining?.title || t("ab.noWorkout") : `${s.groupName}${s.plannedTraining ? "" : ` · ${t("ab.noWorkout")}`}`}</span>
                             {flagged && <AlertTriangle size={12} className="ab-warn" />}
                           </button>

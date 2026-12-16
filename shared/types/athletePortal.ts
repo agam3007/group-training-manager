@@ -5,6 +5,8 @@ export interface AthleteWeekSession {
   id: string; // stable occurrence id
   startTime: string;
   endTime: string;
+  /** a personal session with no exact hour: a part of the day (start/end are nominal) */
+  timeOfDay?: import("./session").TimeOfDay;
   groupId: string;
   groupName: string;
   groupColor?: string;

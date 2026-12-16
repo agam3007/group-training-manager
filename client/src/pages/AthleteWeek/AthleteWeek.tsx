@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { AthleteWeek as Week, AthleteWeekSession } from "@/shared/types";
 import { getAthleteWeek, saveFeedback } from "@/api/athletePortal";
 import { useLang } from "@/i18n/LanguageContext";
-import { addDays, fmtTime, sameDay, startOfWeek, toDateInput } from "../Board/boardUtils";
+import { addDays, sameDay, startOfWeek, toDateInput, whenText } from "../Board/boardUtils";
 import "./AthleteWeek.css";
 
 /**
@@ -115,9 +115,7 @@ function SessionCard({ s, athleteId, onSaved }: { s: AthleteWeekSession; athlete
   return (
     <article className={`aw-card ${s.cancelled ? "cancelled" : ""}`} style={{ ["--aw-c" as string]: s.groupColor || "var(--accent)" }}>
       <div className="aw-time">
-        <bdi dir="ltr">
-          {fmtTime(s.startTime)}–{fmtTime(s.endTime)}
-        </bdi>
+        {s.timeOfDay ? <b>{whenText(s, t)}</b> : <bdi dir="ltr">{whenText(s, t)}</bdi>}
         {s.groupName && <span>{s.groupName}</span>}
         {s.personal && <span className="aw-tag">{t("board.personalSession")}</span>}
         {s.cancelled && <span className="aw-tag bad">{t("board.cancelled")}</span>}

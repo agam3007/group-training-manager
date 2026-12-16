@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { CalendarPlus, Plus } from "lucide-react";
 import type { BoardEvent, GoalEvent, Group, SessionOccurrence } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
-import { DEFAULT_GROUP_COLOR, fmtTime, sameDay, toDateInput } from "./boardUtils";
+import { DEFAULT_GROUP_COLOR, emptyText, fmtTime, sameDay, toDateInput, whenText } from "./boardUtils";
 import type { SkeletonSlot } from "./ProgramBar";
+import BlockActions, { type BlockChange } from "./BlockActions";
 import { autoTitle, toParts, workoutLabel, workoutStats, type WorkoutPart } from "./workoutParts";
 import { divisionsFor, SUBGROUP_COLORS } from "./splitUtils";
 
@@ -20,6 +21,8 @@ export default function DayCards({
   showGroup,
   athleteView,
   onOpen,
+  onDuplicated,
+  onBlockChange,
   onAddSession,
   onAddEvent,
   onOpenEvent,
@@ -37,6 +40,10 @@ export default function DayCards({
   showGroup: boolean;
   athleteView: boolean;
   onOpen: (occ: SessionOccurrence) => void;
+  /** copies were made with a card's ⧉ */
+  onDuplicated: (count: number) => void;
+  /** a card's delete / cancel / restore */
+  onBlockChange: BlockChange;
   onAddSession: (day: Date) => void;
   onAddEvent: (day: Date) => void;
   onOpenEvent: (ev: BoardEvent, day: Date) => void;
@@ -160,7 +167,7 @@ export default function DayCards({
                   draggable={s.status !== "cancelled" && !s.source}
                   onDragStart={(e) => {
                     drag.start(s);
-                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.effectAllowed = "copyMove";
                     e.dataTransfer.setData("text/plain", s.id);
                   }}
                   onDragEnd={() => {
@@ -171,11 +178,10 @@ export default function DayCards({
                   style={{ ["--bd-c" as string]: s.groupColor || DEFAULT_GROUP_COLOR }}
                   onClick={() => onOpen(s)}
                 >
+                  <BlockActions occ={s} onDuplicated={onDuplicated} onChange={onBlockChange} />
                   <span className="bd-dcard-time">
                     <i className="bd-dot" />
-                    <bdi dir="ltr">
-                      {fmtTime(s.startTime)}–{fmtTime(s.endTime)}
-                    </bdi>
+                    <bdi dir={s.timeOfDay ? undefined : "ltr"}>{whenText(s, t)}</bdi>
                   </span>
                   {(showGroup || s.personal) && <span className="bd-dcard-group">{s.groupName}</span>}
                   {s.status !== "cancelled" && levels.length > 0 ? (
@@ -203,7 +209,7 @@ export default function DayCards({
                     ) : training ? (
                       <b className="bd-dcard-title">{training.title || t("board.untitled")}</b>
                     ) : (
-                      <b className="bd-dcard-title bd-ev-empty">{t("board.noPlan")}</b>
+                      <b className="bd-dcard-title bd-ev-empty">{emptyText(s, t)}</b>
                     ))}
                   {names && <span className="bd-dcard-meta">{names}</span>}
                   {levels.length > 0 ? null : minutes ? (
