@@ -33,6 +33,7 @@ export async function getStats(): Promise<LibraryStat[]> {
     if (!s.lastUsed || a.startTime > s.lastUsed) s.lastUsed = new Date(a.startTime).toISOString();
   }
   for (const f of feedback) {
+    if (!f.trainingId) continue; // a rated session with no workout
     const s = stat(f.trainingId);
     s.ratings++;
     s.sum += f.rating;
@@ -63,14 +64,13 @@ export async function getUses(trainingId: string): Promise<LibraryUse[]> {
     });
 }
 
-/** Save the coach's feedback on the workout of one session. Returns null when the session has no workout. */
-export async function saveFeedback(occurrenceId: string, rating: number, tags: unknown, note?: string): Promise<WorkoutFeedback | null> {
+/** Save the coach's rating of one session; it counts for the library when the session has a workout. */
+export async function saveFeedback(occurrenceId: string, rating: number, tags: unknown, note?: string): Promise<WorkoutFeedback> {
   const assignment: any = await getDoc("training_assignments", `occ-${occurrenceId}`);
-  if (!assignment?.trainingId) return null;
   const fb: WorkoutFeedback = {
     id: feedbackDocId(occurrenceId),
     occurrenceId,
-    trainingId: assignment.trainingId,
+    trainingId: assignment?.trainingId,
     rating,
     tags: Array.isArray(tags) ? (tags.filter((t) => TAGS.includes(t as FeedbackTag)) as FeedbackTag[]) : [],
     note: note?.trim().slice(0, 500) || undefined,

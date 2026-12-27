@@ -5,10 +5,10 @@ import { cancelSession, createExtraSession, moveSession, removeSessionException,
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
-import WorkoutFeedback from "./WorkoutFeedback";
+import { FeedbackForm, type FeedbackAthlete } from "./SessionFeedback";
 import SessionBuilder from "./SessionBuilder";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
-import { asSport, fmtTime, fromInputs, toDateInput, toTimeInput, todRange, whenText } from "./boardUtils";
+import { asSport, athletesRpe, canFeedback, fmtTime, fromInputs, toDateInput, toTimeInput, todRange, whenText } from "./boardUtils";
 import TimeOfDayPicker from "./TimeOfDayPicker";
 import SportPicker from "./SportPicker";
 import DuplicateSession from "./DuplicateSession";
@@ -18,8 +18,8 @@ interface SessionDialogProps {
   onClose: () => void;
   onChanged: () => void;
   onOpenAttendance: (occ: SessionOccurrence) => void;
-  /** the full editor on one column's workout; `save` puts the result back */
-  onOpenEditor: (training: Training, save: (tr: Training) => Promise<void>) => void;
+  /** the full editor on one column's workout; `save` puts the result back. "performed": writing what was done instead */
+  onOpenEditor: (training: Training, save: (tr: Training) => Promise<void>, as?: "performed") => void;
   /** saved workouts, for the library in the window */
   trainings: Training[];
   /** every athlete (id + name), to label the group's members */
@@ -36,6 +36,8 @@ interface SessionDialogProps {
   onGroupChanged: () => void;
   /** the week's sessions on the board (a one-time move of an athlete to another session of the week) */
   sessions?: SessionOccurrence[];
+  /** the filtered athlete: feedback on a group session is about them */
+  feedbackAthlete?: FeedbackAthlete;
 }
 
 /** Attendance and feedback open this long before the start (the coach takes attendance poolside). */
@@ -61,17 +63,15 @@ export function SessionDialog({
   onReload,
   onGroupChanged,
   sessions,
+  feedbackAthlete,
 }: SessionDialogProps) {
   const { t } = useLang();
   const start = new Date(occ.startTime);
   const end = new Date(occ.endTime);
-  // a personal session with no exact hour counts from the start of its day to its end
+  // a personal session with no exact hour counts from the start of its day
   const dayStart = new Date(start);
   dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
   const started = (occ.timeOfDay ? dayStart.getTime() : start.getTime() - STARTS_SOON_MS) <= Date.now();
-  // feedback on a session only means something once it is over
-  const ended = (occ.timeOfDay ? dayEnd : end).getTime() <= Date.now();
   const live = occ.status !== "cancelled" && !occ.source;
   /** regular and moved sessions get an exception; a one-time session is simply re-timed */
   const canRetime = (occ.status === "regular" || occ.status === "moved" || occ.status === "extra") && !occ.source;
@@ -420,30 +420,15 @@ export function SessionDialog({
           </details>
         )}
 
-        {ended && occ.status !== "cancelled" && (!!plan || !!occ.athleteFeedback?.length) && (
-          <details className="sd-fold">
+        {canFeedback(occ) && (
+          <details className="sd-fold" open>
             <summary>
               {t("sd.feedbackFold")}
-              {!!occ.athleteFeedback?.length && <small>{`RPE ${(occ.athleteFeedback.reduce((n, f) => n + f.rpe, 0) / occ.athleteFeedback.length).toFixed(1)}`}</small>}
+              {feedbackAthlete && !occ.personal && <small>{feedbackAthlete.name}</small>}
+              {!feedbackAthlete && athletesRpe(occ) && <small>{`${t("fb.athletesRpe")} ${athletesRpe(occ)!.avg}`}</small>}
             </summary>
             <div className="sd-fold-in">
-              {plan && !occ.source && <WorkoutFeedback key={occ.id} occ={occ} onChanged={onChanged} />}
-              {!!occ.athleteFeedback?.length && (
-                <div className="bd-adapt">
-                  <div className="bd-adapt-head">
-                    <b>{t("board.athleteFeedback")}</b>
-                  </div>
-                  {occ.athleteFeedback.map((f) => (
-                    <div key={f.athleteId} className="bd-adapt-row">
-                      <span className="bd-adapt-name">{f.athleteName}</span>
-                      <span className="bd-adapt-what">
-                        RPE {f.rpe}
-                        {f.note ? ` · ${f.note}` : ""}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <FeedbackForm key={occ.id} occ={occ} athlete={feedbackAthlete} onSaved={() => onReload()} onOpenEditor={onOpenEditor} />
             </div>
           </details>
         )}

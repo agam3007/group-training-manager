@@ -259,6 +259,7 @@
 /* ---------- session card ---------- */
 .bd-ev {
   --bd-c: var(--accent);
+  box-sizing: border-box;
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -277,6 +278,12 @@
   overflow: hidden;
   cursor: grab;
 }
+/* a line that does not fit is cut at the bottom, the others keep their height */
+.bd-ev > * { flex-shrink: 0; }
+/* a short session (half an hour): time and name on one line */
+.bd-ev-short { flex-direction: row; gap: 6px; }
+.bd-ev-short .bd-ev-name { flex: 0 1 auto; min-width: 0; }
+.bd-ev-short .bd-ev-plan, .bd-ev-short .bd-tag { display: none; }
 .bd-ev:active { cursor: grabbing; }
 .bd-ev:hover { box-shadow: 0 0 0 1.5px var(--bd-c); z-index: 2; }
 .bd-ev-time {
@@ -287,6 +294,18 @@
   color: var(--text-muted);
 }
 .bd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--bd-c); flex-shrink: 0; }
+/* the sport of a block: its icon on a soft round badge (two for a combined session) */
+.bd-sport { display: inline-flex; align-items: center; gap: 1px; flex-shrink: 0; line-height: 1; }
+.bd-sport-i {
+  display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 50%;
+  font-size: 11px; background: var(--sp-bg, var(--surface-hover)); box-shadow: inset 0 0 0 1px var(--sp-ring, var(--border));
+}
+.sp-swim { --sp-bg: #E0F2FE; --sp-ring: #7DD3FC; }
+.sp-run { --sp-bg: #FFEDD5; --sp-ring: #FDBA74; }
+.sp-bike { --sp-bg: #DCFCE7; --sp-ring: #86EFAC; }
+.sp-gym { --sp-bg: #EDE9FE; --sp-ring: #C4B5FD; }
+.bd-ev-tight .bd-sport-i { width: 15px; height: 15px; font-size: 10px; }
+.bd-untimed b { display: inline-flex; align-items: center; gap: 5px; }
 .bd-ev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-ev-plan { font-size: 10px; color: var(--text-muted); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-tag {
@@ -640,6 +659,17 @@
 .bd-copy-time { display: flex; gap: 6px; }
 .bd-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; font-weight: 600 !important; }
 .bd-check input { padding: 0; }
+.bd-wp-list { margin: 6px 0 10px; padding-inline-start: 18px; font-size: 13px; line-height: 1.7; }
+.bd-wp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.bd-wp-modes button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer;
+}
+.bd-wp-modes button:hover { border-color: var(--accent); }
+.bd-wp-modes button.on { border-color: var(--accent); background: var(--accent-dim); }
+.bd-wp-modes b { font-size: 13px; font-weight: 800; }
+.bd-wp-modes button.on b { color: var(--accent); }
+.bd-wp-modes small { font-size: 11.5px; font-weight: 600; color: var(--text-muted); line-height: 1.4; }
 .bd-copy-sep { border-top: 1px solid var(--border); margin: 14px 0 10px; }
 .bd-copy-save { display: flex; gap: 8px; margin: 8px 0; }
 
@@ -762,6 +792,10 @@
 /* day cards: the parts of a workout */
 .bd-dcard-parts { display: flex; flex-wrap: wrap; gap: 3px; }
 .bd-dcard-parts .bp-kind { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* a long name stays inside the card: a part chip is cut with "…", a long title wraps */
+.bd-card-day, .bd-dcard { min-width: 0; }
+.bd-dcard > *, .bd-dcard-parts .bp-kind { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.bd-dcard-title { overflow-wrap: anywhere; }
 
 /* session window */
 .bd-dialog.sd { width: 560px; display: flex; flex-direction: column; gap: 12px; }
@@ -1154,3 +1188,156 @@
 .bd-dup-btn:hover, .bd-dup-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
 .dup-pop { position: fixed; z-index: 3000; }
 @media (hover: none) { .bd-dup-btn { opacity: .8; } }
+
+/* ---- feedback after a session: the chip on its block, and the form ---- */
+.fb-chip {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; max-width: 100%; box-sizing: border-box;
+  padding: 1px 7px; border-radius: 999px; border: 1px dashed var(--text-faint); background: var(--surface); color: var(--text-muted);
+  font-size: 10px; font-weight: 800; line-height: 1.5; white-space: nowrap; cursor: pointer;
+}
+.fb-chip svg { flex: none; }
+.fb-chip:hover, .fb-chip:focus-visible { border-color: var(--accent); color: var(--accent); }
+.fb-chip.given { border-style: solid; border-color: var(--border); color: var(--text); }
+.fb-chip.fb-done svg { color: var(--success); }
+.fb-chip.fb-partial svg { color: var(--warning); }
+.fb-chip.fb-modified svg, .fb-chip.fb-none svg { color: var(--accent); }
+.fb-chip.fb-not_done svg { color: var(--danger); }
+.fb-chip-star { color: var(--warning); }
+/* on the time grid the block is short: the chip keeps its corner whatever the block says */
+.bd-ev > .fb-chip { position: absolute; bottom: 3px; inset-inline-end: 4px; z-index: 2; max-width: calc(100% - 8px); overflow: hidden; }
+.bd-ev-tight > .fb-chip { padding: 2px 4px; }
+.bd-ev-tight > .fb-chip span,
+.bd-ev-short > .fb-chip:not(.given) span { display: none; }
+.bd-untimed > .fb-chip { overflow: hidden; margin-top: 1px; }
+.bd-untimed > .fb-chip span { overflow: visible; }
+
+.fb-dialog .bd-dlg-title small { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.fb-form { display: flex; flex-direction: column; gap: 14px; }
+.fb-q { display: flex; flex-direction: column; gap: 6px; }
+.fb-q > b { font-size: 12.5px; font-weight: 800; }
+.fb-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
+.fb-status button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 6px 8px; border: 1.5px solid var(--border);
+  border-radius: 10px; background: var(--surface); color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.fb-status button:hover { background: var(--surface-hover); }
+.fb-status .on.fb-done { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+.fb-status .on.fb-partial { border-color: var(--warning); background: var(--warning-bg); color: var(--warning); }
+.fb-status .on.fb-modified { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+.fb-status .on.fb-not_done { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.fb-rpe { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.fb-rpe button {
+  --c: var(--success); min-width: 0; height: 38px; padding: 0; border: 1px solid var(--border); border-bottom: 3px solid var(--c); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.fb-rpe .mid { --c: #FBBF24; }
+.fb-rpe .hi { --c: #F97316; }
+.fb-rpe .max { --c: var(--danger); }
+.fb-rpe button:hover { background: var(--surface-hover); }
+.fb-rpe button.on { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+.fb-scale { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.fb-rate { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.fb-rate .wf-tags { margin: 0; }
+.fb-form textarea.bd-text { margin: 0; resize: vertical; min-height: 64px; }
+.fb-form .bd-adapt { margin-top: 0; }
+.fb-hint { margin-top: -8px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.fb-actions { display: flex; align-items: center; gap: 14px; }
+.fb-saved { font-size: 12px; font-weight: 800; color: var(--success); }
+
+/* ---- "with changes": the planned workout next to what was done ---- */
+.fb-dialog:has(.pvd) { width: 860px; }
+.fb-done { display: flex; flex-direction: column; gap: 8px; }
+.fb-done-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-dim); font-size: 12.5px; font-weight: 700; }
+.fb-done-actions { display: flex; align-items: center; gap: 14px; }
+.pvd { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pvd-cols { display: grid; grid-template-columns: 1fr 1fr; }
+.pvd-col { min-width: 0; padding: 10px 12px; }
+.pvd-col + .pvd-col { border-inline-start: 1px solid var(--border); }
+.pvd-planned { background: var(--surface); }
+.pvd-done { background: color-mix(in srgb, #F59E0B 7%, var(--surface)); }
+.pvd-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.pvd-head b { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); }
+.pvd-done .pvd-head b { color: #B45309; }
+.pvd-title { font-size: 13.5px; font-weight: 800; }
+.pvd-head small { margin-inline-start: auto; font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+.pvd-part + .pvd-part { margin-top: 8px; }
+.pvd-part-name { font-size: 11.5px; font-weight: 800; color: var(--text-muted); margin-bottom: 2px; }
+.pvd-line { padding: 1px 6px; border-radius: 5px; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pvd-line.cut { color: var(--danger); background: var(--danger-bg); text-decoration: line-through; text-decoration-thickness: 1px; }
+.pvd-line.add { color: var(--success); background: var(--success-bg); font-weight: 700; }
+.pvd-empty { font-size: 12px; color: var(--text-faint); }
+.pvd-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 7px 12px; border-top: 1px solid var(--border); background: var(--surface-hover); font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+.pvd-key { display: inline-flex; align-items: center; gap: 5px; }
+.pvd-key::before { content: ""; width: 10px; height: 10px; border-radius: 3px; }
+.pvd-key.cut::before { background: var(--danger); }
+.pvd-key.add::before { background: var(--success); }
+.pvd-delta { margin-inline-start: auto; color: var(--text); }
+@media (max-width: 640px) {
+  .pvd-cols { grid-template-columns: 1fr; }
+  .pvd-col + .pvd-col { border-inline-start: none; border-top: 1px solid var(--border); }
+}
+
+/* ---- a past session's block colored by its feedback: green = done in full, orange = partly / with changes, red = not done ---- */
+.st-done { --st: var(--success); }
+.st-partial { --st: #F59E0B; }
+.st-not_done { --st: var(--danger); }
+:is(.bd-ev, .bd-untimed, .bd-dcard):is(.st-done, .st-partial, .st-not_done) {
+  background: color-mix(in srgb, var(--st) 20%, var(--surface));
+  border: 2px solid var(--st);
+  border-inline-start: 6px solid var(--st);
+  outline: none;
+}
+.bd-ev:is(.st-done, .st-partial, .st-not_done):hover { box-shadow: 0 0 0 1.5px var(--st); }
+.bd-untimed:is(.st-done, .st-partial, .st-not_done) { opacity: 1; }
+.bd-ev.st-not_done .bd-ev-name, .bd-dcard.st-not_done .bd-dcard-title { opacity: 0.75; }
+
+/* the feedback chip of a session with a status: a filled badge in the same color */
+.fb-chip.fb-done { --fb-c: var(--success); }
+.fb-chip:is(.fb-partial, .fb-modified) { --fb-c: #F59E0B; }
+.fb-chip.fb-not_done { --fb-c: var(--danger); }
+.fb-chip.given:is(.fb-done, .fb-partial, .fb-modified, .fb-not_done) {
+  padding: 2px 9px; gap: 5px; border: 0; background: var(--fb-c); color: #fff; font-size: 11px; font-weight: 800;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+}
+.fb-chip.given:is(.fb-done, .fb-partial, .fb-modified, .fb-not_done) svg,
+.fb-chip.given:is(.fb-done, .fb-partial, .fb-modified, .fb-not_done) .fb-chip-star { color: #fff; }
+.fb-chip.given:is(.fb-done, .fb-partial, .fb-modified, .fb-not_done):hover { color: #fff; filter: brightness(0.92); }
+/* on the time grid (and the strip on top) the block is small and its color already says the status: the badge keeps
+   the icon and the RPE (the status word only when there is no RPE); the stars show in the day cards and the form */
+:is(.bd-ev, .bd-untimed) > .fb-chip .fb-chip-star,
+:is(.bd-ev, .bd-untimed) > .fb-chip.has-rpe .fb-chip-status { display: none; }
+:is(.bd-ev, .bd-untimed) > .fb-chip.given:is(.fb-done, .fb-partial, .fb-modified, .fb-not_done) { padding: 2px 7px; gap: 4px; }
+/* in a day card the badge keeps all its parts: when the card is narrow they wrap inside it instead of sticking out */
+.bd-dcard-tags > .fb-chip { flex-wrap: wrap; justify-content: center; row-gap: 1px; white-space: normal; text-align: center; }
+.bd-dcard-tags > .fb-chip > * { white-space: nowrap; }
+.bd-dcard-tags > .fb-chip.given { border-radius: 10px; }
+/* amber is too light for white text: dark brown on it */
+.fb-chip.given:is(.fb-partial, .fb-modified),
+.fb-chip.given:is(.fb-partial, .fb-modified) svg,
+.fb-chip.given:is(.fb-partial, .fb-modified) .fb-chip-star,
+.fb-chip.given:is(.fb-partial, .fb-modified):hover { color: #451A03; }
+
+/* ---- missed, then postponed: a tag where it takes place now, a striped placeholder where it was missed ---- */
+.bd-tag.bd-tag-pp { display: inline-flex; align-items: center; gap: 3px; background: #E0E7FF; color: #4338CA; }
+.bd-pp-ghost,
+.bd-ev.bd-pp-ghost {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--text-faint) 16%, transparent) 6px 12px),
+    var(--surface);
+  border: 1.5px dashed var(--text-faint);
+  border-inline-start: 3px dashed var(--text-faint);
+  outline: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.bd-ev.bd-pp-ghost:hover, .bd-pp-ghost:hover { box-shadow: none; border-color: #4338CA; }
+.bd-pp-ghost-name { text-decoration: line-through; font-weight: 700; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.bd-pp-ghost-to { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 800; color: #4338CA; white-space: nowrap; }
+.bd-ev-short.bd-pp-ghost .bd-pp-ghost-name { display: none; }
+
+/* in the feedback form: not done → postpone to another day */
+.fb-pp { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid #C7D2FE; border-radius: 10px; background: #EEF2FF; }
+.fb-pp > b { font-size: 12.5px; font-weight: 800; color: #3730A3; }
+.fb-pp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fb-pp-row .bd-text { width: auto; }
+.fb-pp-row .bd-btn { display: inline-flex; align-items: center; gap: 5px; }

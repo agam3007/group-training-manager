@@ -15,6 +15,8 @@ import WhoComesDialog from "./AttendToday";
 import CoachPicker, { type StaffOption } from "./CoachPicker";
 import { divisionsFor, laneLabel, lanesOf, subgroupOf, SUBGROUP_COLORS } from "./splitUtils";
 import { comesTo } from "@/components/groups/AttendDays/attendDays";
+import StrengthTable from "@/exercises/StrengthTable";
+import { isExerciseList } from "@/exercises/strengthText";
 import { fromParts, insertPart, isMultiSport, partFromBlock, partFromText, partsStats, partText, rewritePart, scalePart, statsText, stepStats, toParts, withParts, type WorkoutPart } from "./workoutParts";
 
 type W = TrainingSnapshot | undefined;
@@ -872,6 +874,19 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
                 </div>
                 {isOpen && (
                   <div onClick={(e) => e.stopPropagation()}>
+                    {isExerciseList(p.steps) ? (
+                      // a gym part built in the exercise table: edited as a table here too
+                      <StrengthTable
+                        compact
+                        steps={p.steps}
+                        setSteps={(next) => {
+                          const cur = partsOf(c.id).find((x) => x.id === p.id);
+                          if (!cur) return;
+                          const steps = typeof next === "function" ? next(cur.steps) : next;
+                          setParts(c.id, partsOf(c.id).map((x) => (x.id === p.id ? { ...x, steps, scale: undefined, scaleBy: undefined } : x)));
+                        }}
+                      />
+                    ) : (
                     <textarea
                       className="sb-text"
                       dir="auto"
@@ -881,6 +896,7 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
                       onChange={(e) => setDraft(e.target.value)}
                       onBlur={() => commitDraft(c.id, p)}
                     />
+                    )}
                     <div className="sb-scale">
                       <span>{t("sb.amount")}</span>
                       {SCALES.map((n) => (

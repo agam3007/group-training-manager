@@ -24,8 +24,11 @@ export interface AthleteWeekSession {
 }
 
 export interface AthleteFeedback {
-  rpe: number; // 1-10, reported by the athlete after the session
+  rpe?: number; // 1-10
+  status?: import("./session").ExecutionStatus;
   note?: string;
+  /** status "modified": the workout as it was actually done (written by the coach on the board) */
+  performed?: import("./training").TrainingSnapshot;
   at: string;
 }
 

@@ -8,7 +8,7 @@ import type { Division, SessionSplit, SessionVariant, Subgroup } from "@shared/t
 export const emptySplit = (id: string): SessionSplit => ({ id, variants: [], moves: [], updatedAt: new Date().toISOString() });
 
 /** the sports a workout touches (its own type + the sport of every multi-sport step) */
-function sportsOf(training: any): Set<string> {
+export function sportsOf(training: any): Set<string> {
   const out = new Set<string>();
   if (!training) return out;
   if (training.type) out.add(training.type);

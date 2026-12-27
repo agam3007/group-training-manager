@@ -268,9 +268,24 @@ export const sessionVariantSchema = z.object({
   training: z.looseObject({ id: z.string().min(1) }).optional(),
 });
 
+const executionStatus = z.enum(["done", "partial", "modified", "not_done"]);
+
 export const sessionReportSchema = z.object({
-  status: z.enum(["done", "modified", "not_done"]),
+  status: executionStatus,
 });
+
+export const sessionFeedbackSchema = z
+  .object({
+    athleteId: z.string().min(1).optional(),
+    status: executionStatus.optional(),
+    rpe: z.number().int().min(1).max(10).optional(),
+    rating: z.number().int().min(1).max(5).optional(),
+    tags: z.array(z.string()).optional(),
+    note: z.string().max(1000).optional(),
+    /** status "modified": the workout as it was done */
+    performed: z.looseObject({ id: z.string().min(1), steps: z.array(z.any()) }).optional(),
+  })
+  .refine((v) => !!v.status || !!v.rpe || !!v.rating || !!v.note?.trim(), { message: "The feedback is empty" });
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
 

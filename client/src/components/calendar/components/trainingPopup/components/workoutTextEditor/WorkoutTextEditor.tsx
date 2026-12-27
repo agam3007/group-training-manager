@@ -15,9 +15,11 @@ interface Props {
   children?: ReactNode;
   /** row above the text (sport picker); the writing-direction toggle sits at its end */
   head?: ReactNode;
+  /** reads the text instead of the workout parser (gym: exercise lines written by the exercise table) */
+  parse?: (text: string, sport: TrainingType) => { blocks: WorkoutStep[]; errors: string[] };
 }
 
-export default function WorkoutTextEditor({ steps, setSteps, sport, children, head }: Props) {
+export default function WorkoutTextEditor({ steps, setSteps, sport, children, head, parse }: Props) {
   const [help, setHelp] = useState(false);
   const { t, dir: uiDir } = useLang();
   // writing direction of the text box: remembered per browser, defaults to the app language
@@ -63,7 +65,7 @@ export default function WorkoutTextEditor({ steps, setSteps, sport, children, he
     }
 
     try {
-      const { blocks, errors: parseErrors } = parseWorkoutText(value, sport);
+      const { blocks, errors: parseErrors } = parse ? parse(value, sport) : parseWorkoutText(value, sport);
       setErrors(parseErrors);
 
       if (parseErrors.length === 0) {

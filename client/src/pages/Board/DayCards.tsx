@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { CalendarPlus, Plus } from "lucide-react";
 import type { BoardEvent, GoalEvent, Group, SessionOccurrence } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
-import { DEFAULT_GROUP_COLOR, emptyText, fmtTime, sameDay, toDateInput, whenText } from "./boardUtils";
+import { DEFAULT_GROUP_COLOR, athletesRpe, canFeedback, emptyText, fmtTime, sameDay, toDateInput, whenText } from "./boardUtils";
 import type { SkeletonSlot } from "./ProgramBar";
 import BlockActions, { type BlockChange } from "./BlockActions";
+import { FeedbackChip, feedbackTone, type FeedbackAthlete } from "./SessionFeedback";
+import SportMark from "./SportMark";
+import { GhostItem, PostponedTag, type Ghost } from "./Postponed";
 import { autoTitle, toParts, workoutLabel, workoutStats, type WorkoutPart } from "./workoutParts";
 import { divisionsFor, SUBGROUP_COLORS } from "./splitUtils";
 
@@ -15,6 +18,7 @@ import { divisionsFor, SUBGROUP_COLORS } from "./splitUtils";
 export default function DayCards({
   days,
   sessions,
+  ghosts,
   skeleton,
   events,
   goals,
@@ -30,9 +34,13 @@ export default function DayCards({
   onOpenPlan,
   drag,
   groups,
+  feedbackAthlete,
+  onFeedback,
 }: {
   days: Date[];
   sessions: SessionOccurrence[];
+  /** where sessions were missed and then postponed (see Postponed.tsx) */
+  ghosts: Ghost[];
   skeleton: SkeletonSlot[];
   events: BoardEvent[];
   goals: GoalEvent[];
@@ -58,6 +66,9 @@ export default function DayCards({
   };
   /** to show what each level does when a session's levels do different things */
   groups: Group[];
+  /** the filtered athlete: feedback on a group session is about them */
+  feedbackAthlete?: FeedbackAthlete;
+  onFeedback: (occ: SessionOccurrence) => void;
 }) {
   const { t } = useLang();
   const today = new Date();
@@ -109,10 +120,11 @@ export default function DayCards({
       {days.map((d) => {
         const key = toDateInput(d);
         const list = sessions.filter((s) => sameDay(new Date(s.startTime), d)).sort((a, b) => a.startTime.localeCompare(b.startTime));
+        const dayGhosts = ghosts.filter((g) => sameDay(new Date(g.startTime), d));
         const dayEvents = events.filter((e) => toDateInput(new Date(e.startTime)) === key);
         const dayGoals = goals.filter((g) => g.date <= key && (g.endDate ?? g.date) >= key);
         const slots = skeleton.filter((k) => k.date === key);
-        const empty = !list.length && !dayEvents.length && !dayGoals.length && !slots.length;
+        const empty = !list.length && !dayGhosts.length && !dayEvents.length && !dayGoals.length && !slots.length;
         return (
           <section
             key={key}
@@ -174,7 +186,7 @@ export default function DayCards({
                     drag.end();
                     setOverDay(null);
                   }}
-                  className={`bd-dcard bd-ev-${s.status} ${s.personal ? "bd-ev-personal" : ""}`}
+                  className={`bd-dcard bd-ev-${s.status} ${s.personal ? "bd-ev-personal" : ""} ${feedbackTone(s, feedbackAthlete)}`}
                   style={{ ["--bd-c" as string]: s.groupColor || DEFAULT_GROUP_COLOR }}
                   onClick={() => onOpen(s)}
                 >
@@ -182,6 +194,7 @@ export default function DayCards({
                   <span className="bd-dcard-time">
                     <i className="bd-dot" />
                     <bdi dir={s.timeOfDay ? undefined : "ltr"}>{whenText(s, t)}</bdi>
+                    <SportMark occ={s} athleteView={athleteView} />
                   </span>
                   {(showGroup || s.personal) && <span className="bd-dcard-group">{s.groupName}</span>}
                   {s.status !== "cancelled" && levels.length > 0 ? (
@@ -200,7 +213,7 @@ export default function DayCards({
                         {ownTitle && <b className="bd-dcard-title">{ownTitle}</b>}
                         <span className="bd-dcard-parts">
                           {named.map((p) => (
-                            <span key={p.id} className={`bp-kind bp-k-${p.kind}`}>
+                            <span key={p.id} className={`bp-kind bp-k-${p.kind}`} dir="auto" title={label(p)}>
                               {label(p)}
                             </span>
                           ))}
@@ -220,21 +233,24 @@ export default function DayCards({
                     <span className="bd-dcard-meta">{stats}</span>
                   ) : null}
                   <span className="bd-dcard-tags">
-                    {s.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
+                    {s.postponedFrom ? <PostponedTag occ={s} /> : s.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
                     {s.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}
                     {s.status === "extra" && !s.personal && <span className="bd-tag">{t("board.extra")}</span>}
                     {s.personal && <span className="bd-tag">{t("board.personalSession")}</span>}
                     {s.myPlan?.mode === "adapted" && <span className="bd-tag bd-tag-accent">{`${t("board.adapted")} ${s.myPlan.scale ?? 100}%`}</span>}
                     {s.myPlan?.mode === "replaced" && <span className="bd-tag bd-tag-accent">{t("board.ownWorkout")}</span>}
                     {!athleteView && !!s.adaptations?.length && <span className="bd-tag bd-tag-accent">{`${s.adaptations.length} ${t("board.adaptationsShort")}`}</span>}
-                    {s.report && <span className="bd-tag bd-tag-accent">{t(`board.exec.${s.report.status}`)}</span>}
-                    {!!s.athleteFeedback?.length && (
-                      <span className="bd-tag bd-tag-accent">{`RPE ${(s.athleteFeedback.reduce((n, f) => n + f.rpe, 0) / s.athleteFeedback.length).toFixed(1)}`}</span>
-                    )}
+                    {s.report?.status && (athleteView || !canFeedback(s)) && <span className="bd-tag bd-tag-accent">{t(`board.exec.${s.report.status}`)}</span>}
+                    {!athleteView && athletesRpe(s) && <span className="bd-tag bd-tag-accent">{`${t("fb.athletesRpe")} ${athletesRpe(s)!.avg}`}</span>}
+                    <FeedbackChip occ={s} athlete={feedbackAthlete} onOpen={onFeedback} />
                   </span>
                 </button>
               );
             })}
+
+            {dayGhosts.map((g) => (
+              <GhostItem key={g.id} g={g} onOpen={onOpen} className="bd-dcard" />
+            ))}
 
             {slots.map((k) => (
               <button key={k.id} className="bd-skel" onClick={onOpenPlan} title={t("plan.skeletonHint")}>

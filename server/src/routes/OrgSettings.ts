@@ -102,6 +102,26 @@ crud("facilities", "facilities", (b) => {
   };
 });
 
+// ---- custom gym exercises: added to the exercise catalog of the strength editor ----
+const MUSCLES = ["chest", "shoulders", "triceps", "biceps", "forearms", "lats", "middle back", "traps", "lower back", "abdominals", "glutes", "quadriceps", "hamstrings", "calves", "adductors", "abductors", "neck"];
+const muscles = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((m) => MUSCLES.includes(m)))] : []);
+crud("exercises", "custom_exercises", (b, existing) => {
+  const name = str(b.name ?? existing?.name);
+  const primary = muscles(b.primary ?? existing?.primary);
+  if (!name) return { error: "name is required" };
+  if (!primary.length) return { error: "at least one primary muscle is required" };
+  return {
+    doc: {
+      name,
+      equipment: str(b.equipment ?? existing?.equipment) || "other",
+      primary,
+      secondary: muscles(b.secondary ?? existing?.secondary).filter((m) => !primary.includes(m)),
+      timed: !!(b.timed ?? existing?.timed),
+      custom: true,
+    },
+  };
+});
+
 // ---- test catalog: a new version archives the previous one ----
 crud(
   "test-catalog",

@@ -4,7 +4,7 @@ import type { SessionOccurrence, TrainingSnapshot } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
 import { getLoadMethod } from "@/load/loadEngine";
 import { stepStats } from "./workoutParts";
-import { SPORT_ICON, asSport, sameDay } from "./boardUtils";
+import { SPORT_ICON, asSport, sameDay, sessionSports } from "./boardUtils";
 const ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5"];
 
 interface SportSum {
@@ -33,19 +33,6 @@ function effective(s: SessionOccurrence, athleteView: boolean): { training?: Tra
   return { training: s.plannedTraining, scale: 1 };
 }
 
-/**
- * The sports a session counts for: its workout's (own type + every multi-sport set) once written, else the sports set
- * on the session (its schedule slot or the one-time session), else the group's sport.
- */
-function sportsOf(s: SessionOccurrence, training?: TrainingSnapshot): string[] {
-  if (training) {
-    const set = new Set<string>([training.type, ...(training.steps ?? []).map((x) => x.sport)].filter((x): x is NonNullable<typeof x> => !!x));
-    if (set.size) return [...set];
-  }
-  if (s.sports?.length) return s.sports;
-  return [asSport(s.sport) ?? s.sport ?? ""];
-}
-
 function summarize(sessions: SessionOccurrence[], days: Date[], athleteView: boolean): WeekSum {
   const method = getLoadMethod();
   const sum: WeekSum = { load: 0, sessions: 0, noPlan: 0, meters: 0, perDay: days.map(() => 0), bySport: {}, zones: {} };
@@ -53,7 +40,7 @@ function summarize(sessions: SessionOccurrence[], days: Date[], athleteView: boo
     if (s.status === "cancelled") continue;
     const { training, scale } = effective(s, athleteView);
     const load = method.of({ ...s, plannedTraining: training }) * scale;
-    const list = sportsOf(s, training);
+    const list = sessionSports(s, training);
     const sport = list[0];
     sum.load += load;
     sum.sessions += 1;

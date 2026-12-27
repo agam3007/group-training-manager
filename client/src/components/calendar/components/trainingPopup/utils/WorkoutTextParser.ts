@@ -1,4 +1,5 @@
 import type { EnduranceSet, TrainingType, SetType, Unit } from "@/shared/types";
+import { exerciseKeys, exerciseLine } from "@/exercises/strengthText";
 
 export interface ParsedWorkout {
   blocks: EnduranceSet[];
@@ -64,6 +65,28 @@ function normalizeLine(line: string): string {
   // time marks: 10'' = seconds, 10' = minutes
   l = l.replace(/(\d)\s*(?:''|”|″|")/g, "$1s").replace(/(\d)\s*(?:'|’|′)(?![\p{L}\d'])/gu, "$1min");
   return l.trim();
+}
+
+/**
+ * A line of steps joined by "+" ("200 FR + 100 BK", "20 min 50% FTP + 2 * 1 min climax" — the second kind is one step
+ * with efforts inside it, decided by the caller), split into them. Only when
+ * every part says its own amount: a number with a unit, its own repeat ("2 * …"), or a leading distance (a multiple of
+ * 25; in the gym any leading count: "10 squats + 10 pushups"). So "100 drill + 3 kicks per stroke" stays one step with
+ * its description, and so do a ( ) / "=" breakdown and a line with a repeat in front ("4 * 50 FR + 50 BK": the repeat
+ * may cover the whole line).
+ */
+const REPEAT_START = /^\d+(?:\s*[-–]\s*\d+)?\s*[xX*]/;
+
+function plusParts(line: string, sport: TrainingType): string[] | null {
+  if (!line.includes("+") || /[()=]/.test(line)) return null;
+  const parts = line.split(/\s*\+\s*/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2 || REPEAT_START.test(parts[0])) return null;
+  const ownAmount = (p: string) => {
+    if (/\d\s*(?:min|s|sec|h|m|km|mi)\b/i.test(p) || REPEAT_START.test(p)) return true;
+    const lead = p.match(/^(\d+)(?![\d.:%])/);
+    return !!lead && (sport === "gym" || (+lead[1] >= 25 && +lead[1] % 25 === 0));
+  };
+  return parts.every(ownAmount) ? parts : null;
 }
 
 /** "2 סטים", "3 סבבים:", "4 rounds" (the whole line): the lines under it are one repeated group, like "4x". */
@@ -160,6 +183,31 @@ export function parseWorkoutText(text: string, sport: TrainingType): ParsedWorko
         }
         if (!header.rest) return;
         line = header.rest;
+      }
+
+      // "20 min 50% FTP + 2 * 1 min climax": parts that each say their own amount are separate steps
+      const parts = currentGroupBlock ? null : plusParts(line, sport);
+      if (parts) {
+        const steps = parts.map((part) => parseWorkoutLine(part, sport, currentBlockType));
+        const [first, ...more] = steps;
+        // "20 min 50% FTP + 2 * 1 min climax": repeats shorter than the time block before them are efforts inside it
+        const minutes = (b: EnduranceSet | null) =>
+          b?.mode === "time" && b.duration ? normalizeMinutes(b.duration, b.unit || "min") * (b.reps ?? 1) * (b.sets ?? 1) : 0;
+        const inside =
+          !!first &&
+          first.mode === "time" &&
+          (first.reps ?? 1) === 1 &&
+          !first.sets &&
+          parts.slice(1).every((p) => REPEAT_START.test(p)) &&
+          more.every((b) => minutes(b) > 0) &&
+          more.reduce((sum, b) => sum + minutes(b), 0) < minutes(first);
+        if (inside) {
+          first.inserts = parts.slice(1).join(" + ");
+          blocks.push(first);
+          return;
+        }
+        for (const b of steps) if (b) blocks.push(b);
+        return;
       }
 
       const rounds = ROUNDS_LINE.exec(line);
@@ -310,9 +358,10 @@ function parseWorkoutLine(line: string, sport: TrainingType, currentBlockType: S
     }
   });
 
-  const pct = workStr.match(/(\d+(?:\.\d+)?)\s*%/);
+  const pct = workStr.match(/(\d+(?:\.\d+)?)\s*%(\s*ftp\b)?/i);
   if (pct) {
-    if (!set.intensity) set.intensity = `${pct[1]}%`;
+    // "50% FTP" keeps its "FTP" (bike power), a bare "50%" stays as written
+    if (!set.intensity) set.intensity = `${pct[1]}%${pct[2] ? " FTP" : ""}`;
     workStr = workStr.replace(/(\d+(?:\.\d+)?)\s*%(?:\s*ftp)?/gi, "");
   }
 
@@ -460,11 +509,18 @@ function parseWorkoutLine(line: string, sport: TrainingType, currentBlockType: S
 export function workoutStepsToText(steps: EnduranceSet[]): string {
   let text = "";
   let currentBlockType: string = "";
+  const keys = exerciseKeys(steps);
 
-  steps.forEach((step: EnduranceSet) => {
+  steps.forEach((step: EnduranceSet, idx: number) => {
     if (step.setType && step.setType !== currentBlockType) {
       text += `\n${step.setType.toUpperCase()}:\n`;
       currentBlockType = step.setType;
+    }
+
+    // a row of the gym exercise table: "A. 4 x 6 Barbell Squat · 75% 1RM · R:2:00"
+    if (step.exercise) {
+      text += `${exerciseLine(step, keys[idx])}\n`;
+      return;
     }
 
     let line = "";
@@ -519,6 +575,9 @@ export function workoutStepsToText(steps: EnduranceSet[]): string {
         }
       }
     }
+
+    // efforts inside the step's time go last: "20min 50% FTP + 2 * 1 min climax"
+    if (step.inserts) line += ` + ${step.inserts}`;
 
     text += `${line.replace(/\* {2,}/, "* ").trim()}\n`;
   });

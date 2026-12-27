@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { BoardEvent, CopyResult, CopyWeekRequest, WeekTemplate } from "@/shared/types";
+import type { BoardEvent, CopyPreviousRequest, CopyResult, CopyWeekRequest, WeekTemplate } from "@/shared/types";
 
 const API = `${env.apiUrl}/week-tools`;
 
@@ -20,6 +20,7 @@ export const setWeekNote = (groupId: string, weekStart: string, text: string) =>
 
 // copy / templates
 export const copyWeek = (req: CopyWeekRequest) => send<CopyResult>(`${API}/copy`, "POST", req);
+export const copyPreviousWeek = (req: CopyPreviousRequest) => send<CopyResult>(`${API}/copy-previous`, "POST", req);
 export const getTemplates = () => send<WeekTemplate[]>(`${API}/templates`, "GET");
 export const saveTemplate = (name: string, groupId: string, weekStart: string) => send<WeekTemplate>(`${API}/templates`, "POST", { name, groupId, weekStart });
 export const applyTemplate = (id: string, groupId: string, weekStart: string, overwrite: boolean) =>

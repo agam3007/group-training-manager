@@ -1,4 +1,4 @@
-import type { SessionOccurrence, TimeOfDay, TrainingType } from "@/shared/types";
+import type { SessionOccurrence, TimeOfDay, TrainingSnapshot, TrainingType } from "@/shared/types";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_GROUP_COLOR = "#2563EB";
@@ -60,12 +60,46 @@ export const SPORT_ICON: Record<string, string> = { swim: "🏊", run: "🏃", b
 /** A known sport from a group's free-text `sport` ("swim" / "run" / "bike"), else none. */
 export const asSport = (s?: string): TrainingType | undefined => (SESSION_SPORTS.includes(s as TrainingType) ? (s as TrainingType) : undefined);
 
+/** "Run · Not planned yet" (the block's sport mark already shows the icon) */
 export const emptyText = (s: Pick<SessionOccurrence, "sports">, t: (k: string) => string) =>
-  s.sports?.length ? `${s.sports.map((sp) => `${SPORT_ICON[sp] ?? ""} ${t(`lib.sport.${sp}`)}`).join(" + ")} · ${t("board.noPlan")}` : t("board.noPlan");
+  s.sports?.length ? `${s.sports.map((sp) => t(`lib.sport.${sp}`)).join(" + ")} · ${t("board.noPlan")}` : t("board.noPlan");
+
+/**
+ * The sports a session is: its workout's (own type + every multi-sport set) once written, else the sports set on the
+ * session (its schedule slot or the one-time session), else the group's sport ("" when none is known).
+ */
+export function sessionSports(s: SessionOccurrence, training?: TrainingSnapshot): string[] {
+  if (training) {
+    const set = new Set<string>([training.type, ...(training.steps ?? []).map((x) => x.sport)].filter((x): x is NonNullable<typeof x> => !!x));
+    if (set.size) return [...set];
+  }
+  if (s.sports?.length) return s.sports;
+  return [asSport(s.sport) ?? s.sport ?? ""];
+}
+
+/** The workout shown for a session: in an athlete's view their own one when they do another workout. */
+export const shownTraining = (s: SessionOccurrence, athleteView: boolean) => (athleteView && s.myPlan?.mode === "replaced" ? s.myPlan.training ?? s.plannedTraining : s.plannedTraining);
 
 /** "18:00–19:00", or "Morning" / "During the day" for a personal session with no exact hour. */
 export const whenText = (s: Pick<SessionOccurrence, "startTime" | "endTime" | "timeOfDay">, t: (k: string) => string) =>
   s.timeOfDay ? t(`tod.${s.timeOfDay}`) : `${fmtTime(s.startTime)}–${fmtTime(s.endTime)}`;
+
+/** The session is in the past; one with no exact hour is over when its day is. */
+export function isOver(s: Pick<SessionOccurrence, "startTime" | "endTime" | "timeOfDay">): boolean {
+  if (!s.timeOfDay) return new Date(s.endTime).getTime() <= Date.now();
+  const dayEnd = new Date(s.startTime);
+  dayEnd.setHours(24, 0, 0, 0);
+  return dayEnd.getTime() <= Date.now();
+}
+
+/** a session can get feedback once it is over (not a cancelled one, nor a workout of the old calendar) */
+export const canFeedback = (occ: SessionOccurrence) => isOver(occ) && occ.status !== "cancelled" && !occ.source;
+
+/** Average RPE of the athletes who reported one. */
+export function athletesRpe(occ: SessionOccurrence): { avg: string; count: number } | null {
+  const list = (occ.athleteFeedback ?? []).flatMap((f) => (f.rpe ? [f.rpe] : []));
+  return list.length ? { avg: (list.reduce((a, b) => a + b, 0) / list.length).toFixed(1), count: list.length } : null;
+}
 
 export interface Placed {
   occ: SessionOccurrence;

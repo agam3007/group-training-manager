@@ -6,6 +6,8 @@
 import type { BlockKind, ScaleBy, StepPart, Training, TrainingSnapshot, TrainingType, WorkoutBlock, WorkoutStep } from "@/shared/types";
 import { applyKind, blockPreviewText, copyBlockSteps, kindFromSteps, kindOfSet } from "@/components/calendar/components/trainingPopup/components/blockTools/BlockTools";
 import { parseWorkoutText } from "@/components/calendar/components/trainingPopup/utils";
+import { exerciseMinutes, looksLikeExerciseText, parseExerciseText } from "@/exercises/strengthText";
+import { getCatalog } from "@/exercises/catalog";
 
 export interface WorkoutPart {
   id: string;
@@ -111,6 +113,16 @@ function nameFromText(text: string): string {
  * existing part is re-written without a header it keeps its kind (a warm-up stays a warm-up).
  */
 export function stepsFromText(text: string, sport: TrainingType, keepKind?: BlockKind): { steps: WorkoutStep[]; kind: BlockKind; title: string } {
+  // gym exercise lines ("A. 3 x 10 Pushups · BW"), maybe under a title line: back into exercise rows
+  if (sport === "gym") {
+    const [first, ...rest] = text.trim().split("\n");
+    const body = looksLikeExerciseText(text) ? text : rest.length && looksLikeExerciseText(rest.join("\n")) ? rest.join("\n") : null;
+    if (body != null) {
+      const ex = parseExerciseText(body, getCatalog());
+      const kind = keepKind ?? kindFromSteps(ex);
+      return { steps: applyKind(ex, kind), kind, title: body === text ? "" : first.replace(/^[^\d:]{1,20}:\s*/, "").trim() || first.trim() };
+    }
+  }
   const all = parseWorkoutText(text, sport).blocks as WorkoutStep[];
   // a title line on top is the part's name, not a step (and must not decide the kind)
   const title = titleOf(all);
@@ -203,6 +215,7 @@ export function stepStats(steps: WorkoutStep[]): { meters: number; minutes: numb
   let meters = 0;
   let minutes = 0;
   for (const s of steps) {
+    if (s.exercise) continue; // gym exercise rows: counted below
     const mult = (s.sets ?? 1) * (s.reps ?? 1);
     if (s.mode === "distance" && s.distance) meters += (s.unit === "km" ? s.distance * 1000 : s.distance) * mult;
     if (s.duration && (s.mode === "time" || s.mode === "distance")) {
@@ -210,7 +223,7 @@ export function stepStats(steps: WorkoutStep[]): { meters: number; minutes: numb
       minutes += min * mult;
     }
   }
-  return { meters, minutes: Math.round(minutes) };
+  return { meters, minutes: Math.round(minutes + exerciseMinutes(steps)) };
 }
 
 /**

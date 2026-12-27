@@ -23,7 +23,7 @@ type Mark = AttendanceStatus | null;
 const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
 const LONG_PRESS_MS = 400;
 const REASONS: AttendanceReason[] = ["sick", "injured", "travel", "other"];
-const EXECUTION: ExecutionStatus[] = ["done", "modified", "not_done"];
+const EXECUTION: ExecutionStatus[] = ["done", "partial", "modified", "not_done"];
 
 // Session-level notes are stored as notes on the EVENT, told apart by title.
 const ACTUAL_TITLE = "actual-workout";

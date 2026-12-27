@@ -76,6 +76,8 @@ export default function AttendanceModal({
         return "#22c55e";
       case "MISSED":
         return "#ef4444";
+      default:
+        return "#9ca3af";
     }
   };
 

@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { getDoc, upsertDoc, deleteDoc, listDocs } from "../db";
 import { validate } from "../validation/middleware";
-import { sessionMoveSchema, sessionCancelSchema, sessionDuplicateSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema, sessionSplitSchema, sessionVariantSchema } from "../validation/schemas";
-import { getOccurrences, resolveOccurrence } from "../services/occurrenceService";
+import { sessionMoveSchema, sessionCancelSchema, sessionDuplicateSchema, sessionExtraSchema, sessionExtraTimeSchema, sessionWorkoutSchema, sessionAthletePlanSchema, sessionReportSchema, sessionFeedbackSchema, sessionSplitSchema, sessionVariantSchema } from "../validation/schemas";
+import { getOccurrences, postponedAfterMove, resolveOccurrence } from "../services/occurrenceService";
 import { logger } from "../utils/logger";
 import { saveOccurrenceWorkout } from "../services/sessionWorkoutService";
-import { saveFeedback as saveWorkoutFeedback, removeFeedback as removeWorkoutFeedback } from "../services/libraryService";
+import { saveSessionFeedback, removeSessionFeedback } from "../services/sessionFeedbackService";
 import { emptySplit, getSplit, saveSplit, snapshotOf } from "../services/splitService";
 import type { SessionException, SessionAthletePlan, SessionReport } from "@shared/types";
 
@@ -13,7 +13,7 @@ const router = Router();
 
 // GET /sessions/range?start=ISO&end=ISO[&groupId=]
 router.get("/range", async (req, res) => {
-  const { start, end, groupId, athleteId } = req.query;
+  const { start, end, groupId, athleteId, postponed } = req.query;
   const s = new Date(String(start));
   const e = new Date(String(end));
   if (!start || !end || isNaN(s.getTime()) || isNaN(e.getTime())) {
@@ -24,6 +24,7 @@ router.get("/range", async (req, res) => {
       await getOccurrences(s, e, {
         groupId: groupId ? String(groupId) : undefined,
         athleteId: athleteId ? String(athleteId) : undefined,
+        includePostponed: postponed === "1",
       })
     );
   } catch (err) {
@@ -92,6 +93,13 @@ router.put("/:id/move", validate(sessionMoveSchema), async (req, res) => {
   const end = new Date(req.body.endTime);
   if (end <= start) return res.status(400).json({ message: "endTime must be after startTime" });
 
+  // where it was until now (an earlier move, or its slot): moved after that time passed = missed and postponed
+  const before = await getDoc("session_exceptions", id);
+  const moved = before?.kind === "move" && before.startTime && before.endTime;
+  const postponedFrom = postponedAfterMove(
+    { start: moved ? new Date(before.startTime) : occ.start, end: moved ? new Date(before.endTime) : occ.end, postponedFrom: moved ? before.postponedFrom : undefined },
+    start
+  );
   const exc: SessionException = {
     id,
     kind: "move",
@@ -100,6 +108,7 @@ router.put("/:id/move", validate(sessionMoveSchema), async (req, res) => {
     startTime: start.toISOString(),
     endTime: end.toISOString(),
     note: req.body.note,
+    postponedFrom,
     createdAt: new Date().toISOString(),
   };
   await upsertDoc("session_exceptions", id, exc);
@@ -205,6 +214,10 @@ router.put("/extra/:id", validate(sessionExtraTimeSchema), async (req, res) => {
   const end = new Date(req.body.endTime);
   if (end <= start) return res.status(400).json({ message: "endTime must be after startTime" });
   const updated: SessionException = { ...existing, startTime: start.toISOString(), endTime: end.toISOString() };
+  // moved after its time (its day, with no exact hour) had passed = missed and postponed
+  const postponedFrom = postponedAfterMove({ start: new Date(existing.startTime), end: new Date(existing.endTime), untimed: !!existing.timeOfDay, postponedFrom: existing.postponedFrom }, start);
+  if (postponedFrom) updated.postponedFrom = postponedFrom;
+  else delete updated.postponedFrom;
   // a personal session can switch between an exact hour and a part of the day; omitted = keep what it was
   if (req.body.timeOfDay === null || (req.body.timeOfDay && !existing.athleteId)) delete updated.timeOfDay;
   else if (req.body.timeOfDay) updated.timeOfDay = req.body.timeOfDay;
@@ -252,18 +265,17 @@ router.delete("/:id/workout", async (req, res) => {
   res.json({ message: "Workout removed" });
 });
 
-// PUT /sessions/:id/feedback { rating: 1-5, tags?: [flow|difficulty|engagement], note? } - the coach's feedback on the session's workout
-router.put("/:id/feedback", async (req, res) => {
-  const rating = Number(req.body?.rating);
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ message: "rating must be an integer from 1 to 5" });
-  const fb = await saveWorkoutFeedback(String(req.params.id), rating, req.body.tags, typeof req.body.note === "string" ? req.body.note : undefined);
-  if (!fb) return res.status(404).json({ message: "This session has no workout", error: { code: "NOT_FOUND" } });
-  res.json(fb);
+// PUT /sessions/:id/feedback { athleteId?, status?, rpe?, rating?, tags?, note? } - feedback after a session: on the whole
+// session, or on one athlete in it. Replaces the previous one.
+router.put("/:id/feedback", validate(sessionFeedbackSchema), async (req, res) => {
+  const ok = await saveSessionFeedback(String(req.params.id), req.body);
+  if (!ok) return res.status(404).json({ message: "Session or athlete not found", error: { code: "NOT_FOUND" } });
+  res.json({ message: "Saved" });
 });
 
-// DELETE /sessions/:id/feedback
+// DELETE /sessions/:id/feedback[?athleteId=]
 router.delete("/:id/feedback", async (req, res) => {
-  await removeWorkoutFeedback(String(req.params.id));
+  await removeSessionFeedback(String(req.params.id), req.query.athleteId ? String(req.query.athleteId) : undefined);
   res.json({ message: "Deleted" });
 });
 
@@ -334,7 +346,10 @@ router.put("/:id/report", validate(sessionReportSchema), async (req, res) => {
   const exc = await getDoc("session_exceptions", id);
   const known = exc ? true : !!(await resolveOccurrence(id));
   if (!known) return res.status(404).json({ message: "Session not found", error: { code: "NOT_FOUND" } });
+  // the attendance screen sets only the status: keep the RPE and note written in the feedback form
+  const existing = (await getDoc("session_reports", id)) as SessionReport | null;
   const report: SessionReport = {
+    ...existing,
     id,
     status: req.body.status,
     source: "manual",
@@ -344,13 +359,15 @@ router.put("/:id/report", validate(sessionReportSchema), async (req, res) => {
   res.json(report);
 });
 
-// DELETE /sessions/:id/report
+// DELETE /sessions/:id/report — clears the status; an RPE or note from the feedback form stays
 router.delete("/:id/report", async (req, res) => {
   const id = String(req.params.id);
-  if (!(await getDoc("session_reports", id))) {
+  const existing = (await getDoc("session_reports", id)) as SessionReport | null;
+  if (!existing) {
     return res.status(404).json({ message: "No report", error: { code: "NOT_FOUND" } });
   }
-  await deleteDoc("session_reports", id);
+  if (existing.rpe || existing.note) await upsertDoc("session_reports", id, { ...existing, status: undefined, updatedAt: new Date().toISOString() });
+  else await deleteDoc("session_reports", id);
   res.json({ message: "Report removed" });
 });
 

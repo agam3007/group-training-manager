@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { Branch, Facility, Professional, Season, TestCatalogEntry } from "@/shared/types";
+import type { Branch, Exercise, Facility, Professional, Season, TestCatalogEntry } from "@/shared/types";
 
 const API = `${env.apiUrl}/org-settings`;
 
@@ -35,3 +35,4 @@ export const transitionSeason = (data: { name: string; startDate: string; endDat
 
 export const getLoadMethodSetting = () => send<{ method: string }>(`${API}/load`, "GET");
 export const setLoadMethodSetting = (method: string) => send<{ method: string }>(`${API}/load`, "PUT", { method });
+export const exercisesApi = list<Exercise>("exercises");

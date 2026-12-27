@@ -105,8 +105,15 @@ export async function getAthleteWeek(athleteId: string, weekStart: Date): Promis
   return { athleteId, athleteName: athlete.name, weekStart: ws, groups, sessions };
 }
 
+/** What the athlete reports (RPE + note). Keeps the completion status and the workout as done, which are only set from the board. */
 export async function saveFeedback(athleteId: string, occId: string, rpe: number, note?: string): Promise<AthleteFeedback> {
-  const feedback: AthleteFeedback = { rpe, note: note?.trim() || undefined, at: new Date().toISOString() };
+  const existing: any = await getDoc("app_settings", feedbackId(occId, athleteId));
+  return writeFeedback(athleteId, occId, { status: existing?.feedback?.status, rpe, note, performed: existing?.feedback?.performed });
+}
+
+/** Replace one athlete's feedback on one session. */
+export async function writeFeedback(athleteId: string, occId: string, body: Omit<AthleteFeedback, "at">): Promise<AthleteFeedback> {
+  const feedback: AthleteFeedback = { status: body.status, rpe: body.rpe, note: body.note?.trim() || undefined, performed: body.performed, at: new Date().toISOString() };
   await upsertDoc("app_settings", feedbackId(occId, athleteId), { id: feedbackId(occId, athleteId), athleteId, occurrenceId: occId, feedback });
   return feedback;
 }

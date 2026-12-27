@@ -11,6 +11,12 @@ import {
 } from "./components";
 import { INTENSITY_COLORS } from "./components/workoutVisualizer/WorkoutVisualizer";
 import ListField from "./components/listField/ListField";
+import { parseWorkoutText, workoutStepsToText } from "./utils";
+import StrengthTable from "@/exercises/StrengthTable";
+import MuscleMapCard from "@/exercises/MuscleMapCard";
+import { useStrengthUi } from "@/exercises/useStrengthUi";
+import { useExerciseCatalog } from "@/exercises/catalog";
+import { exerciseMinutes, isExerciseList, looksLikeExerciseText, parseExerciseText, totalSets } from "@/exercises/strengthText";
 import "./TrainingPopup.css";
 
 /** A multi-sport workout is a sequence of segments; each has its own sport and its own steps. */
@@ -31,7 +37,8 @@ function toSegments(training: Training): Segment[] {
   return out.length ? out : [{ id: crypto.randomUUID(), sport: training.type, steps: [] }];
 }
 
-type PopupMode = "normal" | "libraryNew" | "libraryEdit" | "calendarSchedule";
+/** "performed": the workout as it was actually done (feedback "with changes"); one save, nothing goes to the library */
+type PopupMode = "normal" | "libraryNew" | "libraryEdit" | "calendarSchedule" | "performed";
 
 interface Props {
   training: Training;
@@ -49,6 +56,8 @@ interface Props {
   isBlock?: boolean;
   onUpdateExisting?: (training: Training) => void;
   onDeleteTraining?: (training: Training) => void | Promise<void>;
+  /** a line above the name: what this editor is for */
+  banner?: string;
 }
 
 export default function TrainingPopup({ 
@@ -64,6 +73,7 @@ export default function TrainingPopup({
   isBlock,
   onUpdateExisting,
   onDeleteTraining,
+  banner,
 }: Props) {
   const { t } = useLang();
   const [title, setTitle] = useState(training.title || "");
@@ -83,6 +93,20 @@ export default function TrainingPopup({
     setSegments((prev) => (prev.length > 1 ? prev.filter((s) => s.id !== id) : prev));
     setActiveSeg(0);
   };
+  // gym segments: the exercise table (default for a new or table-built workout) or free text
+  const strengthUi = useStrengthUi();
+  const catalog = useExerciseCatalog();
+  const [views, setViews] = useState<Record<string, "table" | "text">>({});
+  const viewOf = (s: Segment) =>
+    s.sport !== "gym" ? "text" : (views[s.id] ?? (s.steps.length === 0 || isExerciseList(s.steps) ? "table" : "text"));
+  const switchView = (s: Segment, to: "table" | "text") => {
+    // to the table: text steps become exercise rows (catalog names are linked); to text: the rows stay until the text is edited
+    if (to === "table" && s.steps.length && !isExerciseList(s.steps)) setSegSteps(s.id, parseExerciseText(workoutStepsToText(s.steps), catalog.all));
+    setViews((v) => ({ ...v, [s.id]: to }));
+  };
+  // gym text: exercise lines go back into exercise rows; any other text is read by the workout parser
+  const gymParse = (text: string, sport: TrainingType) =>
+    looksLikeExerciseText(text) ? { blocks: parseExerciseText(text, catalog.all), errors: [] } : (parseWorkoutText(text, sport) as { blocks: WorkoutStep[]; errors: string[] });
   const [notes, setNotes] = useState(training.notes || "");
   const [goal, setGoal] = useState(training.goal || "");
   const [skills, setSkills] = useState(training.skills || "");
@@ -131,7 +155,7 @@ ${b.name}: ${a}` : a;
     const zones: Record<string, number> = {};
 
     steps.forEach((step) => {
-      if (!("mode" in step)) return;
+      if (!("mode" in step) || step.exercise) return;
 
       const s = step as any;
       const reps = s.reps ?? 1;
@@ -159,6 +183,9 @@ ${b.name}: ${a}` : a;
         }
       }
     });
+
+    // gym exercise rows: sets x (work + rest), in minutes
+    totalDuration += exerciseMinutes(steps);
 
     return { totalDistance, totalDuration, zones };
   }
@@ -295,6 +322,8 @@ ${b.name}: ${a}` : a;
     onClose();
   };
 
+  // the exercise table's summary and muscle map: once a gym segment is in the table (or has exercise rows)
+  const hasExercises = steps.some((x) => x.exercise) || segments.some((x) => viewOf(x) === "table");
   const planCount = [goal, skills, emphasis, successCriteria].filter((v) => v.replace(/\n/g, "").trim()).length;
   const zoneColor = (z: string) =>
     INTENSITY_COLORS[z] ?? INTENSITY_COLORS[z.charAt(0).toUpperCase() + z.slice(1).toLowerCase()] ?? "var(--accent)";
@@ -303,6 +332,7 @@ ${b.name}: ${a}` : a;
   return (
     <div className="popup" onClick={onClose}>
       <div className="tp" onClick={(e) => e.stopPropagation()}>
+        {banner && <div className="tp-banner">{banner}</div>}
         {/* HEADER: name (+ block kind) */}
         <div className="tp-head">
           <label className="tp-field tp-title">
@@ -337,44 +367,97 @@ ${b.name}: ${a}` : a;
                 className={`tp-seg${segments.length > 1 ? " multi" : ""}${segments.length > 1 && i === activeSeg ? " active" : ""}`}
                 onClick={() => setActiveSeg(i)}
               >
-                <WorkoutTextEditor
-                  steps={s.steps}
-                  setSteps={(next: any) => setSegSteps(s.id, next)}
-                  sport={s.sport}
-                  head={
+                {(() => {
+                  const head = (
                     <>
                       <SportMetricSelector sport={s.sport} onSportChange={(sp) => setSegSport(s.id, sp)} metrics={metrics} onMetricsChange={setMetrics} />
+                      {s.sport === "gym" && (
+                        <span className="tp-view" role="radiogroup" title={t("gx.viewHint")}>
+                          {(["table", "text"] as const).map((v) => (
+                            <button key={v} type="button" role="radio" aria-checked={viewOf(s) === v} className={viewOf(s) === v ? "on" : ""} onClick={() => viewOf(s) !== v && switchView(s, v)}>
+                              {t(`gx.view.${v}`)}
+                            </button>
+                          ))}
+                        </span>
+                      )}
                       {segments.length > 1 && (
                         <button className="tp-link muted" onClick={() => removeSegment(s.id)}>
                           {t("tp.removeSeg")}
                         </button>
                       )}
                     </>
-                  }
-                >
-                  <BlockTools
-                    steps={s.steps}
-                    sport={s.sport}
-                    title={title}
-                    onInsert={(add, atStart, block) => {
-                      setSegSteps(s.id, (prev) => (atStart ? [...add, ...prev] : [...prev, ...add]));
-                      addPlanFrom(block);
-                    }}
-                  />
-                </WorkoutTextEditor>
-                <WorkoutVisualizer
-                  compact
-                  steps={s.steps}
-                  sport={s.sport === "gym" ? "strength" : s.sport}
-                  totalDuration={summary.totalDuration}
-                  onDropPreset={(pt: SetType, idx: number) => insertPresetAt(s.id, pt, idx)}
-                />
+                  );
+                  const blockTools = (
+                    <BlockTools
+                      steps={s.steps}
+                      sport={s.sport}
+                      title={title}
+                      onInsert={(add, atStart, block) => {
+                        setSegSteps(s.id, (prev) => (atStart ? [...add, ...prev] : [...prev, ...add]));
+                        addPlanFrom(block);
+                      }}
+                    />
+                  );
+                  if (viewOf(s) === "table")
+                    return (
+                      <div className="tp-editor">
+                        <div className="tp-seg-head">{head}</div>
+                        <StrengthTable
+                          steps={s.steps}
+                          setSteps={(next) => setSegSteps(s.id, next)}
+                          ui={strengthUi}
+                          takesPick={s.id === seg.id}
+                        />
+                        <div className="tp-links">{blockTools}</div>
+                      </div>
+                    );
+                  return (
+                    <>
+                      <WorkoutTextEditor
+                        steps={s.steps}
+                        setSteps={(next: any) => setSegSteps(s.id, next)}
+                        sport={s.sport}
+                        parse={s.sport === "gym" ? gymParse : undefined}
+                        head={head}
+                      >
+                        {blockTools}
+                      </WorkoutTextEditor>
+                      {/* the intensity bars mean nothing for gym exercise rows */}
+                      {!s.steps.some((x) => x.exercise) && (
+                      <WorkoutVisualizer
+                        compact
+                        steps={s.steps}
+                        sport={s.sport === "gym" ? "strength" : s.sport}
+                        totalDuration={summary.totalDuration}
+                        onDropPreset={(pt: SetType, idx: number) => insertPresetAt(s.id, pt, idx)}
+                      />
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             ))}
           </div>
 
           {/* SIDE: summary, coaching plan, description & notes */}
           <div className="tp-side">
+            {hasExercises && (
+              <div className="st-sum">
+                <span>
+                  <b>{steps.filter((x) => x.exercise).length}</b> {t("gx.exercises")}
+                </span>
+                ·
+                <span>
+                  <b>{totalSets(steps)}</b> {t("gx.setsCount")}
+                </span>
+                ·
+                <span>
+                  ~<b>{Math.round(exerciseMinutes(steps))}</b> {t("gx.min")}
+                </span>
+              </div>
+            )}
+            {hasExercises && <MuscleMapCard steps={steps} ui={strengthUi} />}
+            {(!hasExercises || steps.some((x) => !x.exercise)) && (
             <div className="tp-sum">
               <span>
                 <b>{summary.totalDistance > 0 ? summary.totalDistance.toFixed(2) : "—"}</b> {t("tp.km")}
@@ -389,6 +472,7 @@ ${b.name}: ${a}` : a;
                 <b>{Object.keys(summary.zonePercentages).length}</b> {t("tp.zones")}
               </span>
             </div>
+            )}
             {Object.entries(summary.zonePercentages).map(([zone, percent]) => (
               <div key={zone} className="tp-zone">
                 <span>{zone}</span>
@@ -491,6 +575,10 @@ ${b.name}: ${a}` : a;
                 </button>
               )}
             </>
+          ) : mode === "performed" ? (
+            <button className="tp-btn primary" onClick={() => onSaveOneTime?.(build())}>
+              {t("fb.saveDone")}
+            </button>
           ) : mode === "calendarSchedule" ? (
             <>
               <button className="tp-btn primary" onClick={() => onSaveOneTime?.(build())}>

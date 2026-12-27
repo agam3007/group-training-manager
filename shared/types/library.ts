@@ -4,7 +4,7 @@ export type FeedbackTag = "flow" | "difficulty" | "engagement";
 export interface WorkoutFeedback {
   id: string; // `wfb-<occurrenceId>`
   occurrenceId: string;
-  trainingId: string;
+  trainingId?: string; // unset: the session had no workout
   rating: number; // 1-5
   tags: FeedbackTag[];
   note?: string;

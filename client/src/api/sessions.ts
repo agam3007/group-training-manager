@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { SessionOccurrence, SessionException, TimeOfDay, SessionAthletePlan, SessionReport, SessionSplit, SplitMove, VariantMode, ExecutionStatus, Training } from "@/shared/types";
+import type { SessionOccurrence, SessionException, TimeOfDay, SessionAthletePlan, SessionReport, SessionSplit, SplitMove, VariantMode, ExecutionStatus, SessionFeedbackBody, Training } from "@/shared/types";
 
 const API = `${env.apiUrl}/sessions`;
 
@@ -17,11 +17,13 @@ async function send<T>(url: string, method: string, body?: unknown): Promise<T> 
 export async function getSessionsRange(
   start: Date,
   end: Date,
-  opts: { groupId?: string; athleteId?: string } = {}
+  /** postponed: also the sessions missed in the range and postponed out of it (marked `postponedOut`) */
+  opts: { groupId?: string; athleteId?: string; postponed?: boolean } = {}
 ): Promise<SessionOccurrence[]> {
   const q = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
   if (opts.groupId) q.set("groupId", opts.groupId);
   if (opts.athleteId) q.set("athleteId", opts.athleteId);
+  if (opts.postponed) q.set("postponed", "1");
   const res = await fetch(`${API}/range?${q}`);
   if (!res.ok) throw new Error("Failed to load sessions");
   return res.json();
@@ -115,6 +117,13 @@ export const setSessionReport = (id: string, body: { status: ExecutionStatus }) 
   send<SessionReport>(`${API}/${encodeURIComponent(id)}/report`, "PUT", body);
 
 export const removeSessionReport = (id: string) => send<{ message: string }>(`${API}/${encodeURIComponent(id)}/report`, "DELETE");
+
+/** Feedback after a session (how much was done, RPE, rating, note): the whole session, or one athlete in it. */
+export const saveSessionFeedback = (id: string, body: SessionFeedbackBody) =>
+  send<{ message: string }>(`${API}/${encodeURIComponent(id)}/feedback`, "PUT", body);
+
+export const removeSessionFeedback = (id: string, athleteId?: string) =>
+  send<{ message: string }>(`${API}/${encodeURIComponent(id)}/feedback${athleteId ? `?athleteId=${encodeURIComponent(athleteId)}` : ""}`, "DELETE");
 
 // ---- levels (sub-groups) and lanes of one group session ----
 

@@ -58,10 +58,25 @@ export interface OccurrenceFilter {
   groupId?: string;
   /** athlete view: sessions of the groups the athlete belonged to on that date + their own sessions */
   athleteId?: string;
+  /** also list sessions missed in the range and postponed out of it (marked `postponedOut`), for the board's placeholders */
+  includePostponed?: boolean;
+}
+
+/**
+ * A session moved once its time had passed was missed and postponed: it keeps the time it was missed at. Moving it again
+ * keeps that time; moving it back to (or before) that time makes it a plain session again. A session with no exact hour
+ * (`untimed`) is missed only once its day has ended.
+ */
+export function postponedAfterMove(prev: { start: Date; end: Date; untimed?: boolean; postponedFrom?: string }, newStart: Date, now = new Date()): string | undefined {
+  if (prev.postponedFrom) return newStart > new Date(prev.postponedFrom) ? prev.postponedFrom : undefined;
+  const end = prev.untimed ? new Date(prev.start.getFullYear(), prev.start.getMonth(), prev.start.getDate() + 1) : prev.end;
+  return now >= end && newStart > prev.start ? prev.start.toISOString() : undefined;
 }
 
 export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: OccurrenceFilter = {}): Promise<SessionOccurrence[]> {
-  const { groupId, athleteId } = filter;
+  const { groupId, athleteId, includePostponed } = filter;
+  // a session missed in the range and postponed to a date outside it: listed (marked) only when asked for
+  const postponedOut = (pf: string | undefined) => !!includePostponed && !!pf && new Date(pf) >= rangeStart && new Date(pf) < rangeEnd;
   const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs, settingDocs, splitDocs] = await Promise.all([
     listDocs("groups").then(withStaffNames),
     listDocs("session_exceptions") as Promise<SessionException[]>,
@@ -95,7 +110,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
 
   const athleteName = new Map<string, string>(athleteDocs.map((a: any) => [a.id, a.name]));
 
-  // what athletes reported after a session (athlete week: RPE + note), by occurrence id
+  // feedback after a session, by occurrence id: the coach's rating of the workout, and each athlete's own (status, RPE, note)
   const coachFbByOcc = new Map<string, NonNullable<SessionOccurrence["coachFeedback"]>>();
   const feedbackByOcc = new Map<string, NonNullable<SessionOccurrence["athleteFeedback"]>>();
   for (const s of settingDocs) {
@@ -103,7 +118,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     if (typeof s.id !== "string" || !s.id.startsWith("afb-") || !s.feedback) continue;
     feedbackByOcc.set(s.occurrenceId, [
       ...(feedbackByOcc.get(s.occurrenceId) ?? []),
-      { athleteId: s.athleteId, athleteName: athleteName.get(s.athleteId) ?? "", rpe: s.feedback.rpe, note: s.feedback.note },
+      { athleteId: s.athleteId, athleteName: athleteName.get(s.athleteId) ?? "", status: s.feedback.status, rpe: s.feedback.rpe, note: s.feedback.note, performed: s.feedback.performed },
     ]);
   }
   const plansByOcc = new Map<string, SessionAthletePlan[]>();
@@ -229,7 +244,9 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           end = new Date(exc.endTime);
           status = "moved";
         }
-        if (!(start < rangeEnd && end > rangeStart)) return;
+        const postponedFrom = status === "moved" ? exc?.postponedFrom : undefined;
+        const away = !(start < rangeEnd && end > rangeStart);
+        if (away && !postponedOut(postponedFrom)) return;
         if (athleteId && !wasMember(group.id, day)) return;
         // an athlete who comes only on some days sees only their sessions
         if (athleteId && !attends(group, splitById.get(id), athleteId, id)) return;
@@ -246,6 +263,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
           startTime: start.toISOString(),
           endTime: end.toISOString(),
           originalStartTime: status === "moved" ? origStart.toISOString() : undefined,
+          postponedFrom,
+          postponedOut: away || undefined,
           status,
           plannedTraining: plannedFor(id, group.id, day, origStart, slot.trainingId),
           done: attended.has(id) || undefined,
@@ -268,7 +287,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     if (exc.kind !== "extra" || !exc.startTime || !exc.endTime) continue;
     const start = new Date(exc.startTime);
     const end = new Date(exc.endTime);
-    if (!(start < rangeEnd && end > rangeStart)) continue;
+    const away = !(start < rangeEnd && end > rangeStart);
+    if (away && !postponedOut(exc.postponedFrom)) continue;
     const dayStart = new Date(start);
     dayStart.setHours(0, 0, 0, 0);
 
@@ -287,9 +307,13 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
         timeOfDay: exc.timeOfDay,
         sports: exc.sports?.length ? exc.sports : undefined,
         status: "extra",
+        postponedFrom: exc.postponedFrom,
+        postponedOut: away || undefined,
         title: exc.title,
         plannedTraining: plannedFor(exc.id, "", dayStart, start),
         done: attended.has(exc.id) || undefined,
+        athleteFeedback: feedbackByOcc.get(exc.id),
+        coachFeedback: coachFbByOcc.get(exc.id),
         exceptionId: exc.id,
         note: exc.note,
       });
@@ -313,6 +337,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       startTime: start.toISOString(),
       endTime: end.toISOString(),
       status: "extra",
+      postponedFrom: exc.postponedFrom,
+      postponedOut: away || undefined,
       title: exc.title,
       plannedTraining: plannedFor(exc.id, group.id, dayStart, start),
       done: attended.has(exc.id) || undefined,

@@ -30,6 +30,10 @@ export interface SessionOccurrence {
   /** a personal session with no exact hour (start/end are nominal then) */
   timeOfDay?: TimeOfDay;
   originalStartTime?: string; // ISO — set when moved
+  /** ISO: the time this session was planned for when it was moved only after that time had passed (missed, then postponed) */
+  postponedFrom?: string;
+  /** listed only for its old time (getOccurrences' includePostponed): it was postponed to a date outside the range asked for */
+  postponedOut?: boolean;
   status: OccurrenceStatus;
   title?: string;
   coach?: string;
@@ -53,10 +57,10 @@ export interface SessionOccurrence {
   note?: string;
   /** manual execution report (done / modified / not done) */
   report?: SessionReport;
-  /** what the athletes reported after the session (RPE 1-10 + note), see the athlete week */
   /** the coach's feedback on this session's workout (stars, tags, note) */
   coachFeedback?: { rating: number; tags: string[]; note?: string };
-  athleteFeedback?: { athleteId: string; athleteName: string; rpe: number; note?: string }[];
+  /** per athlete, after the session: how much was done, RPE 1-10, note (from the athlete week, or written by the coach on the board) */
+  athleteFeedback?: { athleteId: string; athleteName: string; status?: ExecutionStatus; rpe?: number; note?: string; performed?: TrainingSnapshot }[];
   /** "assignment": a personal workout from the old calendar (training_assignments) — shown read-only in the athlete view */
   source?: "assignment";
 }
@@ -101,15 +105,39 @@ export interface SessionException {
   /** extra: the sports of this session, set before any workout is written (a workout's own sports win) */
   sports?: TrainingType[];
   note?: string;
+  /** move / extra: ISO start of the time the session was missed at, when it was moved only after that time (see postponedAfterMove) */
+  postponedFrom?: string;
   createdAt: string;
 }
 
-/** Manual execution report of one session (doc 18). `source` leaves room for device data later. */
-export type ExecutionStatus = "done" | "modified" | "not_done";
+/** How much of a session was carried out: all of it, part of it, something else instead, or nothing. */
+export type ExecutionStatus = "done" | "partial" | "modified" | "not_done";
 
+/** Manual report on one whole session (doc 18). `source` leaves room for device data later. */
 export interface SessionReport {
   id: string; // = occurrence id
-  status: ExecutionStatus;
+  status?: ExecutionStatus;
+  /** the coach's estimate of how hard it was for the group (1-10); the athletes' own RPE is kept apart (athleteFeedback) */
+  rpe?: number;
+  note?: string;
+  /** status "modified": the workout as it was actually done, next to the planned one */
+  performed?: TrainingSnapshot;
   source: "manual" | "device";
   updatedAt: string;
+}
+
+/**
+ * The feedback form of the board, saved in one go. About the whole session, or about one athlete in it (`athleteId`;
+ * a personal session is always about its athlete). Saving replaces the previous feedback.
+ */
+export interface SessionFeedbackBody {
+  athleteId?: string;
+  status?: ExecutionStatus;
+  rpe?: number; // 1-10
+  /** how the workout itself worked, 1-5; whole session or personal session only */
+  rating?: number;
+  tags?: string[];
+  note?: string;
+  /** status "modified" only: the workout as it was actually done (written in the editor from the planned one) */
+  performed?: TrainingSnapshot;
 }

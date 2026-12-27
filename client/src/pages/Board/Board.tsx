@@ -1,7 +1,7 @@
 import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, History, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import type { BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import { getGroups } from "@/api/group";
 import { duplicateSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, setAthletePlan, updateExtraSession } from "@/api/sessions";
@@ -21,14 +21,19 @@ import WeekLoad from "./WeekLoad";
 import BlockActions, { type BlockChange } from "./BlockActions";
 import PublishControl from "./PublishControl";
 import WeekExportDialog from "./WeekExport";
-import { CopyWeekDialog, WeekMeta } from "./WeekTools";
+import { CopyPreviousDialog, CopyWeekDialog, WeekMeta } from "./WeekTools";
 import EventDialog from "./EventDialog";
 import DayCards from "./DayCards";
+import { FeedbackChip, FeedbackDialog, feedbackTone } from "./SessionFeedback";
+import SportMark from "./SportMark";
+import { ghostsOf, ghostText, GhostItem, isGhost, PostponedTag } from "./Postponed";
 import { workoutLabel, type WorkoutPart } from "./workoutParts";
 import { getEvents } from "@/api/weekTools";
 import {
   DEFAULT_GROUP_COLOR,
   addDays,
+  athletesRpe,
+  canFeedback,
   fmtTime,
   isoWeek,
   emptyText,
@@ -61,6 +66,8 @@ export default function Board() {
   const [groupId, setGroupId] = useState(params.get("group") ?? "");
   const [skeleton, setSkeleton] = useState<SkeletonSlot[]>([]); // empty slots of the season plan
   const [allSessions, setAllSessions] = useState<SessionOccurrence[]>([]);
+  // missed this week and postponed to another week: only their placeholders are drawn here
+  const [postponedAway, setPostponedAway] = useState<SessionOccurrence[]>([]);
   const [staffList, setStaffList] = useState<StaffListItem[]>([]);
   const [staffId, setStaffId] = useState("");
   const [sport, setSport] = useState("");
@@ -73,16 +80,11 @@ export default function Board() {
   }, [athletes, athleteId, athleteText]);
 
   // filters apply on the client so every dropdown can be built from the loaded data
-  const sessions = useMemo(
-    () =>
-      allSessions.filter(
-        (s) =>
-          (!groupId || s.groupId === groupId) &&
-          (!sport || s.sport === sport) &&
-          (!staffId || s.staff?.some((x) => x.id === staffId))
-      ),
-    [allSessions, groupId, sport, staffId]
+  const shown = useCallback(
+    (s: SessionOccurrence) => (!groupId || s.groupId === groupId) && (!sport || s.sport === sport) && (!staffId || !!s.staff?.some((x) => x.id === staffId)),
+    [groupId, sport, staffId]
   );
+  const sessions = useMemo(() => allSessions.filter(shown), [allSessions, shown]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -114,6 +116,7 @@ export default function Board() {
   const [events, setEvents] = useState<BoardEvent[]>([]);
   const [eventDlg, setEventDlg] = useState<{ event?: BoardEvent; date: string } | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [copyPrevOpen, setCopyPrevOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
   // two looks of the same week: the time grid or day cards (the choice is remembered)
@@ -134,6 +137,7 @@ export default function Board() {
   };
 
   const [selected, setSelected] = useState<SessionOccurrence | null>(null);
+  const [feedbackFor, setFeedbackFor] = useState<SessionOccurrence | null>(null);
   const [attendance, setAttendance] = useState<CalendarEvent | null>(null);
   const [adding, setAdding] = useState<{ start: Date; training?: Training; untimed?: boolean } | null>(null);
   const [hint, setHint] = useState<{ di: number; top: number; height: number; label: string } | null>(null);
@@ -164,7 +168,9 @@ export default function Board() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [moreOpen]);
   // the full editor on one column of the session window; `save` puts the result back there
-  const [editorFor, setEditorFor] = useState<{ training: Training; save: (tr: Training) => Promise<void> } | null>(null);
+  /** `performed`: writing what was done in a past session (feedback "with changes"), not its plan */
+  const [editorFor, setEditorFor] = useState<{ training: Training; save: (tr: Training) => Promise<void>; performed?: boolean } | null>(null);
+  const openEditor = (training: Training, save: (tr: Training) => Promise<void>, as?: "performed") => setEditorFor({ training, save, performed: as === "performed" });
 
   const weekEnd = useMemo(() => addDays(weekStart, 7), [weekStart]);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
@@ -189,7 +195,9 @@ export default function Board() {
 
   const load = useCallback(async () => {
     try {
-      setAllSessions(await getSessionsRange(weekStart, weekEnd, { athleteId: athleteId || undefined }));
+      const list = await getSessionsRange(weekStart, weekEnd, { athleteId: athleteId || undefined, postponed: true });
+      setAllSessions(list.filter((s) => !s.postponedOut));
+      setPostponedAway(list.filter((s) => s.postponedOut));
       setFailed(false);
     } catch (err) {
       console.error("Failed to load sessions:", err);
@@ -252,16 +260,19 @@ export default function Board() {
   }, [loading, sessions, weekStart, groupId]);
 
   // sessions with an hour sit on the time grid; personal ones with only a part of the day go in the strip on top
+  // where a session was missed and then postponed: a faded placeholder that says where it went
+  const ghosts = useMemo(() => ghostsOf([...sessions, ...postponedAway.filter(shown)], weekStart, weekEnd), [sessions, postponedAway, shown, weekStart, weekEnd]);
+  const drawn = useMemo(() => [...sessions, ...ghosts], [sessions, ghosts]);
   const byDay = useMemo(
     () =>
       days.map((d) =>
-        placeDay(sessions.filter((s) => !s.timeOfDay && sameDay(new Date(s.startTime), d)))
+        placeDay(drawn.filter((s) => !s.timeOfDay && sameDay(new Date(s.startTime), d)))
       ),
-    [days, sessions]
+    [days, drawn]
   );
   const untimedByDay = useMemo(
-    () => days.map((d) => sessions.filter((s) => s.timeOfDay && sameDay(new Date(s.startTime), d)).sort((a, b) => a.startTime.localeCompare(b.startTime))),
-    [days, sessions]
+    () => days.map((d) => drawn.filter((s) => s.timeOfDay && sameDay(new Date(s.startTime), d)).sort((a, b) => a.startTime.localeCompare(b.startTime))),
+    [days, drawn]
   );
 
   const openAttendance = (occ: SessionOccurrence) => {
@@ -290,6 +301,8 @@ export default function Board() {
   // who a new session belongs to: the group, else the filtered athlete (personal session)
   const defaultTarget = targetGroupId ? `g:${targetGroupId}` : athleteId ? `a:${athleteId}` : "";
   const filteredAthlete = athletes.find((a) => a.id === athleteId);
+  // feedback on a group session is about the filtered athlete when there is one
+  const feedbackAthlete = athleteId ? { id: athleteId, name: filteredAthlete?.name ?? "" } : undefined;
 
   const sports = useMemo(() => [...new Set(groups.map((g) => g.sport).filter(Boolean))].sort(), [groups]);
   // active filters as removable chips next to the filter button
@@ -605,6 +618,9 @@ export default function Board() {
           </button>
           {moreOpen && (
             <div className="bd-menu" role="menu">
+              <button role="menuitem" onClick={() => (setMoreOpen(false), setCopyPrevOpen(true))}>
+                <History size={14} /> {t("wp.title")}
+              </button>
               {groupId && (
                 <button role="menuitem" onClick={() => (setMoreOpen(false), setCopyOpen(true))}>
                   <Copy size={14} /> {t("wt.copyTitle")}
@@ -691,10 +707,13 @@ export default function Board() {
                     if (dragRef.current?.occ.timeOfDay) cardDrag.dropOnDay(e, d);
                   }}
                 >
-                  {untimedByDay[di].map((occ) => (
+                  {untimedByDay[di].map((occ) =>
+                    isGhost(occ) ? (
+                      <GhostItem key={occ.id} g={occ} onOpen={setSelected} className="bd-untimed" />
+                    ) : (
                     <button
                       key={occ.id}
-                      className={`bd-untimed bd-ev-${occ.status}${occ.done ? " done" : ""}`}
+                      className={`bd-untimed bd-ev-${occ.status}${occ.done ? " done" : ""} ${feedbackTone(occ, feedbackAthlete)}`}
                       draggable={occ.status !== "cancelled"}
                       onDragStart={(e) => {
                         dragRef.current = { occ, grabY: 0 };
@@ -710,10 +729,16 @@ export default function Board() {
                       title={`${whenText(occ, t)} · ${occ.title || workoutLabel(occ.plannedTraining, partLabel) || occ.groupName}`}
                     >
                       <BlockActions occ={occ} onDuplicated={duplicated} onChange={blockChanged} />
-                      <b>{whenText(occ, t)}</b>
+                      <b>
+                        <SportMark occ={occ} athleteView={!!athleteId} />
+                        {whenText(occ, t)}
+                      </b>
                       <span>{occ.title || (occ.plannedTraining ? workoutLabel(occ.plannedTraining, partLabel) || t("board.untitled") : emptyText(occ, t))}</span>
+                      <PostponedTag occ={occ} />
+                      <FeedbackChip occ={occ} athlete={feedbackAthlete} onOpen={setFeedbackFor} />
                     </button>
-                  ))}
+                    )
+                  )}
                   {skeleton
                     .filter((k) => k.date === toDateInput(d))
                     .map((k) => (
@@ -780,6 +805,23 @@ export default function Board() {
                 const top = ((s.getHours() * 60 + s.getMinutes()) / 60 - fromHour) * ROW_H;
                 const height = Math.max(26, ((e.getTime() - s.getTime()) / 3_600_000) * ROW_H - 2);
                 const color = occ.groupColor || DEFAULT_GROUP_COLOR;
+                if (isGhost(occ))
+                  return (
+                    <button
+                      key={occ.id}
+                      type="button"
+                      className={`bd-ev bd-pp-ghost ${lanes >= 3 ? "bd-ev-tight" : height < 40 ? "bd-ev-short" : ""}`}
+                      style={{ top, height, insetInlineStart: `${(lane / lanes) * 100}%`, width: `calc(${100 / lanes}% - 2px)`, ["--bd-c" as string]: color }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected(occ.ghostOf);
+                      }}
+                      title={t("pp.ghostHint")}
+                    >
+                      <span className="bd-ev-name bd-pp-ghost-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
+                      <span className="bd-pp-ghost-to">{ghostText(occ, t)}</span>
+                    </button>
+                  );
                 return (
                   <div
                     key={occ.id}
@@ -798,7 +840,7 @@ export default function Board() {
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") setSelected(occ);
                     }}
-                    className={`bd-ev bd-ev-${occ.status} ${occ.personal ? "bd-ev-personal" : ""} ${occ.done ? "done" : ""} ${lanes >= 3 ? "bd-ev-tight" : ""}`}
+                    className={`bd-ev bd-ev-${occ.status} ${occ.personal ? "bd-ev-personal" : ""} ${occ.done ? "done" : ""} ${lanes >= 3 ? "bd-ev-tight" : height < 40 ? "bd-ev-short" : ""} ${feedbackTone(occ, feedbackAthlete)}`}
                     style={{
                       top,
                       height,
@@ -810,20 +852,20 @@ export default function Board() {
                     title={`${occ.groupName} ${fmtTime(occ.startTime)}–${fmtTime(occ.endTime)}`}
                   >
                     <BlockActions occ={occ} onDuplicated={duplicated} onChange={blockChanged} />
+                    <FeedbackChip occ={occ} athlete={feedbackAthlete} onOpen={setFeedbackFor} />
                     <span className="bd-ev-time">
                       <i className="bd-dot" />
                       <bdi dir="ltr">
                         {fmtTime(occ.startTime)}–{fmtTime(occ.endTime)}
                       </bdi>
+                      <SportMark occ={occ} athleteView={!!athleteId} />
                     </span>
                     <span className="bd-ev-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
-                    {!!occ.athleteFeedback?.length && (
-                      <span className="bd-tag bd-tag-accent">{`RPE ${(occ.athleteFeedback.reduce((n, f) => n + f.rpe, 0) / occ.athleteFeedback.length).toFixed(1)} · ${occ.athleteFeedback.length}`}</span>
-                    )}
-                    {occ.report && (
+                    {/* the feedback chip already says it, unless it is about the filtered athlete */}
+                    {occ.report?.status && (athleteId || !canFeedback(occ)) && (
                       <span className="bd-tag bd-tag-accent">{t(`board.exec.${occ.report.status}`)}</span>
                     )}
-                    {occ.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
+                    {occ.postponedFrom ? <PostponedTag occ={occ} /> : occ.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
                     {occ.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}
                     {occ.personal && <span className="bd-tag">{t("board.personalSession")}</span>}
                     {occ.status === "extra" && !occ.personal && <span className="bd-tag">{t("board.extra")}</span>}
@@ -842,6 +884,9 @@ export default function Board() {
                       ) : (
                         <span className="bd-ev-plan bd-ev-empty">{emptyText(occ, t)}</span>
                       ))}
+                    {!athleteId && athletesRpe(occ) && (
+                      <span className="bd-tag bd-tag-accent">{`${t("fb.athletesRpe")} ${athletesRpe(occ)!.avg} · ${athletesRpe(occ)!.count}`}</span>
+                    )}
                     {!athleteId &&
                       occ.status !== "cancelled" &&
                       (occ.adaptations ?? []).slice(0, 2).map((a) => (
@@ -865,6 +910,7 @@ export default function Board() {
         <DayCards
           days={days}
           sessions={sessions}
+          ghosts={ghosts}
           skeleton={skeleton}
           events={visibleEvents}
           goals={visibleGoals}
@@ -879,6 +925,8 @@ export default function Board() {
           onOpenGoal={(g) => setGoalDlg({ goal: g, date: g.date })}
           onOpenPlan={() => navigate("/training-plans/calendar")}
           drag={cardDrag}
+          feedbackAthlete={feedbackAthlete}
+          onFeedback={setFeedbackFor}
           groups={groups}
         />
         {loading && <div className="bd-overlay-msg"><Spinner inline size={18} label={t("common.loading")} /></div>}
@@ -893,7 +941,7 @@ export default function Board() {
           onClose={() => setSelected(null)}
           onChanged={changed}
           onOpenAttendance={openAttendance}
-          onOpenEditor={(training, save) => setEditorFor({ training, save })}
+          onOpenEditor={openEditor}
           trainings={trainings}
           athletes={athletes}
           onSavePlan={savePlan}
@@ -903,6 +951,19 @@ export default function Board() {
           onReload={load}
           onGroupChanged={() => getGroups().then(setGroups).catch(() => setFailed(true))}
           sessions={sessions}
+          feedbackAthlete={feedbackAthlete}
+        />
+      )}
+      {feedbackFor && (
+        <FeedbackDialog
+          occ={feedbackFor}
+          athlete={feedbackAthlete}
+          onClose={() => setFeedbackFor(null)}
+          onOpenEditor={openEditor}
+          onSaved={(stay) => {
+            if (!stay) setFeedbackFor(null);
+            load();
+          }}
         />
       )}
       {toast && (
@@ -956,6 +1017,24 @@ export default function Board() {
           groups={groups}
           athletes={athletes}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+      {copyPrevOpen && (
+        <CopyPreviousDialog
+          owner={
+            groupId
+              ? { groupId, name: groups.find((g) => g.id === groupId)?.name ?? "" }
+              : athleteId
+                ? { athleteId, name: athletes.find((a) => a.id === athleteId)?.name ?? "" }
+                : { name: t("wp.allGroups") }
+          }
+          weekStart={weekStart}
+          onClose={() => setCopyPrevOpen(false)}
+          onDone={(r) => {
+            setCopyPrevOpen(false);
+            setToast({ text: t("wp.done").replace("{n}", String(r.written + (r.created ?? 0))) });
+            load();
+          }}
         />
       )}
       {copyOpen && groupId && groups.find((g) => g.id === groupId) && (
@@ -1030,7 +1109,8 @@ export default function Board() {
       {editorFor && (
         <TrainingPopup
           training={editorFor.training}
-          mode="calendarSchedule"
+          mode={editorFor.performed ? "performed" : "calendarSchedule"}
+          banner={editorFor.performed ? t("fb.doneBanner") : undefined}
           onSave={() => {}}
           onClose={() => setEditorFor(null)}
           onSaveOneTime={async (tr) => {

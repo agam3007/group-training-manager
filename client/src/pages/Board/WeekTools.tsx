@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Copy, Pencil, X } from "lucide-react";
+import { Copy, History, Pencil, X } from "lucide-react";
 import type { CopyResult, Group, WeekTemplate } from "@/shared/types";
-import { applyTemplate, copyWeek, deleteTemplate, getTemplates, getWeekNote, saveTemplate, setWeekNote } from "@/api/weekTools";
+import { applyTemplate, copyPreviousWeek, copyWeek, deleteTemplate, getTemplates, getWeekNote, saveTemplate, setWeekNote } from "@/api/weekTools";
 import { useLang } from "@/i18n/LanguageContext";
-import { toDateInput } from "./boardUtils";
+import { addDays, toDateInput } from "./boardUtils";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -241,6 +241,122 @@ export function CopyWeekDialog({ group, groups, weekStart, onClose, onDone }: { 
             </button>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+const shortRange = (start: Date) => {
+  const end = addDays(start, 6);
+  return `${start.getDate()}.${start.getMonth() + 1} – ${end.getDate()}.${end.getMonth() + 1}`;
+};
+
+/**
+ * "Copy from last week": the week before into the week on the board, for the group in view, the athlete in view
+ * (their personal sessions) or every group. Shows what will happen first (a dry run), then copies.
+ */
+export function CopyPreviousDialog({
+  owner,
+  weekStart,
+  onClose,
+  onDone,
+}: {
+  owner: { groupId?: string; athleteId?: string; name: string };
+  weekStart: Date;
+  onClose: () => void;
+  onDone: (r: CopyResult) => void;
+}) {
+  const { t } = useLang();
+  const week = toDateInput(weekStart);
+  const [overwrite, setOverwrite] = useState(false);
+  // the workouts themselves, or only which sessions there are, when, and their sport
+  const [mode, setMode] = useState<"workouts" | "structure">("workouts");
+  const structure = mode === "structure";
+  const [preview, setPreview] = useState<CopyResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const req = { groupId: owner.groupId, athleteId: owner.athleteId, weekStart: week, overwrite: !structure && overwrite, mode };
+
+  useEffect(() => {
+    let live = true;
+    setPreview(null);
+    setError(false);
+    copyPreviousWeek({ ...req, dryRun: true })
+      .then((r) => live && setPreview(r))
+      .catch(() => live && setError(true));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner.groupId, owner.athleteId, week, overwrite, mode]);
+
+  const run = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      onDone(await copyPreviousWeek(req));
+    } catch {
+      setError(true);
+      setBusy(false);
+    }
+  };
+
+  const n = (k: string, v: number) => t(k).replace("{n}", String(v));
+  const nothingThere = preview && !preview.source;
+  const nothingToDo = preview && !preview.written && !preview.created;
+
+  return (
+    <div className="bd-overlay" onMouseDown={onClose}>
+      <div className="bd-dialog bd-copy" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="bd-dlg-head">
+          <History size={20} className="bd-dlg-icon" />
+          <div className="bd-dlg-title">
+            {t("wp.title")} · {owner.name}
+          </div>
+          <button className="bd-icon-btn" onClick={onClose} aria-label={t("board.close")}>
+            <X size={16} />
+          </button>
+        </div>
+        <p className="bd-pub-line">
+          {t("wp.from")} <bdi dir="ltr">{shortRange(addDays(weekStart, -7))}</bdi> {t("wp.to")} (<bdi dir="ltr">{shortRange(weekStart)}</bdi>)
+        </p>
+
+        <div className="bd-wp-modes" role="radiogroup" aria-label={t("wp.modeLabel")}>
+          {(["workouts", "structure"] as const).map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>
+              <b>{t(`wp.mode.${m}`)}</b>
+              <small>{t(`wp.mode.${m}.hint`)}</small>
+            </button>
+          ))}
+        </div>
+
+        {!preview && !error && <p className="bd-pub-line bd-pub-note">{t("wp.checking")}</p>}
+        {nothingThere && <div className="bd-banner bd-banner-info">{t(structure && preview?.regular ? "wp.emptyStructure" : "wp.empty")}</div>}
+        {preview && !nothingThere && (
+          <ul className="bd-wp-list">
+            {!!preview.written && <li>{n("wp.written", preview.written)}</li>}
+            {!!preview.created && <li>{n(structure ? "wp.createdEmpty" : "wp.created", preview.created)}</li>}
+            {!!preview.already && <li className="bd-muted">{n("wp.already", preview.already)}</li>}
+            {!!preview.regular && <li className="bd-muted">{n("wp.regular", preview.regular)}</li>}
+            {!!preview.skippedExisting && <li className="bd-muted">{n("wp.skipped", preview.skippedExisting)}</li>}
+            {!!preview.unmatched && <li className="bd-muted">{n("wp.unmatched", preview.unmatched)}</li>}
+          </ul>
+        )}
+        {!structure && (
+          <label className="bd-check">
+            <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} /> {t("wp.overwrite")}
+          </label>
+        )}
+        <p className="bd-pub-line bd-pub-note">{t(structure ? "wp.whatStructure" : "wp.what")}</p>
+        {error && <div className="bd-banner bd-banner-bad">{t("pub.failed")}</div>}
+        <div className="bd-dlg-actions">
+          <button className="bd-btn" onClick={onClose}>
+            {t("board.close")}
+          </button>
+          <button className="bd-btn bd-btn-primary" disabled={busy || !preview || !!nothingToDo} onClick={run}>
+            {t("wp.copy")}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -42,6 +42,8 @@ export interface EnduranceSet {
   tags?: string[];
   movement?: string;
   notes?: string;
+  /** efforts inside this step's time ("20 min 50% FTP + 2 * 1 min climax" → "2 * 1 min climax"): part of it, not added */
+  inserts?: string;
   
   _hasBreakdownLine?: boolean; // 🎯 מומלץ להוסיף: משמש את הפארסר מאחורי הקלעים לשבירת שורות
 
@@ -49,6 +51,31 @@ export interface EnduranceSet {
   part?: StepPart;
   /** the amounts before the part was scaled (see StepPart.scale), so another % starts from the original */
   orig?: { distance?: number; duration?: number; reps?: number; repsMax?: number; sets?: number };
+
+  /**
+   * Gym: the step is one exercise of the exercise table. `sets` × `reps` (mode "reps", `repsMax` = top of a range)
+   * or `sets` × `duration` minutes (mode "time"); `rest` = seconds after each set.
+   */
+  exercise?: ExerciseRef;
+  /** gym: the load of each set */
+  load?: ExerciseLoad;
+  /** gym: steps with the same id are a superset, done back to back (rest after the last one) */
+  superset?: string;
+  /** gym: one leg / one arm at a time (SL RDL, single-arm row); the reps are per side */
+  single?: "leg" | "arm";
+}
+
+/** An exercise of the catalog (id = the catalog's id) or one the coach wrote (no id: no muscles known). */
+export interface ExerciseRef {
+  id?: string;
+  name: string;
+}
+
+/** kg, % of one-rep max, RPE (1–10), reps in reserve, or body weight (no number, or extra kg) */
+export type LoadUnit = "kg" | "pct1rm" | "rpe" | "rir" | "bw";
+export interface ExerciseLoad {
+  unit: LoadUnit;
+  value?: number;
 }
 
 /** A named part of a workout. Steps of one part share it; a workout with no parts is split by its section headers instead. */

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getNote, setNote, copyWeek, listTemplates, saveTemplate, applyTemplate, deleteTemplate, listEvents, saveEvent, deleteEvent } from "../services/weekToolsService";
+import { getNote, setNote, copyWeek, copyPreviousWeek, listTemplates, saveTemplate, applyTemplate, deleteTemplate, listEvents, saveEvent, deleteEvent } from "../services/weekToolsService";
 import { parseWeekStart } from "../services/publicationService";
 import { getDoc } from "../db";
 import { logger } from "../utils/logger";
@@ -36,6 +36,28 @@ router.post("/copy", async (req, res) => {
     ws
   );
   logger.info(`Week copied: group ${b.groupId} ${b.weekStart} -> ${JSON.stringify(result)}`);
+  res.json(result);
+});
+
+// ---- copy the week before into this one (a group, an athlete's personal sessions, or every group) ----
+router.post("/copy-previous", async (req, res) => {
+  const b = req.body ?? {};
+  const ws = parseWeekStart(b.weekStart);
+  if (!ws) return bad(res, "weekStart is required");
+  if (b.groupId && !(await getDoc("groups", String(b.groupId)))) return bad(res, "unknown groupId");
+  if (b.athleteId && !(await getDoc("athletes", String(b.athleteId)))) return bad(res, "unknown athleteId");
+  const result = await copyPreviousWeek(
+    {
+      groupId: b.groupId ? String(b.groupId) : undefined,
+      athleteId: !b.groupId && b.athleteId ? String(b.athleteId) : undefined,
+      weekStart: String(b.weekStart),
+      overwrite: !!b.overwrite,
+      mode: b.mode === "structure" ? "structure" : "workouts",
+      dryRun: !!b.dryRun,
+    },
+    ws
+  );
+  if (!b.dryRun) logger.info(`Previous week copied into ${b.weekStart}${b.mode === "structure" ? " (structure only)" : ""} (${b.groupId ? `group ${b.groupId}` : b.athleteId ? `athlete ${b.athleteId}` : "all groups"}): ${JSON.stringify(result)}`);
   res.json(result);
 });
 

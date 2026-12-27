@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Strength Builder — Blue Fitness</title>
+<!--
+  Body map polygons: react-body-highlighter (https://github.com/giavinh79/react-body-highlighter)
+  MIT License, Copyright (c) 2020 GV79. Exercise names / muscles in the style of free-exercise-db (Unlicense).
+-->
+<style>
+  /* same tokens + components as workout-editor.html (tp-*) */
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-subtle:#E0F2FE;--surface-hover:#F1F5F9;--border:#CBD5E1;--overlay:rgba(15,23,42,.4);--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-hover:#1D4ED8;--accent-dim:rgba(37,99,235,.08);--accent-text:#FFF;--success:#16A34A;--danger:#DC2626;--warn:#F59E0B;--shadow-lg:0 8px 32px rgba(15,23,42,.08);
+    --m0:#D5DBE1;--m1:#BFDBFE;--m2:#60A5FA;--m3:#2563EB;--m4:#1E3A8A;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--overlay);color:var(--text);min-height:100vh;}
+  button,input,textarea,select{font:inherit;}
+
+  .demo-bar{padding:10px 32px;background:var(--surface);border-bottom:1px solid var(--border);font-size:11px;color:var(--text-muted);font-weight:700;line-height:1.6;}
+  .stage{display:flex;justify-content:center;padding:28px 24px;}
+
+  .tp{width:min(100%,1120px);background:var(--surface);border-radius:18px;box-shadow:var(--shadow-lg);padding:20px 22px;}
+  .tp-head{display:flex;align-items:flex-end;gap:10px;margin-bottom:14px;}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;color:var(--text-muted);}
+  .input{padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:700;}
+  .input:focus{outline:none;border-color:var(--accent);}
+  .tp-title{flex:1;}
+  .tp-title .input{font-size:15px;font-weight:800;}
+  .x{border:none;background:transparent;color:var(--text-faint);font-size:18px;cursor:pointer;padding:6px 8px;border-radius:8px;align-self:flex-start;}
+
+  .tp-body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;}
+
+  .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .row .end{margin-inline-start:auto;}
+  .sport{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:11px;}
+  .sport button{border:none;background:transparent;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .sport button.on{background:var(--accent);color:#FFF;}
+  .seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:11px;}
+  .seg button{border:none;background:transparent;border-radius:8px;padding:4px 10px;font-size:11.5px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .seg button.on{background:var(--accent-dim);color:var(--accent);}
+
+  .link{border:none;background:transparent;padding:0;color:var(--accent);font-size:11.5px;font-weight:800;cursor:pointer;}
+  .mini{padding:6px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12px;font-weight:800;cursor:pointer;}
+  .mini.accent{color:var(--accent);border-color:var(--accent);background:var(--accent-dim);}
+  .links{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap;}
+
+  /* ===== exercise table (sb-) ===== */
+  .sb-table{margin-top:10px;border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+  .sb-th,.sb-tr{display:grid;grid-template-columns:34px minmax(0,1fr) 54px 92px 150px 62px 30px;gap:8px;align-items:center;padding:7px 10px;}
+  .sb-th{background:var(--surface-hover);font-size:10.5px;font-weight:800;color:var(--text-faint);}
+  .sb-tr{border-top:1px solid var(--surface-hover);font-size:12.5px;position:relative;}
+  .sb-tr:hover{background:#FAFCFF;}
+  .sb-tr.in-ss{background:#F8FBFF;}
+  .sb-tr.in-ss::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:3px;background:var(--accent);}
+  .sb-tr.ss-first{border-top:1px solid var(--border);}
+  .sb-key{font-weight:900;color:var(--accent);font-size:12px;text-align:center;}
+  .sb-name{display:flex;flex-direction:column;gap:3px;min-width:0;}
+  .sb-name b{direction:ltr;text-align:start;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext;}
+  .sb-tags{display:flex;gap:4px;flex-wrap:wrap;}
+  .tag{font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:var(--surface-hover);color:var(--text-muted);}
+  .tag.p{background:var(--surface-subtle);color:var(--accent-hover);}
+  .tag.mine{background:#FEF3C7;color:#92400E;}
+  .sb-note{font-size:11px;color:var(--text-faint);font-weight:700;border:none;background:transparent;padding:0;width:100%;}
+  .sb-note:focus{outline:none;color:var(--text);}
+  .num{width:100%;padding:6px 6px;border:1px solid var(--border);border-radius:8px;text-align:center;font-weight:800;font-size:12.5px;background:var(--surface);direction:ltr;}
+  .num:focus{outline:none;border-color:var(--accent);}
+  .pair{display:flex;align-items:center;gap:3px;}
+  .pair .num{flex:1;min-width:0;}
+  .unit{border:1px solid var(--border);border-radius:8px;padding:6px 4px;font-size:11px;font-weight:800;color:var(--text-muted);background:var(--surface);cursor:pointer;}
+  .tgl{border:1px solid var(--border);border-radius:8px;padding:5px 5px;font-size:10px;font-weight:800;color:var(--text-muted);background:var(--surface-hover);cursor:pointer;white-space:nowrap;}
+  .rowmenu{border:none;background:transparent;color:var(--text-faint);cursor:pointer;font-size:15px;border-radius:6px;padding:2px 4px;}
+  .rowmenu:hover{background:var(--surface-hover);color:var(--text);}
+  .menu{position:absolute;inset-inline-end:8px;top:34px;z-index:5;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:4px;min-width:170px;}
+  .menu button{display:block;width:100%;text-align:start;border:none;background:transparent;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;color:var(--text);}
+  .menu button:hover{background:var(--surface-hover);}
+  .menu button.danger{color:var(--danger);}
+  .sb-add{display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid var(--border);background:var(--surface);}
+  .sb-add button{border:1px dashed var(--accent);background:var(--accent-dim);color:var(--accent);font-weight:800;font-size:12.5px;border-radius:10px;padding:7px 14px;cursor:pointer;}
+  .sb-add small{color:var(--text-faint);font-size:11px;font-weight:700;}
+  .sb-empty{padding:26px;text-align:center;color:var(--text-faint);font-size:12.5px;font-weight:700;}
+
+  /* side */
+  .sum{display:flex;gap:8px;padding:9px 12px;border-radius:12px;background:var(--surface-hover);font-size:12px;font-weight:700;color:var(--text-muted);flex-wrap:wrap;}
+  .sum b{color:var(--text);}
+  .box{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;position:relative;}
+  .box-head{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:800;margin-bottom:6px;}
+  .box-head small{font-size:11px;color:var(--text-faint);font-weight:800;}
+
+  /* ===== body map (mm-) ===== */
+  .mm{display:flex;justify-content:center;gap:10px;}
+  .mm figure{display:flex;flex-direction:column;align-items:center;gap:2px;}
+  .mm figcaption{font-size:10px;font-weight:800;color:var(--text-faint);}
+  .mm svg{height:250px;width:auto;overflow:visible;}
+  .mm polygon{fill:var(--m0);stroke:#FFF;stroke-width:6;transition:fill .35s ease, opacity .2s;cursor:pointer;}
+  .mm polygon.off{cursor:default;fill:#E8ECEF;}
+  .mm polygon:not(.off):hover{stroke:var(--text);stroke-width:8;}
+  .mm.focus polygon{opacity:.35;}
+  .mm.focus polygon.hit{opacity:1;stroke:var(--warn);stroke-width:10;}
+  .mm polygon.pulse{animation:pulse .45s ease-in-out 3;}
+  @keyframes pulse{50%{fill:var(--warn);}}
+  .legend{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:6px;font-size:10px;font-weight:800;color:var(--text-faint);}
+  .legend i{display:inline-block;width:16px;height:8px;border-radius:3px;}
+  .tip{position:fixed;z-index:50;pointer-events:none;background:var(--text);color:#FFF;font-size:11px;font-weight:700;padding:7px 9px;border-radius:9px;line-height:1.55;max-width:240px;display:none;}
+  .tip b{font-weight:900;}
+  .tip span{direction:ltr;unicode-bidi:plaintext;}
+
+  .mlist{margin-top:10px;display:flex;flex-direction:column;gap:5px;}
+  .mrow{display:grid;grid-template-columns:78px 1fr 44px;gap:8px;align-items:center;font-size:11px;font-weight:800;color:var(--text-muted);cursor:pointer;border-radius:6px;}
+  .mrow:hover{color:var(--text);}
+  .mrow .bar{height:7px;background:var(--surface-hover);border-radius:6px;overflow:hidden;display:flex;}
+  .mrow .bar i{display:block;height:100%;}
+  .mrow small{text-align:end;color:var(--text-faint);}
+
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);}
+  .btn:disabled{opacity:.45;cursor:default;}
+
+  /* ===== modal: picker + custom (pk-) ===== */
+  .ov{position:fixed;inset:0;background:var(--overlay);display:none;align-items:center;justify-content:center;z-index:20;padding:20px;}
+  .ov.open{display:flex;}
+  .pk{width:min(100%,760px);max-height:88vh;background:var(--surface);border-radius:16px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;overflow:hidden;}
+  .pk-head{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;}
+  .pk-head h3{font-size:14px;font-weight:900;flex:1;}
+  .pk-search{margin:0 16px;direction:ltr;text-align:left;}
+  .pk-filters{padding:10px 16px 6px;display:flex;flex-direction:column;gap:6px;}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+  .chips > small{font-size:10.5px;font-weight:800;color:var(--text-faint);width:44px;}
+  .chip{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:9px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;}
+  .chip.on{background:var(--accent-dim);color:var(--accent);border-color:var(--accent);}
+  .chip.p{background:var(--accent);color:#FFF;border-color:var(--accent);}
+  .chip.s{background:var(--m1);color:var(--accent-hover);border-color:var(--m2);}
+  .pk-list{overflow:auto;border-top:1px solid var(--surface-hover);flex:1;min-height:200px;}
+  .pk-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--surface-hover);}
+  .pk-item:hover{background:#FAFCFF;}
+  .pk-item b{direction:ltr;unicode-bidi:plaintext;font-size:12.5px;font-weight:800;display:block;text-align:start;}
+  .pk-item .meta{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;}
+  .pk-item .eq{font-size:10px;color:var(--text-faint);font-weight:800;direction:ltr;}
+  .pk-item .addb{border:1px solid var(--accent);color:var(--accent);background:var(--surface);border-radius:9px;padding:5px 12px;font-weight:800;font-size:12px;cursor:pointer;min-width:62px;}
+  .pk-item .addb.done{background:var(--success);border-color:var(--success);color:#FFF;}
+  .pk-foot{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--border);}
+  .pk-foot small{color:var(--text-faint);font-size:11px;font-weight:700;flex:1;}
+
+  .cu{width:min(100%,640px);}
+  .cu-body{display:grid;grid-template-columns:1fr 220px;gap:14px;padding:4px 16px 12px;}
+  .cu-body .field{margin-bottom:8px;}
+  .cu-body .input{width:100%;}
+  .cu .mm svg{height:210px;}
+  .cu-hint{font-size:11px;color:var(--text-muted);font-weight:700;line-height:1.5;background:var(--surface-hover);border-radius:9px;padding:7px 9px;}
+
+  .wf{position:fixed;bottom:4px;inset-inline:0;text-align:center;font-size:10px;color:#E2E8F0;}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">WIREFRAME v1 — עורך אימון לחדר כושר. כשהענף הוא 🏋️ חדר כושר, במקום טקסט חופשי יש טבלת תרגילים (אפשר לחזור ל"טקסט").
+  מאגר: ~800 תרגילים מ-free-exercise-db, באנגלית בינתיים. נסו: "+ הוסף תרגיל", "תרגיל משלי", מעבר עכבר על שורה או על שריר, לחיצה על שריר במפה, ⋮ ← סופרסט.</div>
+
+<div class="stage">
+  <div class="tp">
+    <div class="tp-head">
+      <label class="field tp-title">שם<input class="input" value="כוח יבשה — רגליים ומשיכה" placeholder="שם האימון או הבלוק"></label>
+      <button class="x" title="סגירה">✕</button>
+    </div>
+
+    <div class="tp-body">
+      <!-- main -->
+      <div>
+        <div class="row">
+          <div class="sport"><button>🏊</button><button>🚴</button><button>🏃</button><button class="on">🏋️ חדר כושר</button></div>
+          <div class="seg end" title="איך בונים את האימון"><button class="on">תרגילים</button><button>טקסט</button></div>
+        </div>
+
+        <div class="sb-table">
+          <div class="sb-th"><span></span><span>תרגיל</span><span>סטים</span><span>חזרות / זמן</span><span>עומס</span><span>מנוחה</span><span></span></div>
+          <div id="rows"></div>
+          <div class="sb-add">
+            <button id="addBtn">+ הוסף תרגיל</button>
+            <small>או לחצו על שריר במפה כדי לראות תרגילים שלו</small>
+          </div>
+        </div>
+
+        <div class="links">
+          <button class="mini accent">+ הוסף בלוק</button>
+          <button class="mini">שמור כבלוק</button>
+        </div>
+      </div>
+
+      <!-- side -->
+      <div>
+        <div class="sum" id="sum"></div>
+
+        <div class="box">
+          <div class="box-head">שרירים שעובדים <small>סטים לשריר</small></div>
+          <div class="mm" id="map"></div>
+          <div class="legend">0 <i style="background:var(--m0)"></i><i style="background:var(--m1)"></i><i style="background:var(--m2)"></i><i style="background:var(--m3)"></i><i style="background:var(--m4)"></i> 10+</div>
+          <div class="mlist" id="mlist"></div>
+        </div>
+
+        <div class="box">
+          <div class="box-head">תכנון למאמן <small>0/4</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary">שמור אימון לספרייה</button>
+      <button class="btn">שמור כבלוק</button>
+      <button class="btn">ביטול</button>
+    </div>
+  </div>
+</div>
+
+<!-- exercise picker -->
+<div class="ov" id="pickOv">
+  <div class="pk">
+    <div class="pk-head"><h3>הוספת תרגיל</h3><button class="x" data-close>✕</button></div>
+    <input class="input pk-search" id="q" placeholder="Search: squat, row, plank…">
+    <div class="pk-filters">
+      <div class="chips" id="fMuscle"><small>שריר</small></div>
+      <div class="chips" id="fEquip"><small>ציוד</small></div>
+    </div>
+    <div class="pk-list" id="pkList"></div>
+    <div class="pk-foot">
+      <small id="pkCount"></small>
+      <button class="mini" id="customBtn">+ תרגיל משלי</button>
+      <button class="btn primary" data-close>סיום</button>
+    </div>
+  </div>
+</div>
+
+<!-- custom exercise -->
+<div class="ov" id="cuOv">
+  <div class="pk cu">
+    <div class="pk-head"><h3>תרגיל משלי</h3><button class="x" data-close>✕</button></div>
+    <div class="cu-body">
+      <div>
+        <label class="field">שם התרגיל<input class="input" id="cuName" dir="auto" placeholder="Sled push / דחיפת מזחלת"></label>
+        <label class="field">ציוד<select class="input" id="cuEquip"></select></label>
+        <label class="field">מדדים כברירת מחדל
+          <select class="input" id="cuMode"><option value="reps">חזרות</option><option value="time">זמן</option></select></label>
+        <div class="field">שרירים</div>
+        <div class="chips" id="cuChips"></div>
+        <div class="cu-hint" style="margin-top:8px">לחיצה על שריר (בשמות או במפה): פעם אחת = <b>עיקרי</b>, פעם שנייה = <b>משני</b>, פעם שלישית = מבטלת.</div>
+      </div>
+      <div><div class="mm" id="cuMap"></div></div>
+    </div>
+    <div class="pk-foot">
+      <small>נשמר בספריית התרגילים של הארגון, ומסומן "שלי".</small>
+      <button class="btn" data-close>ביטול</button>
+      <button class="btn primary" id="cuSave" disabled>שמור והוסף לאימון</button>
+    </div>
+  </div>
+</div>
+
+<div class="tip" id="tip"></div>
+<div class="wf">WIREFRAME v1 — BLUE FITNESS · Strength Builder</div>
+
+<script>
+/* ---------- body map (react-body-highlighter, MIT) ---------- */
+const FRONT = [
+  ['chest',['518 416 510 551 580 580 678 555 706 473 620 416','298 465 314 555 408 580 482 551 478 420 376 420']],
+  ['obliques',['686 633 673 571 588 596 600 641 604 833 657 788 665 698','339 784 331 718 310 633 322 571 408 592 392 633 392 837']],
+  ['abs',['563 592 580 641 584 780 584 927 563 984 551 1041 514 1078 510 845 506 673 510 571','437 588 486 571 490 673 486 845 482 1073 445 1037 408 914 408 784 412 645']],
+  ['biceps',['167 682 180 714 229 661 290 539 278 494 204 559','714 494 702 547 763 661 816 718 829 690 788 555']],
+  ['triceps',['694 555 694 616 759 727 776 702 755 673','224 694 298 555 298 608 229 731']],
+  ['neck',['555 237 506 335 506 392 616 400 706 449 694 367 633 351 584 306','290 449 302 371 363 351 412 302 445 245 490 339 486 392 380 396']],
+  ['front-deltoids',['784 531 796 478 792 412 759 380 710 363 722 429 714 473','282 473 212 531 200 478 204 408 245 371 286 371 269 433']],
+  ['head',['424 29 400 118 420 196 461 233 498 253 547 224 576 192 592 102 571 24 498 0']],
+  ['abductors',['527 1102 543 1249 600 1102 620 1000 649 943 600 927 567 1045','478 1106 449 1253 420 1159 404 1131 396 1073 380 1024 347 939 396 922 416 992 437 1053']],
+  ['quadriceps',['347 988 371 1082 371 1278 343 1371 310 1327 294 1200 282 1114 294 1008 322 947','633 1057 645 1000 669 947 702 1012 710 1118 682 1331 653 1376 624 1286 620 1114','388 1294 384 1122 412 1184 445 1294 429 1351 400 1461 363 1465 355 1400','596 1457 555 1290 608 1139 612 1302 641 1396 629 1465','327 1384 265 1457 257 1367 257 1273 269 1143 294 1335','718 1131 739 1241 739 1404 727 1457 665 1384 702 1335']],
+  ['knees',['339 1400 347 1433 355 1473 363 1510 351 1567 298 1567 273 1527 273 1473 302 1441','657 1400 722 1478 722 1522 698 1571 649 1567 629 1510']],
+  ['calves',['714 1604 735 1535 767 1612 796 1678 784 1878 796 1955 747 1955','249 1947 278 1649 282 1604 261 1543 249 1576 224 1616 208 1678 220 1882 208 1955','727 1951 698 1592 653 1584 641 1624 641 1653 657 1771','355 1584 359 1624 359 1669 351 1722 351 1767 322 1820 306 1873 269 1947 273 1878 282 1804 286 1755 290 1698 298 1641 302 1588']],
+  ['forearm',['61 886 102 751 147 702 163 743 192 735 45 976 0 1000','845 698 833 735 800 731 951 984 1000 1004 935 894 898 763','776 722 776 776 804 841 853 898 922 1012 947 996','69 1012 135 906 188 841 216 771 212 718 49 988']],
+];
+const BACK = [
+  ['head',['506 0 460 9 409 55 404 128 451 200 557 200 591 136 596 47 557 13']],
+  ['trapezius',['447 217 477 217 472 383 477 647 383 532 353 409 311 366 391 332 438 272','523 217 557 217 566 272 609 328 689 366 647 404 617 532 523 647 532 383']],
+  ['back-deltoids',['294 370 230 391 174 443 183 536 243 494 272 464','711 370 783 396 826 447 817 536 749 489 723 451']],
+  ['upper-back',['311 387 281 489 285 553 340 753 472 711 472 664 366 540 336 413','689 387 719 494 715 562 660 753 528 711 528 664 634 545 664 417']],
+  ['triceps',['268 498 179 557 145 723 166 817 217 638 268 557','736 502 821 557 860 732 834 821 779 630 732 557','268 583 268 685 230 753 191 774 226 655','728 583 770 647 804 774 766 753 728 689']],
+  ['lower-back',['477 728 345 770 353 834 494 1021 468 830','523 728 655 770 647 834 506 1021 532 838']],
+  ['forearm',['864 757 911 834 932 940 1000 1064 962 1043 881 894 843 838','136 757 89 838 68 936 0 1064 38 1043 123 885 157 830','813 796 774 779 791 847 911 1038 932 1089 945 1047','187 796 221 779 209 843 94 1030 68 1085 51 1047']],
+  ['gluteal',['447 996 302 1085 298 1187 315 1260 472 1213 494 1149','553 991 511 1145 523 1209 681 1260 698 1191 694 1085']],
+  ['adductor',['481 1230 447 1230 413 1255 451 1443 485 1357 489 1294','519 1226 557 1234 591 1260 549 1443 519 1362 511 1294']],
+  ['hamstring',['289 1221 311 1294 366 1260 353 1353 345 1502 294 1583 289 1468 277 1413 272 1315','715 1217 694 1289 638 1260 655 1366 664 1502 711 1583 715 1477 728 1421 736 1319','387 1255 443 1460 404 1668 362 1528 370 1353','617 1255 634 1362 643 1532 600 1668 562 1464']],
+  ['knees',['345 1532 311 1591 336 1664 374 1626','664 1536 630 1630 668 1664 694 1591']],
+  ['calves',['294 1604 285 1672 247 1796 238 1928 255 1970 285 1932 298 1800 319 1711 319 1668','374 1651 353 1677 332 1719 311 1804 302 1919 340 2000 387 1906 391 1689','630 1651 613 1685 617 1906 664 1996 706 1919 689 1796 668 1702','706 1604 723 1685 757 1791 766 1928 745 1966 723 1936 706 1796 681 1681']],
+  ['calves',['285 1957 302 1957 336 2017 306 2200 285 2136 268 1983','698 1957 719 1957 736 1983 719 2132 702 2196 672 2021']],
+];
+
+/* the dataset's 17 muscles → Hebrew label + regions on the map */
+const MUSCLES = {
+  'chest':['חזה',['chest']], 'shoulders':['כתפיים',['front-deltoids','back-deltoids']], 'triceps':['יד אחורית',['triceps']],
+  'biceps':['יד קדמית',['biceps']], 'forearms':['אמות',['forearm']], 'lats':['גב רחב',['upper-back']],
+  'middle back':['גב אמצעי',['upper-back']], 'traps':['טרפז',['trapezius']], 'lower back':['גב תחתון',['lower-back']],
+  'abdominals':['בטן',['abs','obliques']], 'glutes':['ישבן',['gluteal']], 'quadriceps':['ארבע ראשי',['quadriceps']],
+  'hamstrings':['המסטרינג',['hamstring']], 'calves':['תאומים',['calves']], 'adductors':['מקרבים',['adductor']],
+  'abductors':['מרחיקים',['abductors']], 'neck':['צוואר',['neck']],
+};
+const REGION_MUSCLES = {}; // region → muscles drawn on it
+for (const [m,[,rs]] of Object.entries(MUSCLES)) for (const r of rs) (REGION_MUSCLES[r] ??= []).push(m);
+const EQUIP = {'barbell':'מוט','dumbbell':'משקולות יד','body only':'משקל גוף','cable':'כבל','machine':'מכונה','kettlebells':'קטלבל','bands':'גומייה','medicine ball':'כדור כוח','exercise ball':'כדור פיזיו','other':'אחר'};
+
+/* a sample of the dataset (free-exercise-db style: name, equipment, primary, secondary) */
+let EX = [
+  ['Barbell Squat','barbell',['quadriceps'],['glutes','hamstrings','lower back']],
+  ['Barbell Deadlift','barbell',['lower back'],['glutes','hamstrings','quadriceps','traps','forearms']],
+  ['Romanian Deadlift','barbell',['hamstrings'],['glutes','lower back']],
+  ['Barbell Bench Press - Medium Grip','barbell',['chest'],['shoulders','triceps']],
+  ['Incline Dumbbell Press','dumbbell',['chest'],['shoulders','triceps']],
+  ['Pushups','body only',['chest'],['shoulders','triceps']],
+  ['Pullups','body only',['lats'],['biceps','middle back']],
+  ['Wide-Grip Lat Pulldown','cable',['lats'],['biceps','middle back']],
+  ['Bent Over Barbell Row','barbell',['middle back'],['lats','biceps','shoulders']],
+  ['Seated Cable Rows','cable',['middle back'],['lats','biceps']],
+  ['Standing Military Press','barbell',['shoulders'],['triceps']],
+  ['Side Lateral Raise','dumbbell',['shoulders'],[]],
+  ['Face Pull','cable',['shoulders'],['middle back','traps']],
+  ['Band Pull Apart','bands',['shoulders'],['middle back','traps']],
+  ['External Rotation with Band','bands',['shoulders'],[]],
+  ['Barbell Curl','barbell',['biceps'],['forearms']],
+  ['Hammer Curls','dumbbell',['biceps'],['forearms']],
+  ['Triceps Pushdown','cable',['triceps'],[]],
+  ['Dips - Triceps Version','body only',['triceps'],['chest','shoulders']],
+  ['Dumbbell Lunges','dumbbell',['quadriceps'],['glutes','hamstrings']],
+  ['Split Squats','dumbbell',['quadriceps'],['glutes','hamstrings']],
+  ['Goblet Squat','kettlebells',['quadriceps'],['glutes','calves']],
+  ['Barbell Hip Thrust','barbell',['glutes'],['hamstrings']],
+  ['Leg Press','machine',['quadriceps'],['glutes','hamstrings']],
+  ['Lying Leg Curls','machine',['hamstrings'],[]],
+  ['Standing Calf Raises','machine',['calves'],[]],
+  ['Plank','body only',['abdominals'],[],'time'],
+  ['Side Bridge','body only',['abdominals'],[],'time'],
+  ['Russian Twist','medicine ball',['abdominals'],[]],
+  ['Hanging Leg Raise','body only',['abdominals'],[]],
+  ['Superman','body only',['lower back'],['glutes']],
+  ['One-Arm Kettlebell Swings','kettlebells',['hamstrings'],['glutes','lower back','shoulders']],
+  ['Box Jump','other',['quadriceps'],['glutes','hamstrings','calves']],
+  ['Medicine Ball Slam','medicine ball',['lats'],['abdominals','shoulders']],
+  ['Barbell Shrug','barbell',['traps'],[]],
+  ['Cable Crossover','cable',['chest'],['shoulders']],
+  ['Cable Hip Adduction','cable',['adductors'],[]],
+  ['Band Hip Abduction','bands',['abductors'],['glutes']],
+].map(([name,equip,p,s,mode],i)=>({id:'ex'+i,name,equip,p,s,mode:mode||'reps'}));
+const byName = n => EX.find(e=>e.name===n);
+
+/* ---------- the workout ---------- */
+const LOADS = [['kg','ק"ג'],['%1RM','%1RM'],['RPE','RPE'],['RIR','RIR'],['BW','משקל גוף']];
+let uid = 0;
+const row = (n,sets,reps,load,unit,rest,ss,note,time) => ({id:++uid,ex:byName(n).id,sets,reps,load,unit,rest,ss:ss||null,note:note||'',time:!!time});
+let W = [
+  row('Barbell Squat',4,'6','75','%1RM',120),
+  row('Pullups',3,'8','','BW',0,'B'),
+  row('Pushups',3,'12','','BW',90,'B'),
+  row('Romanian Deadlift',3,'8-10','40','kg',90),
+  row('Standing Military Press',3,'8','7','RPE',90),
+  row('Plank',3,'0:40','','BW',45,null,'',true),
+  row('External Rotation with Band',2,'15','','BW',30,null,'גומייה ירוקה'),
+];
+
+const $ = s => document.querySelector(s);
+const exOf = r => EX.find(e=>e.id===r.ex);
+
+/* ---------- muscle load: primary set = 1, secondary set = 0.5 ---------- */
+function muscleLoad(){
+  const m = {};
+  for (const r of W){ const e = exOf(r), n = +r.sets||0;
+    for (const k of e.p) (m[k] ??= {p:0,s:0,ex:new Set()}).p += n, m[k].ex.add(e.name);
+    for (const k of e.s) (m[k] ??= {p:0,s:0,ex:new Set()}).s += n, m[k].ex.add(e.name);
+  }
+  return m;
+}
+const score = x => x ? x.p + x.s/2 : 0;
+const shade = v => v<=0?'var(--m0)':v<=3?'var(--m1)':v<=6?'var(--m2)':v<=10?'var(--m3)':'var(--m4)';
+
+/* ---------- render body map ---------- */
+function drawMap(el, opts){
+  el.innerHTML = '';
+  for (const [side,data,vb,cap] of [['front',FRONT,'0 0 1000 2000','מלפנים'],['back',BACK,'0 0 1000 2210','מאחור']]){
+    const fig = document.createElement('figure');
+    let svg = `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">`;
+    for (const [region,polys] of data){
+      const off = region==='head'||region==='knees';
+      for (const p of polys) svg += `<polygon data-r="${region}" class="${off?'off':''}" points="${p}"/>`;
+    }
+    fig.innerHTML = svg + `</svg><figcaption>${cap}</figcaption>`;
+    el.appendChild(fig);
+  }
+  el.querySelectorAll('polygon:not(.off)').forEach(pg=>{
+    pg.addEventListener('mousemove',ev=>opts.hover && opts.hover(pg.dataset.r,ev));
+    pg.addEventListener('mouseleave',()=>hideTip());
+    pg.addEventListener('click',()=>opts.click && opts.click(pg.dataset.r));
+  });
+}
+function paintMain(){
+  const m = muscleLoad();
+  document.querySelectorAll('#map polygon:not(.off)').forEach(pg=>{
+    const v = Math.max(...REGION_MUSCLES[pg.dataset.r].map(k=>score(m[k])));
+    pg.style.fill = shade(v);
+  });
+}
+function pulse(e){
+  const regions = new Set([...e.p,...e.s].flatMap(k=>MUSCLES[k][1]));
+  document.querySelectorAll('#map polygon').forEach(pg=>{
+    if (!regions.has(pg.dataset.r)) return;
+    pg.classList.remove('pulse'); void pg.getBBox(); pg.classList.add('pulse');
+  });
+}
+function focusEx(e){
+  const mm = $('#map');
+  if (!e){ mm.classList.remove('focus'); mm.querySelectorAll('.hit').forEach(x=>x.classList.remove('hit')); return; }
+  const regions = new Set([...e.p,...e.s].flatMap(k=>MUSCLES[k][1]));
+  mm.classList.add('focus');
+  mm.querySelectorAll('polygon').forEach(pg=>pg.classList.toggle('hit',regions.has(pg.dataset.r)));
+}
+
+/* tooltip */
+const tip = $('#tip');
+function showTip(html,ev){ tip.innerHTML = html; tip.style.display='block'; tip.style.left=(ev.clientX+14)+'px'; tip.style.top=(ev.clientY+12)+'px'; }
+function hideTip(){ tip.style.display='none'; }
+function mainHover(region,ev){
+  const m = muscleLoad();
+  const lines = REGION_MUSCLES[region].map(k=>{
+    const x = m[k];
+    if (!x) return `<b>${MUSCLES[k][0]}</b> — לא עובד`;
+    return `<b>${MUSCLES[k][0]}</b> — ${x.p?x.p+' סטים עיקרי':''}${x.p&&x.s?' · ':''}${x.s?x.s+' משני':''}<br><span>${[...x.ex].join(', ')}</span>`;
+  });
+  showTip(lines.join('<br>')+'<br><small style="opacity:.7">לחיצה: תרגילים לשריר הזה</small>',ev);
+}
+
+/* ---------- render table ---------- */
+function keys(){
+  // letter per row; a superset shares a letter (B1, B2)
+  const out = []; let L = 0, i = 0;
+  while (i < W.length){
+    const g = W[i].ss; let j = i+1;
+    if (g) while (j < W.length && W[j].ss === g) j++;
+    const letter = String.fromCharCode(65+L++);
+    for (let k=i;k<j;k++) out.push(j-i>1 ? letter+(k-i+1) : letter);
+    i = j;
+  }
+  return out;
+}
+function renderRows(){
+  const el = $('#rows'); const ks = keys();
+  if (!W.length){ el.innerHTML = '<div class="sb-empty">עוד אין תרגילים. "+ הוסף תרגיל" כדי להתחיל.</div>'; return afterChange(); }
+  el.innerHTML = W.map((r,i)=>{
+    const e = exOf(r), inSS = !!r.ss && (W[i-1]?.ss===r.ss || W[i+1]?.ss===r.ss);
+    const first = inSS && W[i-1]?.ss!==r.ss;
+    const tags = e.p.map(k=>`<span class="tag p">${MUSCLES[k][0]}</span>`).join('') + e.s.map(k=>`<span class="tag">${MUSCLES[k][0]}</span>`).join('') + (e.custom?'<span class="tag mine">שלי</span>':'');
+    const lastInSS = inSS && W[i+1]?.ss!==r.ss;
+    return `<div class="sb-tr ${inSS?'in-ss':''} ${first?'ss-first':''}" data-i="${i}">
+      <span class="sb-key">${ks[i]}</span>
+      <div class="sb-name"><b title="${e.name}">${e.name}</b><div class="sb-tags">${tags}</div>
+        <input class="sb-note" data-f="note" value="${r.note}" placeholder="+ הערה (טכניקה, טמפו…)"></div>
+      <input class="num" data-f="sets" value="${r.sets}">
+      <div class="pair"><input class="num" data-f="reps" value="${r.reps}" title="${r.time?'זמן (דק:שנ)':'חזרות, או טווח 8-10'}"><button class="tgl" data-act="time" title="חזרות / זמן">${r.time?'⏱':'×'}</button></div>
+      <div class="pair">${r.unit==='BW'?'':`<input class="num" data-f="load" value="${r.load}" placeholder="—">`}
+        <select class="unit" data-f="unit">${LOADS.map(([v,l])=>`<option value="${v}" ${v===r.unit?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="pair">${inSS && !lastInSS ? '<span class="tag" title="בסופרסט עוברים ישר לתרגיל הבא">ישר ⬇</span>' : `<input class="num" data-f="rest" value="${fmtRest(r.rest)}" title="מנוחה אחרי כל סט">`}</div>
+      <button class="rowmenu" data-act="menu">⋮</button>
+    </div>`;
+  }).join('');
+  afterChange();
+}
+const fmtRest = s => { s=+s||0; return s>=60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : s ? `${s}''` : '0'; };
+const parseRest = v => { v=String(v).replace(/'/g,''); if (v.includes(':')){ const [m,s]=v.split(':'); return (+m||0)*60+(+s||0);} return +v||0; };
+const parseTime = v => { v=String(v); if (v.includes(':')){ const [m,s]=v.split(':'); return (+m||0)*60+(+s||0);} return +v||0; };
+
+function afterChange(){
+  // summary: exercises, sets, time (~3 s a rep or the set's time, + rest)
+  let sets = 0, sec = 0;
+  W.forEach((r,i)=>{ const n=+r.sets||0; sets+=n;
+    const work = r.time ? parseTime(r.reps) : (parseInt(r.reps)||8)*3;
+    const ssNext = r.ss && W[i+1]?.ss===r.ss;
+    sec += n*(work + (ssNext?10:(+r.rest||0)));
+  });
+  $('#sum').innerHTML = `<span><b>${W.length}</b> תרגילים</span>·<span><b>${sets}</b> סטים</span>·<span>~<b>${Math.round(sec/60)}</b> דק'</span>`;
+  paintMain();
+  // sets per muscle
+  const m = muscleLoad();
+  const list = Object.entries(m).sort((a,b)=>score(b[1])-score(a[1]));
+  const max = Math.max(1,...list.map(([,x])=>x.p+x.s));
+  $('#mlist').innerHTML = list.map(([k,x])=>`<div class="mrow" data-m="${k}" title="עיקרי ${x.p} · משני ${x.s}">
+      <span>${MUSCLES[k][0]}</span>
+      <div class="bar"><i style="width:${x.p/max*100}%;background:var(--m3)"></i><i style="width:${x.s/max*100}%;background:var(--m1)"></i></div>
+      <small>${score(x)%1?score(x).toFixed(1):score(x)}</small></div>`).join('') || '';
+}
+
+/* table events */
+$('#rows').addEventListener('input',ev=>{
+  const t = ev.target, i = +t.closest('.sb-tr').dataset.i, f = t.dataset.f;
+  if (!f) return;
+  W[i][f] = f==='rest' ? parseRest(t.value) : t.value;
+  if (f==='sets') afterChange();
+});
+$('#rows').addEventListener('change',ev=>{ if (ev.target.dataset.f==='unit'){ renderRows(); } if (ev.target.dataset.f==='rest') renderRows(); });
+$('#rows').addEventListener('mouseover',ev=>{ const tr = ev.target.closest('.sb-tr'); focusEx(tr ? exOf(W[+tr.dataset.i]) : null); });
+$('#rows').addEventListener('mouseleave',()=>focusEx(null));
+$('#rows').addEventListener('click',ev=>{
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  const tr = b.closest('.sb-tr'), i = +tr.dataset.i, r = W[i];
+  if (b.dataset.act==='time'){ r.time=!r.time; r.reps = r.time?'0:30':'10'; renderRows(); }
+  if (b.dataset.act==='menu'){
+    closeMenus();
+    const m = document.createElement('div'); m.className='menu';
+    const canLink = i < W.length-1;
+    m.innerHTML = `${canLink?`<button data-m="link">🔗 ${r.ss && W[i+1].ss===r.ss?'בטל סופרסט עם הבא':'סופרסט עם התרגיל הבא'}</button>`:''}
+      <button data-m="up">↑ למעלה</button><button data-m="down">↓ למטה</button>
+      <button data-m="dup">⧉ שכפל</button><button data-m="swap">⇄ החלף תרגיל</button>
+      <button data-m="del" class="danger">🗑 מחק</button>`;
+    tr.appendChild(m);
+    m.addEventListener('click',e2=>{
+      const a = e2.target.dataset.m; if (!a) return; e2.stopPropagation();
+      if (a==='link'){ const nx = W[i+1];
+        if (r.ss && nx.ss===r.ss){ nx.ss = null; if (W[i-1]?.ss!==r.ss) r.ss=null; }
+        else { const g = r.ss || nx.ss || ('g'+(++uid)); r.ss = g; nx.ss = g; } }
+      if (a==='up' && i>0) [W[i-1],W[i]]=[W[i],W[i-1]];
+      if (a==='down' && i<W.length-1) [W[i+1],W[i]]=[W[i],W[i+1]];
+      if (a==='dup') W.splice(i+1,0,{...r,id:++uid,ss:null});
+      if (a==='del') W.splice(i,1);
+      if (a==='swap'){ swapIndex = i; openPicker(exOf(r).p[0]); }
+      renderRows();
+    });
+  }
+});
+function closeMenus(){ document.querySelectorAll('.menu').forEach(m=>m.remove()); }
+document.addEventListener('click',ev=>{ if (!ev.target.closest('.menu') && !ev.target.closest('[data-act="menu"]')) closeMenus(); });
+
+/* ---------- picker ---------- */
+let fM = null, fE = null, added = 0, swapIndex = null;
+$('#fMuscle').innerHTML += Object.entries(MUSCLES).map(([k,[l]])=>`<button class="chip" data-m="${k}">${l}</button>`).join('');
+$('#fEquip').innerHTML += Object.entries(EQUIP).map(([k,l])=>`<button class="chip" data-e="${k}">${l}</button>`).join('');
+$('#fMuscle').addEventListener('click',ev=>{ const k = ev.target.dataset.m; if (!k) return; fM = fM===k?null:k; renderPicker(); });
+$('#fEquip').addEventListener('click',ev=>{ const k = ev.target.dataset.e; if (!k) return; fE = fE===k?null:k; renderPicker(); });
+$('#q').addEventListener('input',renderPicker);
+function openPicker(muscle){ fM = muscle||null; fE=null; added=0; $('#q').value=''; renderPicker(); $('#pickOv').classList.add('open'); setTimeout(()=>$('#q').focus(),30); }
+$('#addBtn').addEventListener('click',()=>{ swapIndex=null; openPicker(); });
+function renderPicker(){
+  document.querySelectorAll('#fMuscle .chip').forEach(c=>c.classList.toggle('on',c.dataset.m===fM));
+  document.querySelectorAll('#fEquip .chip').forEach(c=>c.classList.toggle('on',c.dataset.e===fE));
+  const q = $('#q').value.trim().toLowerCase();
+  const list = EX.filter(e=>(!q||e.name.toLowerCase().includes(q)) && (!fM||e.p.includes(fM)||e.s.includes(fM)) && (!fE||e.equip===fE))
+    .sort((a,b)=>(fM?(b.p.includes(fM)-a.p.includes(fM)):0) || (b.custom?1:0)-(a.custom?1:0));
+  $('#pkList').innerHTML = list.map(e=>`<div class="pk-item"><div><b>${e.name}</b>
+      <div class="meta">${e.p.map(k=>`<span class="tag p">${MUSCLES[k][0]}</span>`).join('')}${e.s.map(k=>`<span class="tag">${MUSCLES[k][0]}</span>`).join('')}${e.custom?'<span class="tag mine">שלי</span>':''}<span class="eq">· ${EQUIP[e.equip]||e.equip}</span></div></div>
+      <button class="addb" data-id="${e.id}">${swapIndex!==null?'בחר':'+ הוסף'}</button></div>`).join('')
+    || `<div class="sb-empty">לא נמצא "${$('#q').value}". אפשר ליצור אותו כתרגיל משלכם ⬇</div>`;
+  $('#pkCount').textContent = swapIndex!==null ? 'בחרו תרגיל שיחליף את הנוכחי (הסטים והעומס נשמרים)' : `${list.length} תרגילים${added?` · נוספו ${added}`:''}`;
+}
+$('#pkList').addEventListener('click',ev=>{
+  const b = ev.target.closest('.addb'); if (!b) return;
+  const e = EX.find(x=>x.id===b.dataset.id);
+  addExercise(e);
+  if (swapIndex!==null) return;
+  b.textContent='נוסף ✓'; b.classList.add('done'); added++; $('#pkCount').textContent = `נוספו ${added}`;
+});
+function addExercise(e){
+  if (swapIndex!==null){ W[swapIndex].ex = e.id; swapIndex=null; $('#pickOv').classList.remove('open'); }
+  else W.push({id:++uid,ex:e.id,sets:3,reps:e.mode==='time'?'0:30':'10',load:'',unit:e.equip==='body only'||e.equip==='bands'?'BW':'kg',rest:60,ss:null,note:'',time:e.mode==='time'});
+  renderRows(); pulse(e);
+}
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('.ov').classList.remove('open')));
+
+/* ---------- custom exercise ---------- */
+const cu = {}; // muscle → 'p' | 's'
+$('#cuEquip').innerHTML = Object.entries(EQUIP).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+$('#cuChips').innerHTML = Object.entries(MUSCLES).map(([k,[l]])=>`<button class="chip" data-m="${k}">${l}</button>`).join('');
+function cycle(k){ cu[k] = cu[k]===undefined?'p':cu[k]==='p'?'s':undefined; if (cu[k]===undefined) delete cu[k]; paintCustom(); }
+$('#cuChips').addEventListener('click',ev=>{ const k = ev.target.dataset.m; if (k) cycle(k); });
+drawMap($('#cuMap'),{
+  click:r=>{ // a region with several muscles (upper back = lats + middle back) cycles the first one; the chips pick exactly
+    cycle(REGION_MUSCLES[r][0]); },
+  hover:(r,ev)=>showTip(REGION_MUSCLES[r].map(k=>`<b>${MUSCLES[k][0]}</b>${cu[k]==='p'?' — עיקרי':cu[k]==='s'?' — משני':''}`).join('<br>'),ev),
+});
+function paintCustom(){
+  document.querySelectorAll('#cuChips .chip').forEach(c=>{ c.classList.toggle('p',cu[c.dataset.m]==='p'); c.classList.toggle('s',cu[c.dataset.m]==='s'); });
+  document.querySelectorAll('#cuMap polygon:not(.off)').forEach(pg=>{
+    const st = REGION_MUSCLES[pg.dataset.r].map(k=>cu[k]);
+    pg.style.fill = st.includes('p')?'var(--m3)':st.includes('s')?'var(--m1)':'var(--m0)';
+  });
+  $('#cuSave').disabled = !($('#cuName').value.trim() && Object.values(cu).includes('p'));
+}
+$('#cuName').addEventListener('input',paintCustom);
+$('#customBtn').addEventListener('click',()=>{
+  for (const k in cu) delete cu[k];
+  $('#cuName').value = $('#q').value; $('#cuMode').value='reps'; $('#cuEquip').value='other';
+  paintCustom(); $('#cuOv').classList.add('open'); $('#cuName').focus();
+});
+$('#cuSave').addEventListener('click',()=>{
+  const e = {id:'c'+(++uid),name:$('#cuName').value.trim(),equip:$('#cuEquip').value,custom:true,mode:$('#cuMode').value,
+    p:Object.keys(cu).filter(k=>cu[k]==='p'), s:Object.keys(cu).filter(k=>cu[k]==='s')};
+  EX.push(e);
+  $('#cuOv').classList.remove('open'); $('#pickOv').classList.remove('open');
+  addExercise(e);
+});
+
+/* ---------- main map ---------- */
+drawMap($('#map'),{ hover:mainHover, click:r=>{ hideTip(); swapIndex=null; openPicker(REGION_MUSCLES[r][0]); } });
+$('#mlist').addEventListener('click',ev=>{ const m = ev.target.closest('.mrow'); if (m){ swapIndex=null; openPicker(m.dataset.m); } });
+renderRows();
+</script>
+</body>
+</html>

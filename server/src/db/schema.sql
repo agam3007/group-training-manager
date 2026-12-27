@@ -389,3 +389,13 @@ CREATE TABLE IF NOT EXISTS session_splits (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_session_splits_tenant ON session_splits(tenant_id);
+
+-- ---------- CUSTOM EXERCISES (gym exercises the organisation added to the catalog) ----------
+CREATE TABLE IF NOT EXISTS custom_exercises (
+  id         text PRIMARY KEY,
+  tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  data       jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_custom_exercises_tenant ON custom_exercises(tenant_id);

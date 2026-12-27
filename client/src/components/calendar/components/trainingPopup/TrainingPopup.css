@@ -392,6 +392,7 @@
   color: var(--text);
   box-shadow: var(--shadow-lg);
 }
+.tp-banner { margin-bottom: 12px; padding: 8px 12px; border-radius: 10px; background: #FEF3C7; color: #78350F; font-size: 13px; font-weight: 700; }
 .tp-head { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 14px; }
 .tp-title { flex: 1; }
 .tp-title .tp-input { font-size: 15px; font-weight: 800; }
@@ -532,3 +533,9 @@ textarea.tp-input { resize: vertical; min-height: 44px; }
 .tp-duration { width: 120px; flex: none; }
 @media (max-width: 600px) { .tp-duration { width: auto; flex: 1; } }
 .tp-input::placeholder { color: var(--text-faint); font-weight: 600; }
+
+/* gym: exercise table / free text */
+.tp-view { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 11px; margin-inline-start: auto; }
+.tp-view button { border: none; background: transparent; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 11.5px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
+.tp-view button.on { background: var(--accent-dim); color: var(--accent); }
+.tp-view ~ .tp-push { margin-inline-start: 6px; }
