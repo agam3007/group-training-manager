@@ -1,7 +1,7 @@
 import express from "express";
 import type { Program } from "@shared/types/periodization";
 import { listDocs, getDoc, upsertDoc, deleteDoc } from "../db";
-import { getWeekContexts, syncProgramGoals, withAssigneeId } from "../services/programService";
+import { getWeekContexts, getWeekMarks, syncProgramGoals, withAssigneeId } from "../services/programService";
 
 const router = express.Router();
 
@@ -26,6 +26,24 @@ router.get("/context", async (req, res) => {
     res.json(await getWeekContexts(ownerType, String(ownerId), new Date(y, m - 1, d)));
   } catch (error) {
     res.status(500).json({ error: "Failed to load program context" });
+  }
+});
+
+// GET /programs/weeks?ownerType=group|athlete&ownerId=&from=YYYY-MM-DD&to=YYYY-MM-DD — phase + deload per week (weeks view)
+router.get("/weeks", async (req, res) => {
+  const { ownerType, ownerId, from, to } = req.query;
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if ((ownerType !== "group" && ownerType !== "athlete") || !ownerId || !day.test(String(from)) || !day.test(String(to))) {
+    return res.status(400).json({ error: "ownerType, ownerId, from and to (YYYY-MM-DD) are required" });
+  }
+  const parse = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  };
+  try {
+    res.json(await getWeekMarks(ownerType, String(ownerId), parse(String(from)), parse(String(to))));
+  } catch (error) {
+    res.status(500).json({ error: "Failed to load program weeks" });
   }
 });
 

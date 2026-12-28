@@ -1,7 +1,7 @@
 import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, History, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Rows3, Copy, FileText, Flag, History, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import type { Athlete, BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
 import type { AthleteMembership } from "@/shared/types/membership";
 import { getGroups } from "@/api/group";
@@ -29,6 +29,7 @@ import DayCards from "./DayCards";
 import { FeedbackChip, FeedbackDialog, feedbackTone } from "./SessionFeedback";
 import SportMark from "./SportMark";
 import SidePanel, { type PanelMode } from "./SidePanel";
+import WeeksView from "./WeeksView";
 import { ghostsOf, ghostText, GhostItem, isGhost, PostponedTag } from "./Postponed";
 import { workoutLabel, type WorkoutPart } from "./workoutParts";
 import { getEvents } from "@/api/weekTools";
@@ -117,25 +118,27 @@ export default function Board() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  // last week, for the load meter's comparison (loaded once per week / athlete, not after every edit)
+  // the 4 weeks before, for the load meter's ratio and last week's comparison (loaded once per week / athlete)
   const [prevAll, setPrevAll] = useState<SessionOccurrence[] | null>(null);
   const [planTarget, setPlanTarget] = useState<number | undefined>(undefined);
+  const [planDeload, setPlanDeload] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     setPrevAll(null);
-    getSessionsRange(addDays(weekStart, -7), weekStart, { athleteId: athleteId || undefined })
-      .then((list) => live && setPrevAll(list))
+    getSessionsRange(addDays(weekStart, -28), weekStart, { athleteId: athleteId || undefined })
+      .then((list) => live && setPrevAll(list.filter((s) => !s.postponedOut)))
       .catch(() => live && setPrevAll([]));
     return () => {
       live = false;
     };
   }, [weekStart, athleteId]);
-  const prevSessions = useMemo(
+  const history = useMemo(
     () =>
       prevAll &&
       prevAll.filter((s) => (!groupId || s.groupId === groupId) && (!sport || s.sport === sport) && (!staffId || s.staff?.some((x) => x.id === staffId))),
     [prevAll, groupId, sport, staffId]
   );
+  const prevSessions = useMemo(() => history && history.filter((s) => new Date(s.startTime).getTime() >= addDays(weekStart, -7).getTime()), [history, weekStart]);
 
   // races / tests / camps / goals (doc 18 §6)
   const [goals, setGoals] = useState<GoalEvent[]>([]);
@@ -148,16 +151,21 @@ export default function Board() {
   const [copyPrevOpen, setCopyPrevOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
-  // two looks of the same week: the time grid or day cards (the choice is remembered)
-  const [view, setView] = useState<"grid" | "cards">(() => {
+  // three looks: the time grid or day cards of one week, or many weeks at once (the choice is remembered)
+  type View = "grid" | "cards" | "weeks";
+  const [view, setView] = useState<View>(() => {
     try {
-      return localStorage.getItem("bd_view") === "cards" ? "cards" : "grid";
+      const v = localStorage.getItem("bd_view");
+      return v === "cards" || v === "weeks" ? v : "grid";
     } catch {
       return "grid";
     }
   });
-  const pickView = (v: "grid" | "cards") => {
+  // the one-week look to go back to from the weeks view
+  const [weekView, setWeekView] = useState<"grid" | "cards">(() => (view === "weeks" ? "cards" : view));
+  const pickView = (v: View) => {
     setView(v);
+    if (v !== "weeks") setWeekView(v);
     try {
       localStorage.setItem("bd_view", v);
     } catch {
@@ -332,7 +340,8 @@ export default function Board() {
   const defaultTarget = targetGroupId ? `g:${targetGroupId}` : athleteId ? `a:${athleteId}` : "";
   const filteredAthlete = athletes.find((a) => a.id === athleteId);
   // feedback on a group session is about the filtered athlete when there is one
-  const feedbackAthlete = athleteId ? { id: athleteId, name: filteredAthlete?.name ?? "" } : undefined;
+  const feedbackAthleteName = filteredAthlete?.name ?? "";
+  const feedbackAthlete = useMemo(() => (athleteId ? { id: athleteId, name: feedbackAthleteName } : undefined), [athleteId, feedbackAthleteName]);
 
   const sports = useMemo(() => [...new Set(groups.map((g) => g.sport).filter(Boolean))].sort(), [groups]);
   // active filters as removable chips next to the filter button
@@ -609,6 +618,9 @@ export default function Board() {
           <button className={view === "cards" ? "on" : ""} onClick={() => pickView("cards")} title={t("view.cards")} aria-label={t("view.cards")}>
             <LayoutGrid size={15} />
           </button>
+          <button className={view === "weeks" ? "on" : ""} onClick={() => pickView("weeks")} title={t("view.weeks")} aria-label={t("view.weeks")}>
+            <Rows3 size={15} />
+          </button>
         </div>
         <PublishControl weekStart={weekStart} groupId={groupId} refreshKey={allSessions} />
         <div className="bd-more" ref={moreRef}>
@@ -657,20 +669,38 @@ export default function Board() {
         </div>
       </div>
       {(groupId || athleteId) && (
-        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} onSkeleton={setSkeleton} onTarget={setPlanTarget} onSelectWeek={(monday) => { const m = monday.split("-").map(Number); setWeekStart(startOfWeek(new Date(m[0], m[1] - 1, m[2]))); }} />
+        <ProgramBar owner={groupId ? { type: "group", id: groupId } : { type: "athlete", id: athleteId }} weekStart={weekStart} onSkeleton={setSkeleton} onTarget={setPlanTarget} onDeload={setPlanDeload} onSelectWeek={(monday) => { const m = monday.split("-").map(Number); setWeekStart(startOfWeek(new Date(m[0], m[1] - 1, m[2]))); }} />
       )}
       {groupId && groups.find((g) => g.id === groupId) && (
         <WeekMeta group={groups.find((g) => g.id === groupId)!} weekStart={weekStart} onEditSchedule={() => navigate(`/groups/${groupId}`)} />
       )}
 
-      {!loading && <WeekLoad sessions={sessions} prevSessions={prevSessions} days={days} target={groupId || athleteId ? planTarget : undefined} athleteView={!!athleteId} />}
+      {!loading && <WeekLoad sessions={sessions} prevSessions={prevSessions} history={history} athlete={feedbackAthlete} days={days} target={groupId || athleteId ? planTarget : undefined} deloadSports={groupId || athleteId ? planDeload : undefined} athleteView={!!athleteId} />}
 
       {failed && <div className="bd-banner bd-banner-bad">{t("board.loadFailed")}</div>}
-      {empty && <div className="bd-banner bd-banner-info">{t("board.empty")}</div>}
+      {empty && view !== "weeks" && <div className="bd-banner bd-banner-info">{t("board.empty")}</div>}
 
       <div className="bd-body">
         <div className="bd-main">
-      {view === "grid" ? (
+      {view === "weeks" ? (
+        <WeeksView
+          key={weekStart.getTime()}
+          weekStart={weekStart}
+          athleteId={athleteId}
+          athlete={feedbackAthlete}
+          owner={groupId ? { type: "group", id: groupId } : athleteId ? { type: "athlete", id: athleteId } : undefined}
+          shown={shown}
+          groups={groups}
+          groupChosen={!!groupId}
+          refreshKey={allSessions}
+          onOpen={setSelected}
+          onGoWeek={(w) => {
+            setWeekStart(w);
+            pickView(weekView);
+          }}
+          onCopy={(occ, start, end) => performCopy(occ, start, end)}
+        />
+      ) : view === "grid" ? (
       <div className="bd-grid-wrap" ref={scrollRef}>
         <div className="bd-grid" style={{ ["--bd-hours" as string]: hours.length, ["--bd-row" as string]: `${ROW_H}px` }}>
           <div className="bd-corner" />
@@ -946,7 +976,7 @@ export default function Board() {
           refreshKey={allSessions}
           open={panelOpen}
           onOpen={openPanel}
-          view={view}
+          view={view === "cards" ? "cards" : "grid"}
         />
       </div>
 

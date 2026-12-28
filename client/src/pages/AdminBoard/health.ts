@@ -42,8 +42,8 @@ export function sessionIssues(sessions: SessionOccurrence[], now: Date): Map<str
   return out;
 }
 
-/** Planned load of the week's group sessions, from the load engine (today: hours). */
-export const plannedHours = (sessions: SessionOccurrence[]): number => totalLoad(sessions.filter(live));
+/** Planned hours of the week's group sessions (the season plan's target is in hours, whatever the load method). */
+export const plannedHours = (sessions: SessionOccurrence[]): number => totalLoad(sessions.filter(live), "duration");
 
 export const sessionHours = (s: SessionOccurrence) => (new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / 3_600_000;
 

@@ -4,7 +4,7 @@ import { ClipboardList } from "lucide-react";
 import type { ProgramWeekContext } from "@/shared/types/periodization";
 import { getProgramContext } from "@/api/program";
 import { useLang } from "@/i18n/LanguageContext";
-import { toDateInput, addDays } from "./boardUtils";
+import { SPORT_ICON, toDateInput, addDays } from "./boardUtils";
 
 export type SkeletonSlot = ProgramWeekContext["skeleton"][number];
 
@@ -20,6 +20,7 @@ export default function ProgramBar({
   onSkeleton,
   onSelectWeek,
   onTarget,
+  onDeload,
 }: {
   owner: { type: "group" | "athlete"; id: string };
   weekStart: Date;
@@ -29,6 +30,8 @@ export default function ProgramBar({
   onSelectWeek?: (monday: string) => void;
   /** this week's target volume (hours) from the plan, for the load meter; undefined = no target */
   onTarget?: (hours: number | undefined) => void;
+  /** the sports with a deload this week (the plan's week settings), for the load meter */
+  onDeload?: (sports: string[]) => void;
 }) {
   const { t } = useLang();
   const navigate = useNavigate();
@@ -44,17 +47,20 @@ export default function ProgramBar({
         onSkeleton?.(c.flatMap((x) => x.skeleton ?? []));
         const targets = c.map((x) => x.targetVolumeHours).filter((h): h is number => h !== undefined);
         onTarget?.(targets.length ? targets.reduce((a, b) => a + b, 0) : undefined);
+        onDeload?.([...new Set(c.flatMap((x) => x.deloadSports ?? []))]);
       })
       .catch(() => {
         if (!live) return;
         setContexts([]); // optional: the board works without a plan
         onSkeleton?.([]);
         onTarget?.(undefined);
+        onDeload?.([]);
       });
     return () => {
       live = false;
       onSkeleton?.([]);
       onTarget?.(undefined);
+      onDeload?.([]);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner.type, owner.id, midWeek]);
@@ -72,7 +78,13 @@ export default function ProgramBar({
                 {t("plan.week")} {c.weekNumber}/{c.totalWeeks}
               </b>
               <span className="bd-program-phase">{c.phase}</span>
-              {c.deload && <span className="bd-tag">{t("plan.deload")}</span>}
+              {c.deload ? (
+                <span className="bd-tag">↘ {t("plan.deload")}</span>
+              ) : c.deloadSports?.length ? (
+                <span className="bd-tag bd-deload">
+                  ↘ {t("plan.deloadIn")} {c.deloadSports.map((sp) => `${SPORT_ICON[sp] ?? ""} ${t(`lib.sport.${sp}`)}`).join(" · ")}
+                </span>
+              ) : null}
               <span className="bd-program-name">
                 {c.programName}
                 {c.viaGroup ? ` · ${t("plan.viaGroup")}` : ""}
@@ -95,7 +107,7 @@ export default function ProgramBar({
                     >
                       <span className="bd-strip-tags">
                         {w.race && <b className={`bd-strip-race r${w.race}`}>{w.race}</b>}
-                        {w.deload && <i>↘</i>}
+                        {w.deload ? <i>↘</i> : w.deloadSports?.length ? <i title={w.deloadSports.map((sp) => t(`lib.sport.${sp}`)).join(", ")}>↘{w.deloadSports.map((sp) => SPORT_ICON[sp] ?? "").join("")}</i> : null}
                       </span>
                       <span className={`bd-strip-bar ph-${w.phase.toLowerCase()}`} style={{ height: 8 + Math.round(((w.targetVolumeHours ?? 0) / max) * 36) }} />
                       <span className="bd-strip-n">{w.weekNumber}</span>

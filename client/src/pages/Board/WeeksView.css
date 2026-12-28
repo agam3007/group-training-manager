@@ -1,0 +1,136 @@
+/* the board's weeks view: a row per week, a column per day (wireframe board-weeks.html) */
+.wv-wrap { display: flex; flex-direction: column; gap: 8px; }
+
+.wv-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wv-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 260px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 5px 9px;
+  color: var(--text-faint);
+}
+.wv-mark.on { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12); color: #7c3aed; }
+.wv-mark input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text); }
+.wv-mark button { display: grid; place-items: center; border: none; background: transparent; color: var(--text-muted); cursor: pointer; padding: 2px; border-radius: 5px; }
+.wv-kw { border: 1px dashed var(--border); background: transparent; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11.5px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
+.wv-kw.on { background: #7c3aed; border-color: #7c3aed; border-style: solid; color: #fff; }
+.wv-tl { font-size: 11px; font-weight: 800; color: var(--text-faint); }
+.wv-grow { flex: 1; }
+
+/* the same height as the hours grid; the weeks scroll inside */
+.wv-scroll {
+  position: relative;
+  height: calc(100vh - 260px);
+  min-height: 320px;
+  overflow-x: hidden; /* only up and down: the columns shrink to the width */
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.wv-grid { display: grid; grid-template-columns: 96px repeat(7, minmax(0, 1fr)) 124px; }
+.wv-row { display: contents; }
+.wv-edge { grid-column: 1 / -1; height: 1px; }
+
+.wv-hd {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--text-muted);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.wv-wk,
+.wv-cell,
+.wv-sum { border-bottom: 1px solid var(--border); border-inline-end: 1px solid var(--surface-hover); }
+.wv-wk {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px;
+  border-top: none;
+  border-inline-start: none;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.wv-wk:hover b { color: var(--accent); }
+.wv-wk b { font-size: 12.5px; font-weight: 900; color: var(--text); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wv-wk bdi { font-size: 10.5px; font-weight: 700; color: var(--text-faint); }
+.wv-now { font-size: 9.5px; font-weight: 900; color: #fff; background: var(--accent); border-radius: 6px; padding: 1px 6px; }
+.wv-row.now > * { background: #f5f9ff; }
+.wv-row.board .wv-wk { box-shadow: inset 3px 0 0 var(--accent); }
+.wv-row.future .wv-cell { background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgba(148, 163, 184, 0.06) 8px 16px); }
+
+.wv-cell { display: flex; flex-direction: column; gap: 4px; padding: 5px; min-height: 70px; min-width: 0; }
+.wv-cell.today { background: var(--accent-dim); }
+.wv-cell.over { box-shadow: inset 0 0 0 2px var(--accent); background: #f5f9ff; }
+
+.wv-s {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--c);
+  border-radius: 7px;
+  background: var(--surface);
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.wv-s:hover { box-shadow: 0 0 0 1.5px var(--c); }
+.wv-s:active { cursor: grabbing; }
+.wv-s .bd-sport { flex: none; margin-top: 1px; }
+.wv-s-t { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.wv-s-t small { display: block; font-size: 10px; font-weight: 700; color: var(--text-faint); }
+.wv-s.personal { border-style: dashed; border-inline-start-style: solid; }
+.wv-s.empty { color: var(--text-faint); font-style: italic; font-weight: 700; }
+/* the feedback's color, as on the board */
+.wv-s.st-done { background: var(--success-bg); border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+.wv-s.st-partial { background: #fffbeb; border-color: #fcd34d; }
+.wv-s.st-not_done { background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); text-decoration: line-through; opacity: 0.7; }
+/* marking by a word */
+.wv-scroll.marking .wv-s { opacity: 0.28; }
+.wv-scroll.marking .wv-s.hit { opacity: 1; box-shadow: 0 0 0 2px #7c3aed; background: #f5f3ff; }
+
+.wv-sum { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 7px 9px; border-inline-end: none; }
+.wv-n { font-size: 13px; font-weight: 900; }
+.wv-n small { font-size: 10px; font-weight: 800; color: var(--text-muted); }
+.wv-bars { display: flex; flex-direction: column; gap: 2px; }
+.wv-bars i { display: block; height: 6px; border-radius: 3px; min-width: 2px; }
+.wv-bars .pl { background: var(--border); }
+.wv-bars .dn { background: var(--accent); }
+.wv-ratio { align-self: flex-start; font-size: 10.5px; font-weight: 900; border-radius: 6px; padding: 1px 6px; background: var(--surface-hover); color: var(--text-muted); }
+.wv-ratio.ok { background: var(--success-bg); color: var(--success); }
+.wv-ratio.warn { background: var(--warning-bg); color: #b45309; }
+.wv-ratio.bad { background: var(--danger-bg); color: var(--danger); }
+.wv-empty { color: var(--text-faint); font-weight: 800; }
+.wv-loading { position: absolute; inset-block-start: 44px; inset-inline: 0; text-align: center; font-size: 12px; font-weight: 800; color: var(--text-faint); }
+
+/* the season plan on the week's row: phase, deload (whole week or by sport) */
+.wv-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+.wv-phase { font-size: 10.5px; color: var(--text-muted); font-weight: 600; }
+.wv-deload {
+  font-size: 10.5px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: var(--warning-bg);
+  color: #b45309;
+  white-space: nowrap;
+}

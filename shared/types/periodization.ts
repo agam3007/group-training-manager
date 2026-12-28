@@ -135,6 +135,8 @@ export interface PlannedWeek {
   targetVolumeHours: number;
   targetDistribution: ZoneDistribution;
   focus: string;
+  /** the sports with a deload this week (swim / bike / run / gym); the whole week is a deload through `focus` */
+  deloadSports?: string[];
 }
 
 export interface ScheduledWorkout {
@@ -174,14 +176,27 @@ export interface ProgramWeekContext {
   blockName: string;
   loadingPattern: string;
   deload: boolean;
+  /** the sports with a deload this week (the season plan's week settings) */
+  deloadSports?: string[];
   targetVolumeHours?: number;
   targetDistribution?: ZoneDistribution;
   focus?: string;
   anchors: { id: string; title: string; kind: string; priority?: string; date: string; daysLeft: number }[];
   /** the week's empty slots in the plan ("a session here, content to be filled"): shown on the board as placeholders */
   /** the plan weeks around this one (for the season strip on the board) */
-  strip: { weekNumber: number; monday: string; phase: string; deload: boolean; targetVolumeHours?: number; race?: "A" | "B" | "C"; state: "done" | "current" | "planned" }[];
+  strip: { weekNumber: number; monday: string; phase: string; deload: boolean; deloadSports?: string[]; targetVolumeHours?: number; race?: "A" | "B" | "C"; state: "done" | "current" | "planned" }[];
   /** scheduled workouts (empty or not) the plan has in this week: 0 = no skeleton defined */
   weekItems: number;
   skeleton: { id: string; date: string; dayOfWeek: number; sport?: "swim" | "run" | "bike"; plannedMinutes?: number; focus?: string }[];
+}
+
+/** What the season plan says about one calendar week, for a row of the board's weeks view. */
+export interface ProgramWeekMark {
+  /** YYYY-MM-DD of the Monday */
+  monday: string;
+  programId: string;
+  weekNumber: number;
+  phase: string;
+  deload: boolean;
+  deloadSports?: string[];
 }

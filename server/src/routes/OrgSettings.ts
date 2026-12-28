@@ -168,7 +168,7 @@ crud("professionals", "professionals", (b) => {
 // ---- load method (org setting) ----
 router.get("/load", async (_req, res) => {
   const d: any = await getDoc("app_settings", "load-method");
-  res.json({ method: d?.method ?? "duration" });
+  res.json({ method: d?.method ?? "srpe" }); // minutes x RPE unless the organisation chose otherwise
 });
 router.put("/load", async (req, res) => {
   const method = str(req.body?.method);

@@ -34,7 +34,16 @@ type BlockWeek = WeeklyStats & {
   plannedWeekId?: string;
   weekNumber?: number;
   focus?: string;
+  deloadSports?: string[];
 };
+
+/** the sports a week can have a deload in (the board shows ↘ on them) */
+const DELOAD_SPORTS = [
+  { key: "swim", label: "Swim", icon: "🏊" },
+  { key: "bike", label: "Bike", icon: "🚴" },
+  { key: "run", label: "Run", icon: "🏃" },
+  { key: "gym", label: "Strength", icon: "🏋️" },
+];
 
 type BlockWithWeeks = ProgramMesoBlock & {
   weeklyStats: BlockWeek[];
@@ -362,6 +371,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
               plannedWeekId: week.id,
               weekNumber: week.weekNumber,
               focus: week.focus,
+              deloadSports: week.deloadSports,
             }));
             return { ...block, weeklyStats };
           })
@@ -468,6 +478,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
       distribution: { ...wk.targetDistribution },
       sport: program?.sport || "Triathlon",
       focus: wk.focus || "General",
+      deloadSports: wk.deloadSports ?? [],
     });
   }
 
@@ -477,7 +488,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
 
   async function saveWeekSettings() {
     if (!weekSettings) return;
-    const { blockId, weekStart, targetVolume, distribution, format, plannedWeekId, focus } = weekSettings;
+    const { blockId, weekStart, targetVolume, distribution, format, plannedWeekId, focus, deloadSports } = weekSettings;
     const focusForPersistence = format === "Auto" ? "General" : format;
 
     setBlocks((prev) =>
@@ -490,6 +501,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
                 targetVolume: Number(targetVolume ?? w.targetVolume),
                 targetDistribution: { ...(distribution || w.targetDistribution) },
                 focus: focusForPersistence,
+                deloadSports,
               }
             : w
         );
@@ -503,6 +515,7 @@ function ProgramCalendarView({ program, onClose }: Props) {
           targetVolumeHours: Number(targetVolume),
           targetDistribution: distribution || undefined,
           focus: focusForPersistence || focus || "General",
+          deloadSports: deloadSports ?? [],
         });
       } catch (error) {
         console.error("Failed to save planned week settings", error);
@@ -1179,6 +1192,14 @@ function ProgramCalendarView({ program, onClose }: Props) {
                               Deload Week
                             </div>
                           )}
+                          {!isDeloadWeek && !!weekData.week.deloadSports?.length && (
+                            <div className="deload-badge" title="Deload in these sports">
+                              ↘ Deload{" "}
+                              {DELOAD_SPORTS.filter((d) => weekData.week.deloadSports!.includes(d.key)).map((d) => (
+                                <span key={d.key} title={d.label}>{d.icon}</span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                         <div className="week-volume-bar">
                           <div className="label-row">
@@ -1438,6 +1459,34 @@ function ProgramCalendarView({ program, onClose }: Props) {
                 <option>Deload</option>
               </select>
             </div>
+
+            {weekSettings.format !== "Deload" && (
+              <div className="quick-add-row">
+                <label>Deload in sports</label>
+                <div className="deload-sports">
+                  {DELOAD_SPORTS.map((d) => {
+                    const on = (weekSettings.deloadSports ?? []).includes(d.key);
+                    return (
+                      <button
+                        key={d.key}
+                        type="button"
+                        className={`deload-sport${on ? " on" : ""}`}
+                        aria-pressed={on}
+                        onClick={() =>
+                          setWeekSettings((s: any) => ({
+                            ...s,
+                            deloadSports: on ? s.deloadSports.filter((k: string) => k !== d.key) : [...(s.deloadSports ?? []), d.key],
+                          }))
+                        }
+                      >
+                        {d.icon} {d.label}
+                        {on && " ↘"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="quick-add-row">
               <label>Weekly Target Volume (hours)</label>

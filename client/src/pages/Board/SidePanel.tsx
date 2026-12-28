@@ -10,7 +10,8 @@ import { createNote, getRecentNotesByTarget } from "@/api/notes";
 import { ZonesTable } from "@/components/athletes";
 import { getLoadMethod } from "@/load/loadEngine";
 import { useLang } from "@/i18n/LanguageContext";
-import { addDays, canFeedback, currentFeedback, effective, isoWeek, toDateInput } from "./boardUtils";
+import { addDays, isoWeek, toDateInput } from "./boardUtils";
+import { fmtLoad, sessionLoad } from "./loadCalc";
 import "./SidePanel.css";
 
 export type PanelMode = "grp" | "ath";
@@ -43,7 +44,6 @@ const ageOf = (a: Athlete) => {
   return now.getFullYear() - b.getFullYear() - (now < new Date(now.getFullYear(), b.getMonth(), b.getDate()) ? 1 : 0);
 };
 const secondsToTime = (sec: number) => `${Math.floor(sec / 60)}:${Math.round(sec % 60).toString().padStart(2, "0")}`;
-const one = (n: number) => (Math.round(n * 10) / 10).toString();
 
 /** recently picked athletes / groups ("a:<id>" | "g:<id>"), newest first */
 function readRecent(): string[] {
@@ -71,7 +71,7 @@ interface History {
 
 /**
  * The last weeks of the athlete / group from the same sessions the board shows. Planned = the load engine on what was
- * planned for them; done = that load for sessions marked done or with changes, half of it for "partly".
+ * planned for them; done = what the feedback says was done (see loadCalc).
  */
 function useHistory(weekStart: Date, groupId: string, athleteId: string, athleteName: string, refreshKey: unknown): History | null {
   // the sessions loaded and for which week / athlete: a reload after feedback keeps the old ones until it is back
@@ -91,7 +91,6 @@ function useHistory(weekStart: Date, groupId: string, athleteId: string, athlete
 
   return useMemo(() => {
     if (!list) return null;
-    const method = getLoadMethod();
     const athlete = athleteId ? { id: athleteId, name: athleteName } : undefined;
     const sessions = list.filter((s) => athleteId || !groupId || s.groupId === groupId);
     const weeks: WeekBar[] = Array.from({ length: WEEKS }, (_, i) => ({ monday: addDays(weekStart, -7 * (WEEKS - 1 - i)), planned: 0, done: 0 }));
@@ -104,18 +103,15 @@ function useHistory(weekStart: Date, groupId: string, athleteId: string, athlete
       const start = new Date(s.startTime).getTime();
       const wi = weeks.findIndex((w) => start >= w.monday.getTime() && start < addDays(w.monday, 7).getTime());
       if (wi < 0) continue;
-      const { training, scale } = effective(s, !!athleteId);
-      const load = method.of({ ...s, plannedTraining: training }) * scale;
-      weeks[wi].planned += load;
-      if (!canFeedback(s)) continue;
+      const l = sessionLoad(s, athlete);
+      weeks[wi].planned += l.planned;
+      weeks[wi].done += l.done;
+      if (!l.past) continue;
       past += 1;
-      const { fb, given } = currentFeedback(s, athlete);
-      if (fb.status === "done" || fb.status === "modified") weeks[wi].done += load;
-      if (fb.status === "partial") weeks[wi].done += load / 2;
-      if (fb.status && fb.status !== "not_done") completed += 1;
-      if (!fb.status) noFeedback += 1;
-      if (fb.rpe) rpes.push(fb.rpe);
-      if (given) recent.push({ occ: s, status: fb.status, rpe: fb.rpe, note: fb.note });
+      if (l.status && l.status !== "not_done") completed += 1;
+      if (!l.status) noFeedback += 1;
+      if (l.rpe) rpes.push(l.rpe);
+      if (l.given || l.note) recent.push({ occ: s, status: l.status, rpe: l.rpe, note: l.note });
     }
     recent.sort((a, b) => b.occ.startTime.localeCompare(a.occ.startTime));
     return {
@@ -140,7 +136,7 @@ function Weeks({ h }: { h: History | null }) {
         {h.weeks.map((w, i) => {
           const cur = i === h.weeks.length - 1; // the week the board shows
           return (
-            <div key={w.monday.toISOString()} className={`sp-wk${cur ? " cur" : ""}`} title={`${t("sp.planned")} ${one(w.planned)} ${unit} · ${t("sp.done")} ${one(w.done)} ${unit}`}>
+            <div key={w.monday.toISOString()} className={`sp-wk${cur ? " cur" : ""}`} title={`${t("sp.planned")} ${fmtLoad(w.planned)} ${unit} · ${t("sp.done")} ${fmtLoad(w.done)} ${unit}`}>
               <div className="sp-bars">
                 <i className="pl" style={{ height: `${(w.planned / max) * 100}%` }} />
                 <i className="dn" style={{ height: `${(w.done / max) * 100}%` }} />

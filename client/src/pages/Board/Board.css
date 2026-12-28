@@ -192,9 +192,9 @@
 }
 .bd-grid {
   display: grid;
-  grid-template-columns: 52px repeat(7, minmax(120px, 1fr));
+  grid-template-columns: 52px repeat(7, minmax(96px, 1fr));
   gap: 4px;
-  min-width: 900px;
+  min-width: 724px;
   padding-top: 14px;
 }
 .bd-corner,
@@ -678,7 +678,7 @@
 .bd-viewseg button { border: 0; background: var(--surface); color: var(--text-muted); padding: 8px 10px; cursor: pointer; display: inline-flex; }
 .bd-viewseg button.on { background: var(--accent); color: var(--accent-text); }
 .bd-cards-wrap { position: relative; overflow-x: auto; padding-bottom: var(--space-3); }
-.bd-cards { display: grid; grid-template-columns: repeat(7, minmax(150px, 1fr)); gap: 8px; min-width: 1100px; align-items: start; }
+.bd-cards { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; min-width: 840px; align-items: start; } /* fits beside the side panel; scrolls sideways only on a small screen */
 /* every day has the same fixed height: a full day scrolls inside instead of stretching its column */
 .bd-card-day { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 8px; height: clamp(340px, calc(100vh - 290px), 620px); min-height: 0; cursor: pointer; }
 .bd-card-day:hover:not(.drop) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -1124,6 +1124,24 @@
 .wl-load svg { color: var(--accent); }
 .wl-load small { color: var(--text-faint); font-weight: 800; }
 .wl-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+/* the load ratio: this week against the average of the 4 before it (0.4–2.0 on the gauge) */
+.wl-done { margin-inline-start: 4px; }
+.wl-muted { color: var(--text-faint); }
+.wl-ratio { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--surface-hover); color: var(--text-muted); }
+.wl-ratio b { font-weight: 900; }
+.wl-ratio.low b { color: var(--text-muted); }
+.wl-ratio.ok b { color: var(--success); }
+.wl-ratio.warn b { color: #b45309; }
+.wl-ratio.bad b { color: var(--danger); }
+.wl-ratio.warn { background: var(--warning-bg); }
+.wl-ratio.bad { background: var(--danger-bg); }
+.wl-gauge { position: relative; display: inline-flex; width: 90px; height: 8px; border-radius: 4px; overflow: visible; }
+.wl-gauge > i:not(.g-pin) { display: block; height: 100%; }
+.wl-gauge .g-low { width: 25%; background: #cbd5e1; border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.wl-gauge .g-ok { width: 31.25%; background: #86efac; }
+.wl-gauge .g-warn { width: 12.5%; background: #fcd34d; }
+.wl-gauge .g-bad { width: 31.25%; background: #fca5a5; border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.wl-gauge .g-pin { position: absolute; top: -4px; width: 3px; height: 16px; margin-inline-start: -1px; border-radius: 2px; background: var(--text); }
 .wl-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .wl-bar.over i { background: var(--danger); }
 .wl-warn { background: var(--warning-bg); color: var(--warning); }
@@ -1341,3 +1359,8 @@
 .fb-pp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fb-pp-row .bd-text { width: auto; }
 .fb-pp-row .bd-btn { display: inline-flex; align-items: center; gap: 5px; }
+
+/* deload by sport (season plan week settings) */
+.bd-tag.bd-deload { background: var(--warning-bg); color: #b45309; font-size: 11.5px; padding: 2px 8px; align-self: center; }
+.wl-chip.wl-deload { background: var(--warning-bg); }
+.wl-deload-i { font-style: normal; font-weight: 800; color: #b45309; margin-inline-end: 2px; }

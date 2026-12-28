@@ -7,7 +7,7 @@
  */
 import { listDocs, getDoc, upsertDoc, deleteDoc, query, getTenantId } from "../db";
 import { daysUntil } from "./goalService";
-import type { Program, ProgramMesoBlock, PlannedWeek, ScheduledWorkout, ProgramWeekContext, GoalEvent, MacroEvent } from "@shared/types";
+import type { Program, ProgramMesoBlock, PlannedWeek, ScheduledWorkout, ProgramWeekContext, ProgramWeekMark, GoalEvent, MacroEvent } from "@shared/types";
 
 const DAY_MS = 86_400_000;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
@@ -176,6 +176,7 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
       monday: ymd(monday),
       phase: m && m !== "Deload" ? m : b.name,
       deload: m ? m === "Deload" : autoDeload(b.loadingPattern, k - b.startWeekNumber),
+      deloadSports: w?.deloadSports?.length ? w.deloadSports : undefined,
       targetVolumeHours: w?.targetVolumeHours,
       race: top?.priority,
       state: k < n ? "done" : k === n ? "current" : "planned",
@@ -200,6 +201,7 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
     blockName: block.name,
     loadingPattern: block.loadingPattern,
     deload: manual ? manual === "Deload" : autoDeload(block.loadingPattern, n - block.startWeekNumber),
+    deloadSports: week?.deloadSports?.length ? week.deloadSports : undefined,
     targetVolumeHours: week?.targetVolumeHours,
     targetDistribution: week?.targetDistribution,
     focus: week?.focus,
@@ -210,24 +212,61 @@ async function contextFor(program: Program, ownerType: "group" | "athlete", owne
   };
 }
 
-/** The plans that apply to a group / athlete in the week of `date` (an athlete also follows their group's plan). */
-export async function getWeekContexts(ownerType: "group" | "athlete", ownerId: string, date: Date, now = new Date()): Promise<ProgramWeekContext[]> {
+/** The programs that apply to a group / athlete (an athlete also follows their group's plans). */
+async function programsOf(ownerType: "group" | "athlete", ownerId: string) {
   const programs = (await listDocs("programs")) as Program[];
-  const out: ProgramWeekContext[] = [];
   let groupIds: string[] = [];
   if (ownerType === "athlete") {
     const tenantId = await getTenantId();
     const rows = await query<{ group_id: string }>(`SELECT group_id FROM athlete_groups WHERE tenant_id = $1 AND athlete_id = $2 AND left_at IS NULL`, [tenantId, ownerId]);
     groupIds = rows.map((r) => r.group_id);
   }
+  const out: { program: Program; ownerType: "group" | "athlete"; ownerId: string; viaGroup: boolean }[] = [];
   for (const p of programs) {
     const owner = await resolveOwner(p);
     if (!owner) continue;
     const direct = owner.ownerType === ownerType && owner.ownerId === ownerId;
     const viaGroup = ownerType === "athlete" && owner.ownerType === "group" && groupIds.includes(owner.ownerId);
-    if (!direct && !viaGroup) continue;
-    const c = await contextFor(p, owner.ownerType, owner.ownerId, date, viaGroup, now);
+    if (direct || viaGroup) out.push({ program: p, ownerType: owner.ownerType, ownerId: owner.ownerId, viaGroup });
+  }
+  return out;
+}
+
+/** The plans that apply to a group / athlete in the week of `date` (an athlete also follows their group's plan). */
+export async function getWeekContexts(ownerType: "group" | "athlete", ownerId: string, date: Date, now = new Date()): Promise<ProgramWeekContext[]> {
+  const out: ProgramWeekContext[] = [];
+  for (const o of await programsOf(ownerType, ownerId)) {
+    const c = await contextFor(o.program, o.ownerType, o.ownerId, date, o.viaGroup, now);
     if (c) out.push(c);
+  }
+  return out;
+}
+
+/** Phase and deload of every calendar week from `from` to `to` (Mondays), for the rows of the board's weeks view. */
+export async function getWeekMarks(ownerType: "group" | "athlete", ownerId: string, from: Date, to: Date): Promise<ProgramWeekMark[]> {
+  const mine = await programsOf(ownerType, ownerId);
+  if (!mine.length) return [];
+  const [blocks, weeks] = await Promise.all([listDocs("meso_blocks") as Promise<ProgramMesoBlock[]>, listDocs("planned_weeks") as Promise<PlannedWeek[]>]);
+  const out: ProgramWeekMark[] = [];
+  for (const { program } of mine) {
+    if (!program.startDate || !ISO_DAY.test(program.startDate)) continue;
+    const start = mondayOf(parseDay(program.startDate));
+    const own = blocks.filter((b) => b.programId === program.id);
+    for (let m = mondayOf(from); m <= to; m = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 7)) {
+      const n = Math.round((m.getTime() - start.getTime()) / (7 * DAY_MS)) + 1;
+      const b = own.find((x) => n >= x.startWeekNumber && n < x.startWeekNumber + x.durationWeeks);
+      if (!b) continue;
+      const w = weeks.find((x) => x.mesoBlockId === b.id && x.weekNumber === n);
+      const f = manualFormat(w?.focus);
+      out.push({
+        monday: ymd(m),
+        programId: program.id,
+        weekNumber: n,
+        phase: f && f !== "Deload" ? f : b.name,
+        deload: f ? f === "Deload" : autoDeload(b.loadingPattern, n - b.startWeekNumber),
+        deloadSports: w?.deloadSports?.length ? w.deloadSports : undefined,
+      });
+    }
   }
   return out;
 }

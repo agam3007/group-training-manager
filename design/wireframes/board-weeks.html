@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Board — weeks view & load meter</title>
+<style>
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-hover:#F1F5F9;--surface-subtle:#E0F2FE;--border:#CBD5E1;--border-soft:#E2E8F0;--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-dim:rgba(37,99,235,.08);--success:#16A34A;--success-bg:#DCFCE7;--danger:#DC2626;--danger-bg:#FEE2E2;--warning:#D97706;--warning-bg:#FEF3C7;--amber:#F59E0B;--shadow-lg:0 8px 32px rgba(15,23,42,.12);--side:#1f5fbf;
+    --swim:#0EA5E9;--run:#F97316;--bike:#8B5CF6;--gym:#64748B;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+  button,input{font:inherit;}
+  .demo-bar{padding:8px 24px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:11.5px;color:#92400E;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .demo-bar button{border:1px solid #FCD34D;background:#FFF;border-radius:8px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;color:#92400E;}
+  .demo-bar button.on{background:#FCD34D;}
+  .app{display:flex;min-height:calc(100vh - 34px);}
+  .nav{width:64px;background:var(--side);flex:none;}
+  .page{flex:1;display:flex;flex-direction:column;padding:14px 18px;gap:10px;min-width:0;}
+
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bar h1{font-size:18px;font-weight:900;margin-inline-end:4px;}
+  .chip-info{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-dim);padding:4px 10px;border-radius:999px;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .grow{flex:1;}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface);}
+  .seg button{border:none;background:transparent;padding:7px 11px;font-size:12px;font-weight:800;color:var(--text-muted);cursor:pointer;display:flex;gap:5px;align-items:center;}
+  .seg button.on{background:var(--accent);color:#FFF;}
+  .seg button.new{position:relative;}
+  .seg button.new::after{content:"חדש";position:absolute;top:-7px;inset-inline-start:-6px;background:#7C3AED;color:#FFF;font-size:9px;border-radius:6px;padding:0 4px;}
+
+  /* ── NEW load meter (the week summary strip) ── */
+  .lm{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 14px;}
+  .lm-main{display:flex;align-items:center;gap:10px;}
+  .lm-num{font-size:22px;font-weight:900;line-height:1;}
+  .lm-num small{font-size:11px;font-weight:800;color:var(--text-muted);margin-inline-start:4px;}
+  .lm-msg{font-size:13px;font-weight:800;}
+  .lm-msg.ok{color:var(--success);} .lm-msg.warn{color:#B45309;} .lm-msg.bad{color:var(--danger);} .lm-msg.low{color:var(--text-muted);}
+  .lm-sub{font-size:11px;font-weight:700;color:var(--text-faint);}
+  .gauge{position:relative;width:220px;height:30px;}
+  .gauge .track{position:absolute;top:8px;inset-inline:0;height:10px;border-radius:6px;display:flex;overflow:hidden;}
+  .gauge .track i{display:block;height:100%;}
+  .gauge .pin{position:absolute;top:2px;width:3px;height:22px;background:var(--text);border-radius:2px;}
+  .gauge .lbl{position:absolute;top:20px;font-size:9.5px;font-weight:800;color:var(--text-faint);transform:translateX(50%);}
+  .lm-pd{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:800;color:var(--text-muted);}
+  .lm-pd b{color:var(--text);font-size:13px;}
+  .pill{font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--surface-hover);color:var(--text-muted);display:flex;gap:5px;align-items:center;}
+  .help{font-size:11px;font-weight:800;color:var(--accent);cursor:pointer;border-bottom:1px dashed var(--accent);}
+
+  /* ── weeks view ── */
+  .wv-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .mark{display:flex;align-items:center;gap:6px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);padding:5px 9px;min-width:240px;}
+  .mark input{border:none;outline:none;font-size:12.5px;font-weight:700;flex:1;background:transparent;}
+  .mark .x{color:var(--text-faint);cursor:pointer;font-weight:900;}
+  .mark.on{border-color:#7C3AED;box-shadow:0 0 0 3px rgba(124,58,237,.12);}
+  .kw{border:1px dashed var(--border);background:transparent;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .kw.on{background:#7C3AED;border-color:#7C3AED;color:#FFF;border-style:solid;}
+  .tl{font-size:11px;font-weight:800;color:var(--text-faint);}
+
+  .wv{display:grid;grid-template-columns:118px repeat(7,minmax(0,1fr)) 170px;border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden;}
+  .wv .hd{font-size:11.5px;font-weight:900;color:var(--text-muted);padding:8px 8px;border-bottom:1px solid var(--border);background:var(--bg);}
+  .wv .wk{padding:8px 9px;border-bottom:1px solid var(--border-soft);border-inline-end:1px solid var(--border-soft);display:flex;flex-direction:column;gap:3px;cursor:pointer;}
+  .wv .wk b{font-size:12.5px;font-weight:900;}
+  .wv .wk span{font-size:10.5px;font-weight:700;color:var(--text-faint);}
+  .wv .wk .ph{font-size:10px;font-weight:900;border-radius:6px;padding:1px 6px;align-self:flex-start;}
+  .ph-base{background:#DCFCE7;color:#166534;} .ph-build{background:#FEF3C7;color:#92400E;} .ph-rest{background:#E0F2FE;color:#075985;}
+  .wv .cell{padding:5px;border-bottom:1px solid var(--border-soft);border-inline-end:1px solid var(--border-soft);display:flex;flex-direction:column;gap:4px;min-height:74px;}
+  .wv .row.cur .cell,.wv .row.cur .wk,.wv .row.cur .sum{background:#F5F9FF;}
+  .row{display:contents;}
+  .row.cur .wk b{color:var(--accent);}
+  .row.future .cell{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(148,163,184,.06) 8px 16px);}
+  .s{border:1px solid var(--border-soft);border-inline-start:3px solid var(--c);border-radius:7px;padding:3px 6px;font-size:11px;font-weight:800;line-height:1.3;cursor:pointer;background:var(--surface);display:flex;gap:4px;align-items:flex-start;}
+  .s .ic{flex:none;width:14px;height:14px;border-radius:4px;background:var(--c);color:#FFF;font-size:9px;display:grid;place-items:center;margin-top:1px;}
+  .s .tt{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+  .s.done{box-shadow:inset 0 -2px 0 var(--success);}
+  .s.part{box-shadow:inset 0 -2px 0 var(--amber);}
+  .s.miss{opacity:.55;text-decoration:line-through;}
+  .s.personal{border-style:dashed;border-inline-start-style:solid;}
+  .s.empty{color:var(--text-faint);font-style:italic;font-weight:700;}
+  .wv.marking .s{opacity:.28;}
+  .wv.marking .s.hit{opacity:1;box-shadow:0 0 0 2px #7C3AED;background:#F5F3FF;}
+  .sw{--c:var(--swim);} .rn{--c:var(--run);} .bk{--c:var(--bike);} .gy{--c:var(--gym);}
+
+  .sum{padding:7px 9px;border-bottom:1px solid var(--border-soft);display:flex;flex-direction:column;gap:4px;justify-content:center;}
+  .sum .n{font-size:13px;font-weight:900;}
+  .sum .n small{font-size:10px;color:var(--text-muted);font-weight:800;}
+  .sum .bars{display:flex;flex-direction:column;gap:2px;}
+  .sum .bars i{display:block;height:6px;border-radius:3px;}
+  .sum .pl{background:#CBD5E1;} .sum .dn{background:var(--accent);}
+  .acr{font-size:10.5px;font-weight:900;border-radius:6px;padding:1px 6px;align-self:flex-start;}
+  .acr.ok{background:var(--success-bg);color:var(--success);} .acr.warn{background:var(--warning-bg);color:#B45309;} .acr.bad{background:var(--danger-bg);color:var(--danger);} .acr.low{background:var(--surface-hover);color:var(--text-muted);}
+
+  .note{font-size:11.5px;font-weight:700;color:#5B21B6;background:#F5F3FF;border:1px dashed #C4B5FD;border-radius:10px;padding:8px 11px;line-height:1.6;}
+  .note b{font-weight:900;}
+  .pop{position:fixed;inset-inline-start:24px;bottom:24px;width:380px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-lg);padding:14px 16px;font-size:12.5px;line-height:1.6;display:none;z-index:9;}
+  .pop.open{display:block;}
+  .pop h3{font-size:14px;margin-bottom:6px;}
+  .pop table{width:100%;border-collapse:collapse;margin:6px 0;font-size:12px;}
+  .pop td{padding:3px 4px;border-top:1px solid var(--border-soft);}
+  [hidden]{display:none!important;}
+</style>
+</head>
+<body>
+<div class="demo-bar">
+  תצוגה:
+  <button id="d-w" class="on" onclick="setView('weeks')">שבועות (חדש)</button>
+  <button id="d-c" onclick="setView('cards')">כרטיסים + מד עומס חדש</button>
+  <span>· נסו לסמן "עליות" או "מדרגות" · לחצו "איך מחושב?"</span>
+</div>
+<div class="app">
+  <div class="nav"></div>
+  <div class="page">
+    <div class="bar">
+      <h1>לוח אימונים</h1>
+      <span class="chip-info" id="range">23.11 – 2.1 · 6 שבועות</span>
+      <button class="btn">⚙︎</button>
+      <div class="grow"></div>
+      <div class="seg">
+        <button title="שעות">🕒</button>
+        <button id="v-c" title="כרטיסים" onclick="setView('cards')">▦</button>
+        <button id="v-w" class="on new" title="שבועות" onclick="setView('weeks')">☰ שבועות</button>
+      </div>
+      <button class="btn">פרסום</button>
+      <button class="btn">⋯</button>
+      <button class="btn">›</button><button class="btn">השבוע</button><button class="btn">‹</button>
+    </div>
+
+    <!-- ══ NEW load meter ══ -->
+    <div class="lm">
+      <div class="lm-main">
+        <div><div class="lm-num">412<small>נק׳ עומס</small></div><div class="lm-sub">תוכנן השבוע · 6.2 ש׳</div></div>
+      </div>
+      <div class="gauge" title="עומס השבוע ביחס לממוצע 4 השבועות הקודמים">
+        <div class="track"><i style="width:27%;background:#CBD5E1"></i><i style="width:33%;background:#86EFAC"></i><i style="width:13%;background:#FCD34D"></i><i style="width:27%;background:#FCA5A5"></i></div>
+        <div class="pin" style="inset-inline-start:63%"></div>
+        <span class="lbl" style="inset-inline-start:27%">0.8</span><span class="lbl" style="inset-inline-start:60%">1.3</span><span class="lbl" style="inset-inline-start:73%">1.5</span>
+      </div>
+      <div>
+        <div class="lm-msg warn">‎+34% מהממוצע של 4 השבועות האחרונים</div>
+        <div class="lm-sub">עלייה חדה. מעל 1.3 כדאי לבדוק, מעל 1.5 סיכון לפציעה</div>
+      </div>
+      <div class="lm-pd"><span>בוצע עד עכשיו</span><b>168</b><span>/ 412</span></div>
+      <span class="pill">🏊 2 · 3.4 ק״מ</span><span class="pill">🏃 2 · 95 דק׳</span><span class="pill">🚴 1 · 3 ש׳</span><span class="pill">🏋 1</span>
+      <span class="help" onclick="document.getElementById('pop').classList.toggle('open')">איך מחושב?</span>
+    </div>
+
+    <!-- ══ weeks view ══ -->
+    <div id="weeks">
+      <div class="wv-tools">
+        <div class="mark" id="mark">🔍<input id="q" placeholder="לסמן אימונים לפי מילה (עליות, מדרגות…)" oninput="mark(this.value)"><span class="x" onclick="mark('')">✕</span></div>
+        <span class="tl">נפוצים:</span>
+        <button class="kw" onclick="mark('עליות')">עליות</button>
+        <button class="kw" onclick="mark('מדרגות')">מדרגות</button>
+        <button class="kw" onclick="mark('טמפו')">טמפו</button>
+        <button class="kw" onclick="mark('אינטרוולים')">אינטרוולים</button>
+        <button class="kw" onclick="mark('נפח')">נפח</button>
+        <div class="grow"></div>
+        <span class="tl">כמה שבועות:</span>
+        <div class="seg"><button>4</button><button class="on">6</button><button>8</button></div>
+      </div>
+      <div style="height:8px"></div>
+
+      <div class="wv" id="wv">
+        <div class="hd">שבוע</div><div class="hd">א׳</div><div class="hd">ב׳</div><div class="hd">ג׳</div><div class="hd">ד׳</div><div class="hd">ה׳</div><div class="hd">ו׳</div><div class="hd">ש׳</div><div class="hd">עומס</div>
+      </div>
+      <div style="height:8px"></div>
+      <div class="note">
+        <b>מה רואים:</b> כל שורה היא שבוע, וכל עמודה יום. כך אותו יום בשבועות שונים נמצא אחד מתחת לשני (ב׳: עליות ← מדרגות ← פארטלק).
+        לחיצה על אימון פותחת אותו כמו בלוח. לחיצה על שם השבוע עוברת לשבוע הזה בתצוגה הרגילה. גרירה של אימון משבוע קודם אל השבוע הנוכחי מעתיקה אותו.
+        הכל לפי הבחירה בפאנל (קבוצה או ספורטאי). <b>הפאנל הצדדי</b> נשאר זמין גם כאן (כאן מוצג סגור).
+      </div>
+    </div>
+
+    <div id="cards" hidden>
+      <div class="note"><b>בתצוגת הכרטיסים והשעות</b> הלוח עצמו לא משתנה. רק רצועת הסיכום למעלה מוחלפת במד העומס החדש.</div>
+    </div>
+  </div>
+</div>
+
+<div class="pop" id="pop">
+  <h3>איך מחושב העומס?</h3>
+  <b>נקודות עומס = דקות × קושי (RPE 1–10)</b>. השיטה המקובלת (sRPE), ובה אימון ארוך וקל ואימון קצר וקשה נספרים באותה שפה.
+  <table>
+    <tr><td><b>מתוכנן</b></td><td>הקושי לפי האזורים שכתובים באימון: Z1=2, Z2=3, Z3=5, Z4=7, Z5=9. אימון בלי אזורים נחשב 4.</td></tr>
+    <tr><td><b>בוצע</b></td><td>ה-RPE מהמשוב: של הספורטאי בתצוגת ספורטאי, או ההערכה שלך לקבוצה.</td></tr>
+    <tr><td><b>היחס</b></td><td>עומס השבוע חלקי הממוצע של 4 השבועות הקודמים. 0.8–1.3 תקין, 1.3–1.5 עלייה חדה, מעל 1.5 סיכון. מתחת ל-0.8 שבוע קל (מתאים לשבוע מנוחה).</td></tr>
+  </table>
+  השיטה נבחרת בהגדרות (משך בלבד או משך × קושי), כך שאפשר לחזור לשיטה הקודמת.
+</div>
+
+<script>
+  // a sport class, title, status
+  const W = [
+    {n:48,d:'23–29.11',ph:['ph-base','בסיס'],load:[330,310],acr:['ok','1.02'],cells:[
+      [['sw','שחייה · נוער 3 ק״מ','done']],[['rn','ריצה · טמפו 3×8 דק׳','done']],[['gy','כוח · רגליים','done',1]],[['sw','שחייה · טכניקה','done']],[['rn','ריצה קלה 40 דק׳','done']],[['bk','רכיבת נפח 2.5 ש׳','done']],[]]},
+    {n:49,d:'30.11–6.12',ph:['ph-base','בסיס'],load:[345,330],acr:['ok','1.06'],cells:[
+      [['sw','שחייה · נוער 3.2 ק״מ','done']],[['rn','ריצה · פארטלק 6×2 דק׳','done']],[['gy','כוח · פלג עליון','done',1]],[['sw','שחייה · CSS','part']],[['rn','ריצה קלה 45 דק׳','done']],[['bk','רכיבת נפח 2.5 ש׳','done']],[]]},
+    {n:50,d:'7–13.12',ph:['ph-build','בנייה'],load:[380,350],acr:['ok','1.12'],cells:[
+      [['sw','שחייה · נוער 3.4 ק״מ','done']],[['rn','מדרגות 8×1 דק׳ + כוח רגליים','done']],[['gy','כוח · רגליים','done',1]],[['sw','שחייה · אינטרוולים 10×100','done']],[['rn','ריצה קלה 45 דק׳','miss']],[['bk','רכיבת נפח 3 ש׳','done']],[]]},
+    {n:51,d:'14–20.12',ph:['ph-build','בנייה'],load:[395,380],acr:['ok','1.10'],cells:[
+      [['sw','שחייה · נוער 3.4 ק״מ','done']],[['rn','ריצה · עליות קצרות 8×30 שנ׳','part']],[['gy','כוח · פלג עליון','done',1]],[['sw','שחייה · אינטרוולים 8×200','done']],[['rn','ריצה · טמפו 2×12 דק׳','done']],[['bk','רכיבת נפח 3 ש׳','done']],[]]},
+    {n:52,d:'21–27.12',ph:['ph-rest','הורדה'],load:[250,240],acr:['low','0.69'],cells:[
+      [['sw','שחייה קלה 2 ק״מ','done']],[['rn','ריצה קלה 30 דק׳','done']],[],[['sw','שחייה · טכניקה','done']],[],[['bk','רכיבה קלה 1.5 ש׳','done']],[]]},
+    {n:53,d:'28.12–2.1',ph:['ph-build','בנייה'],load:[412,168],acr:['warn','1.34'],cur:1,cells:[
+      [['sw','שחייה · נוער 3.4 ק״מ','done']],[['rn','ריצה · עליות ארוכות 6×90 שנ׳','done']],[['gy','כוח · רגליים','',1]],[['sw','לא נכתב עדיין','empty']],[['rn','ריצה · טמפו 3×10 דק׳','']],[['bk','רכיבת נפח 3.5 ש׳','']],[]]},
+  ];
+  const ICON = {sw:'🏊',rn:'🏃',bk:'🚴',gy:'🏋'};
+  const ST = {done:'done',part:'part',miss:'miss',empty:'empty','':''};
+  const wv = document.getElementById('wv');
+  const max = 450;
+  for (const w of W){
+    const row = document.createElement('div'); row.className = 'row' + (w.cur ? ' cur' : '');
+    row.innerHTML = `<div class="wk"><b>שבוע ${w.n}${w.cur?' · השבוע':''}</b><span><bdi dir="ltr">${w.d}</bdi></span><span class="ph ${w.ph[0]}">${w.ph[1]}</span></div>` +
+      w.cells.map(c => `<div class="cell">${c.map(s => `<div class="s ${s[0]} ${ST[s[2]]} ${s[3]?'personal':''}" data-t="${s[1]}"><span class="ic">${ICON[s[0]]}</span><span class="tt">${s[1]}</span></div>`).join('')}</div>`).join('') +
+      `<div class="sum"><div class="n">${w.load[0]} <small>נק׳ · בוצע ${w.load[1]}</small></div><div class="bars"><i class="pl" style="width:${w.load[0]/max*100}%"></i><i class="dn" style="width:${w.load[1]/max*100}%"></i></div><span class="acr ${w.acr[0]}">יחס ${w.acr[1]}</span></div>`;
+    wv.appendChild(row);
+  }
+  function mark(q){
+    document.getElementById('q').value = q;
+    const on = !!q.trim();
+    wv.classList.toggle('marking', on);
+    document.getElementById('mark').classList.toggle('on', on);
+    document.querySelectorAll('.kw').forEach(b => b.classList.toggle('on', b.textContent === q));
+    document.querySelectorAll('.s').forEach(s => s.classList.toggle('hit', on && s.dataset.t.includes(q.trim())));
+  }
+  function setView(v){
+    const w = v === 'weeks';
+    document.getElementById('weeks').hidden = !w;
+    document.getElementById('cards').hidden = w;
+    document.getElementById('v-w').classList.toggle('on', w);
+    document.getElementById('v-c').classList.toggle('on', !w);
+    document.getElementById('d-w').classList.toggle('on', w);
+    document.getElementById('d-c').classList.toggle('on', !w);
+    document.getElementById('range').textContent = w ? '23.11 – 2.1 · 6 שבועות' : '28.12 – 2.1 · שבוע 53';
+  }
+  if (location.hash === '#mark') mark('עליות');
+  if (location.hash === '#pop') document.getElementById('pop').classList.add('open');
+</script>
+</body>
+</html>

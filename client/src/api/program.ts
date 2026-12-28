@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { env } from "@/env/env";
-import type { Program, ProgramWeekContext } from "@/shared/types/periodization";
+import type { Program, ProgramWeekContext, ProgramWeekMark } from "@/shared/types/periodization";
 
 const PROGRAM_API = "/programs";
 
@@ -36,4 +36,12 @@ export async function getProgramContext(ownerType: "group" | "athlete", ownerId:
   const res = await fetch(`${env.apiUrl}${PROGRAM_API}/context?${q}`);
   if (!res.ok) throw new Error("Failed to load program context");
   return (await res.json()) as ProgramWeekContext[];
+}
+
+/** Phase and deload of each week from `from` to `to` (YYYY-MM-DD) of the plans that apply to a group / athlete. */
+export async function getProgramWeeks(ownerType: "group" | "athlete", ownerId: string, from: string, to: string) {
+  const q = new URLSearchParams({ ownerType, ownerId, from, to });
+  const res = await fetch(`${env.apiUrl}${PROGRAM_API}/weeks?${q}`);
+  if (!res.ok) throw new Error("Failed to load program weeks");
+  return (await res.json()) as ProgramWeekMark[];
 }
