@@ -2,11 +2,13 @@ import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Copy, FileText, Flag, History, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
-import type { BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
+import type { Athlete, BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
+import type { AthleteMembership } from "@/shared/types/membership";
 import { getGroups } from "@/api/group";
 import { duplicateSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, setAthletePlan, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthletes } from "@/api/athlete";
+import { getAllAthleteGroups } from "@/api/athleteGroup";
 import { getGoals } from "@/api/goals";
 import { createTraining, getTrainings } from "@/api/training";
 import { getStaffList } from "@/api/staff";
@@ -26,6 +28,7 @@ import EventDialog from "./EventDialog";
 import DayCards from "./DayCards";
 import { FeedbackChip, FeedbackDialog, feedbackTone } from "./SessionFeedback";
 import SportMark from "./SportMark";
+import SidePanel, { type PanelMode } from "./SidePanel";
 import { ghostsOf, ghostText, GhostItem, isGhost, PostponedTag } from "./Postponed";
 import { workoutLabel, type WorkoutPart } from "./workoutParts";
 import { getEvents } from "@/api/weekTools";
@@ -63,7 +66,8 @@ export default function Board() {
     return startOfWeek(w ? new Date(Number(w[1]), Number(w[2]) - 1, Number(w[3])) : new Date());
   });
   const [groups, setGroups] = useState<Group[]>([]);
-  const [groupId, setGroupId] = useState(params.get("group") ?? "");
+  // group OR athlete (chosen in the side panel); an athlete link wins over a group one
+  const [groupId, setGroupId] = useState(params.get("athlete") ? "" : params.get("group") ?? "");
   const [skeleton, setSkeleton] = useState<SkeletonSlot[]>([]); // empty slots of the season plan
   const [allSessions, setAllSessions] = useState<SessionOccurrence[]>([]);
   // missed this week and postponed to another week: only their placeholders are drawn here
@@ -71,13 +75,38 @@ export default function Board() {
   const [staffList, setStaffList] = useState<StaffListItem[]>([]);
   const [staffId, setStaffId] = useState("");
   const [sport, setSport] = useState("");
-  const [athletes, setAthletes] = useState<{ id: string; name: string }[]>([]);
+  const [athletes, setAthletes] = useState<Athlete[]>([]);
+  const [memberships, setMemberships] = useState<AthleteMembership[]>([]);
   const [athleteId, setAthleteId] = useState(params.get("athlete") ?? "");
-  const [athleteText, setAthleteText] = useState("");
-  useEffect(() => {
-    // a linked athlete: show their name in the filter box once the list is loaded
-    if (athleteId && !athleteText) setAthleteText(athletes.find((a) => a.id === athleteId)?.name ?? "");
-  }, [athletes, athleteId, athleteText]);
+  const [panelMode, setPanelMode] = useState<PanelMode>(params.get("athlete") ? "ath" : "grp");
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("bd.panel") !== "closed");
+  const openPanel = (open: boolean) => {
+    setPanelOpen(open);
+    localStorage.setItem("bd.panel", open ? "open" : "closed");
+  };
+  // the last group / athlete picked, so switching between the two modes comes back to them
+  const lastPick = useRef({ group: groupId, athlete: athleteId });
+  const pickGroup = (id: string) => {
+    lastPick.current.group = id;
+    setPanelMode("grp");
+    setGroupId(id);
+    setAthleteId("");
+  };
+  const pickAthlete = (id: string) => {
+    lastPick.current.athlete = id;
+    setPanelMode("ath");
+    setAthleteId(id);
+    setGroupId("");
+  };
+  const switchMode = (m: PanelMode) => {
+    if (m === panelMode) return;
+    if (m === "grp") pickGroup(lastPick.current.group);
+    else {
+      setPanelMode("ath");
+      setGroupId("");
+      setAthleteId(lastPick.current.athlete);
+    }
+  };
 
   // filters apply on the client so every dropdown can be built from the loaded data
   const shown = useCallback(
@@ -181,10 +210,11 @@ export default function Board() {
       .then(setGroups)
       .catch(() => setFailed(true));
     getAthletes()
-      .then((list: { id: string; name: string }[]) =>
-        setAthletes(list.map((a) => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name)))
-      )
+      .then((list: Athlete[]) => setAthletes([...list].sort((a, b) => a.name.localeCompare(b.name))))
       .catch(() => {}); // athlete filter is optional
+    getAllAthleteGroups()
+      .then((list: AthleteMembership[]) => setMemberships(Array.isArray(list) ? list : []))
+      .catch(() => {}); // only the side panel's grouping uses it
     getStaffList()
       .then((list) => setStaffList(list.filter((s) => s.active)))
       .catch(() => {}); // staff filter is optional: the board works without it
@@ -307,10 +337,8 @@ export default function Board() {
   const sports = useMemo(() => [...new Set(groups.map((g) => g.sport).filter(Boolean))].sort(), [groups]);
   // active filters as removable chips next to the filter button
   const activeFilters = [
-    groupId && { key: "g", label: groups.find((g) => g.id === groupId)?.name ?? groupId, clear: () => setGroupId("") },
     staffId && { key: "s", label: staffList.find((s) => s.id === staffId)?.name ?? staffId, clear: () => setStaffId("") },
     sport && { key: "p", label: sport, clear: () => setSport("") },
-    athleteId && { key: "a", label: athletes.find((a) => a.id === athleteId)?.name ?? athleteId, clear: () => { setAthleteId(""); setAthleteText(""); } },
   ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
 
   const blankTraining = (): Training => ({
@@ -538,17 +566,6 @@ export default function Board() {
           {filterOpen && (
             <div className="bd-popover">
               <label className="bd-field">
-                <span>{t("board.group")}</span>
-                <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-                  <option value="">{t("board.allGroups")}</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="bd-field">
                 <span>{t("board.staff")}</span>
                 <select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
                   <option value="">{t("board.allStaff")}</option>
@@ -558,24 +575,6 @@ export default function Board() {
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="bd-field">
-                <span>{t("board.athlete")}</span>
-                <input
-                  list="bd-athletes"
-                  value={athleteText}
-                  placeholder={t("board.athletePlaceholder")}
-                  onChange={(e) => {
-                    setAthleteText(e.target.value);
-                    const match = athletes.find((a) => a.name === e.target.value);
-                    setAthleteId(match ? match.id : "");
-                  }}
-                />
-                <datalist id="bd-athletes">
-                  {athletes.map((a) => (
-                    <option key={a.id} value={a.name} />
-                  ))}
-                </datalist>
               </label>
               {sports.length > 1 && (
                 <label className="bd-field">
@@ -933,6 +932,22 @@ export default function Board() {
       </div>
       )}
         </div>
+        <SidePanel
+          mode={panelMode}
+          onMode={switchMode}
+          groups={groups}
+          athletes={athletes}
+          memberships={memberships}
+          groupId={groupId}
+          athleteId={athleteId}
+          onPickGroup={pickGroup}
+          onPickAthlete={pickAthlete}
+          weekStart={weekStart}
+          refreshKey={allSessions}
+          open={panelOpen}
+          onOpen={openPanel}
+          view={view}
+        />
       </div>
 
       {selected && (

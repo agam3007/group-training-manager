@@ -3,7 +3,7 @@ import { Ban, CheckCircle2, CircleDashed, MessageSquarePlus, MessageSquareText, 
 import type { ExecutionStatus, SessionOccurrence, Training, TrainingSnapshot, TrainingType } from "@/shared/types";
 import { moveSession, removeSessionFeedback, saveSessionFeedback, updateExtraSession } from "@/api/sessions";
 import { useLang } from "@/i18n/LanguageContext";
-import { addDays, canFeedback, fromInputs, toDateInput, toTimeInput, whenText } from "./boardUtils";
+import { addDays, canFeedback, currentFeedback, fromInputs, toDateInput, toTimeInput, whenText } from "./boardUtils";
 import PlannedVsDone from "./PlannedVsDone";
 
 const STATUSES: ExecutionStatus[] = ["done", "partial", "modified", "not_done"];
@@ -16,19 +16,6 @@ export type FeedbackAthlete = { id: string; name: string };
 
 /** the board's full workout editor; "performed" = writing what was done in a past session */
 export type OpenEditor = (training: Training, save: (tr: Training) => Promise<void>, as?: "performed") => void;
-
-/** Who the feedback is about and what is already written: one athlete (personal session / athlete filter) or the whole session. */
-function currentFeedback(occ: SessionOccurrence, athlete?: FeedbackAthlete) {
-  const who = occ.personal && occ.athleteId ? { id: occ.athleteId, name: occ.athleteName ?? "" } : athlete;
-  // the rating is of the session's workout: not asked about one athlete of a group session
-  const rates = !who || !!occ.personal;
-  const own = who ? occ.athleteFeedback?.find((f) => f.athleteId === who.id) : occ.report;
-  const rated = rates ? occ.coachFeedback : undefined;
-  const fb = { status: own?.status, rpe: own?.rpe, rating: rated?.rating, tags: rated?.tags ?? [], note: own?.note ?? rated?.note, performed: own?.performed };
-  // the workout the feedback is about: one athlete's own workout or level's when the board shows them, else the session's
-  const planned = who && !occ.personal ? ((occ.myPlan?.mode === "replaced" && occ.myPlan.training) || occ.myVariant?.training || occ.plannedTraining) : occ.plannedTraining;
-  return { who, rates, fb, planned, given: !!(fb.status || fb.rpe || fb.rating || fb.note) };
-}
 
 /** The editor starts from what was planned (a copy: the plan itself is not touched), or from what was already written. */
 function doneDraft(occ: SessionOccurrence, planned?: TrainingSnapshot, performed?: TrainingSnapshot): Training {

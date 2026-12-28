@@ -142,3 +142,26 @@ export function placeDay(items: SessionOccurrence[]): Placed[] {
   if (cluster.length) flush();
   return out;
 }
+
+/**
+ * What a session holds for the one who does it: in an athlete's view their own workout ("replaced") or the group's at
+ * their % ("adapted"); otherwise the session's workout.
+ */
+export function effective(s: SessionOccurrence, athleteView: boolean): { training?: TrainingSnapshot; scale: number } {
+  if (athleteView && s.myPlan?.mode === "replaced") return { training: s.myPlan.training ?? s.plannedTraining, scale: 1 };
+  if (athleteView && s.myPlan?.mode === "adapted") return { training: s.plannedTraining, scale: (s.myPlan.scale ?? 100) / 100 };
+  return { training: s.plannedTraining, scale: 1 };
+}
+
+/** Who the feedback is about and what is already written: one athlete (personal session / athlete filter) or the whole session. */
+export function currentFeedback(occ: SessionOccurrence, athlete?: { id: string; name: string }) {
+  const who = occ.personal && occ.athleteId ? { id: occ.athleteId, name: occ.athleteName ?? "" } : athlete;
+  // the rating is of the session's workout: not asked about one athlete of a group session
+  const rates = !who || !!occ.personal;
+  const own = who ? occ.athleteFeedback?.find((f) => f.athleteId === who.id) : occ.report;
+  const rated = rates ? occ.coachFeedback : undefined;
+  const fb = { status: own?.status, rpe: own?.rpe, rating: rated?.rating, tags: rated?.tags ?? [], note: own?.note ?? rated?.note, performed: own?.performed };
+  // the workout the feedback is about: one athlete's own workout or level's when the board shows them, else the session's
+  const planned = who && !occ.personal ? ((occ.myPlan?.mode === "replaced" && occ.myPlan.training) || occ.myVariant?.training || occ.plannedTraining) : occ.plannedTraining;
+  return { who, rates, fb, planned, given: !!(fb.status || fb.rpe || fb.rating || fb.note) };
+}

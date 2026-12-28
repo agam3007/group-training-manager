@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { BarChart3, ChevronDown, Zap } from "lucide-react";
-import type { SessionOccurrence, TrainingSnapshot } from "@/shared/types";
+import type { SessionOccurrence } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
 import { getLoadMethod } from "@/load/loadEngine";
 import { stepStats } from "./workoutParts";
-import { SPORT_ICON, asSport, sameDay, sessionSports } from "./boardUtils";
+import { SPORT_ICON, asSport, effective, sameDay, sessionSports } from "./boardUtils";
 const ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5"];
 
 interface SportSum {
@@ -21,16 +21,6 @@ interface WeekSum {
   bySport: Record<string, SportSum>;
   /** meters (or minutes where a step has no distance) per intensity zone */
   zones: Record<string, number>;
-}
-
-/**
- * What a session holds for the one who does it: in an athlete's view their own workout ("replaced") or the group's at
- * their % ("adapted"); otherwise the session's workout.
- */
-function effective(s: SessionOccurrence, athleteView: boolean): { training?: TrainingSnapshot; scale: number } {
-  if (athleteView && s.myPlan?.mode === "replaced") return { training: s.myPlan.training ?? s.plannedTraining, scale: 1 };
-  if (athleteView && s.myPlan?.mode === "adapted") return { training: s.plannedTraining, scale: (s.myPlan.scale ?? 100) / 100 };
-  return { training: s.plannedTraining, scale: 1 };
 }
 
 function summarize(sessions: SessionOccurrence[], days: Date[], athleteView: boolean): WeekSum {

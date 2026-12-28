@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Board — athlete panel & quick switch</title>
+<style>
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-hover:#F1F5F9;--surface-subtle:#E0F2FE;--border:#CBD5E1;--border-soft:#E2E8F0;--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-dim:rgba(37,99,235,.08);--success:#16A34A;--success-bg:#DCFCE7;--danger:#DC2626;--danger-bg:#FEE2E2;--warning:#D97706;--warning-bg:#FEF3C7;--amber:#F59E0B;--shadow-lg:0 8px 32px rgba(15,23,42,.12);--side:#1f5fbf;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+  button,input,select{font:inherit;}
+  .demo-bar{padding:8px 24px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:11.5px;color:#92400E;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .demo-bar button{border:1px solid #FCD34D;background:#FFF;border-radius:8px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;color:#92400E;}
+  .demo-bar button.on{background:#FCD34D;}
+
+  .app{display:flex;min-height:calc(100vh - 34px);}
+  .nav{width:64px;background:var(--side);flex:none;}
+  .page{flex:1;display:flex;flex-direction:column;padding:14px 18px;gap:10px;min-width:0;}
+
+  /* ── toolbar ── */
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bar h1{font-size:18px;font-weight:900;margin-inline-end:4px;}
+  .chip-info{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-dim);padding:4px 10px;border-radius:999px;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .btn.icon{padding:7px 9px;}
+  .grow{flex:1;}
+  .rel{position:relative;}
+
+  /* NEW: who am I planning for — one clear row under the title */
+  .who{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 10px;}
+  .mode{display:inline-flex;background:var(--surface-hover);border-radius:11px;padding:3px;}
+  .mode button{border:none;background:transparent;padding:7px 16px;border-radius:9px;font-size:13px;font-weight:900;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:6px;}
+  .mode button.on{background:var(--surface);color:var(--accent);box-shadow:0 1px 3px rgba(15,23,42,.12);}
+  .gchips{display:flex;gap:6px;flex-wrap:wrap;}
+  .gchip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:800;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:6px;}
+  .gchip .dot{width:8px;height:8px;border-radius:50%;background:var(--c);}
+  .gchip.on{background:var(--accent);border-color:var(--accent);color:#FFF;}
+  .gchip.on .dot{background:#FFF;}
+
+  .picker{display:flex;align-items:center;gap:4px;}
+  .pick-btn{display:flex;align-items:center;gap:8px;border:1.5px solid var(--accent);background:var(--surface);border-radius:11px;padding:5px 10px 5px 8px;cursor:pointer;min-width:220px;}
+  .av{width:28px;height:28px;border-radius:50%;background:var(--surface-subtle);color:#075985;font-size:12px;font-weight:900;display:grid;place-items:center;flex:none;}
+  .pick-btn .nm{font-size:13.5px;font-weight:900;}
+  .pick-btn .sub{font-size:11px;font-weight:700;color:var(--text-faint);}
+  .pick-btn .caret{margin-inline-start:auto;color:var(--text-faint);font-size:11px;}
+  .step{border:1px solid var(--border);background:var(--surface);border-radius:9px;width:30px;height:30px;cursor:pointer;color:var(--text-muted);font-weight:900;}
+  .step-lbl{font-size:11px;font-weight:800;color:var(--text-faint);}
+  .recent{display:flex;gap:5px;align-items:center;}
+  .recent .lbl{font-size:11px;font-weight:800;color:var(--text-faint);}
+  .rchip{border:1px dashed var(--border);background:transparent;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+
+  .dd{position:absolute;top:calc(100% + 6px);inset-inline-start:0;width:320px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg);z-index:30;display:none;overflow:hidden;}
+  .dd.open{display:block;}
+  .dd input{width:100%;border:none;border-bottom:1px solid var(--border-soft);padding:11px 12px;font-size:13px;outline:none;}
+  .dd .grp{font-size:10.5px;font-weight:900;color:var(--text-faint);padding:9px 12px 4px;letter-spacing:.3px;}
+  .dd .row{display:flex;align-items:center;gap:8px;padding:7px 12px;cursor:pointer;font-size:13px;font-weight:700;}
+  .dd .row:hover,.dd .row.cur{background:var(--accent-dim);}
+  .dd .row .av{width:24px;height:24px;font-size:10.5px;}
+  .dd .row .tags{margin-inline-start:auto;display:flex;gap:4px;}
+  .tag{font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;}
+  .t-inj{background:var(--danger-bg);color:var(--danger);}
+  .t-race{background:#EDE9FE;color:#6D28D9;}
+  .t-lim{background:var(--warning-bg);color:#92400E;}
+
+  /* ── body: board + side panel ── */
+  .body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;flex:1;min-height:0;}
+  .body.closed{grid-template-columns:minmax(0,1fr) 34px;}
+
+  .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-content:start;}
+  .day{display:flex;flex-direction:column;gap:6px;}
+  .dh{font-size:12px;font-weight:800;color:var(--text-muted);padding:2px 4px;}
+  .dh.today{color:var(--accent);}
+  .ses{border:1px solid var(--border);border-inline-start:4px solid var(--c);border-radius:10px;background:var(--surface);padding:7px 8px;display:flex;flex-direction:column;gap:3px;}
+  .ses .tm{font-size:11px;font-weight:800;color:var(--text-muted);}
+  .ses .gn{font-size:12.5px;font-weight:800;}
+  .ses .tot{font-size:10.5px;color:var(--text-faint);font-weight:800;}
+  .ses.personal{border-style:dashed;border-inline-start-style:solid;}
+  .ses.done{background:#F0FDF4;border-color:#86EFAC;border-inline-start-color:var(--success);}
+  .ses.part{background:#FFFBEB;border-color:#FCD34D;border-inline-start-color:var(--amber);}
+  .add{border:1.5px dashed var(--border);border-radius:10px;padding:8px;font-size:11px;font-weight:800;color:var(--text-faint);text-align:center;cursor:pointer;}
+
+  /* ── the panel ── */
+  .panel{border:1px solid var(--border);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;overflow:hidden;align-self:start;max-height:calc(100vh - 150px);}
+  .p-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border-soft);}
+  .p-head .av{width:40px;height:40px;font-size:15px;}
+  .p-head .nm{font-size:15px;font-weight:900;}
+  .p-head .sub{font-size:11.5px;font-weight:700;color:var(--text-muted);}
+  .p-head .acts{margin-inline-start:auto;display:flex;gap:4px;}
+  .ib{border:1px solid var(--border);background:var(--surface);border-radius:8px;width:28px;height:28px;cursor:pointer;color:var(--text-muted);font-size:13px;display:grid;place-items:center;}
+  .p-scroll{overflow:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px;}
+  .sec{border:1px solid var(--border-soft);border-radius:11px;padding:9px 10px;}
+  .sec h4{font-size:11px;font-weight:900;color:var(--text-faint);letter-spacing:.3px;margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+  .sec h4 .more{margin-inline-start:auto;color:var(--accent);font-weight:800;cursor:pointer;}
+  .alert{border-radius:11px;padding:9px 10px;display:flex;gap:8px;font-size:12.5px;font-weight:700;line-height:1.45;}
+  .alert b{font-weight:900;}
+  .al-inj{background:var(--danger-bg);color:#7F1D1D;}
+  .al-lim{background:var(--warning-bg);color:#78350F;}
+  .txt{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.5;}
+  .goal{display:flex;align-items:center;gap:10px;}
+  .goal .cd{background:#EDE9FE;color:#6D28D9;border-radius:10px;padding:5px 9px;text-align:center;flex:none;}
+  .goal .cd b{display:block;font-size:17px;font-weight:900;line-height:1;}
+  .goal .cd span{font-size:9.5px;font-weight:800;}
+  .goal .gt{font-size:12.5px;font-weight:800;}
+  .goal .gs{font-size:11px;font-weight:700;color:var(--text-muted);}
+  .zt{width:100%;border-collapse:collapse;font-size:11.5px;}
+  .zt th{font-weight:800;color:var(--text-faint);text-align:start;padding:3px 4px;font-size:10.5px;}
+  .zt td{padding:3px 4px;font-weight:700;border-top:1px solid var(--border-soft);direction:ltr;text-align:right;}
+  .zt td:first-child{direction:rtl;font-weight:900;}
+  .z1{color:#64748B}.z2{color:#16A34A}.z3{color:#CA8A04}.z4{color:#EA580C}.z5{color:#DC2626}
+  .tests{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .test{background:var(--surface-hover);border-radius:9px;padding:6px 8px;}
+  .test .v{font-size:14px;font-weight:900;direction:ltr;text-align:right;}
+  .test .l{font-size:10.5px;font-weight:800;color:var(--text-muted);}
+  .test .d{font-size:10px;font-weight:700;color:var(--text-faint);}
+  .up{color:var(--success);font-size:10.5px;font-weight:900;}
+  .weeks{display:flex;align-items:flex-end;gap:8px;height:78px;padding-top:4px;}
+  .wk{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end;}
+  .wk .bars{display:flex;gap:2px;align-items:flex-end;height:58px;}
+  .wk .b{width:10px;border-radius:3px 3px 0 0;}
+  .wk .pl{background:#CBD5E1;}
+  .wk .dn{background:var(--accent);}
+  .wk .wl{font-size:10px;font-weight:800;color:var(--text-faint);}
+  .wk.cur .wl{color:var(--accent);}
+  .legend{display:flex;gap:10px;font-size:10.5px;font-weight:800;color:var(--text-muted);margin-top:4px;}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-inline-end:4px;vertical-align:-1px;}
+  .kpi{display:flex;gap:6px;margin-top:6px;}
+  .kpi div{flex:1;background:var(--surface-hover);border-radius:8px;padding:5px 7px;}
+  .kpi b{display:block;font-size:14px;font-weight:900;}
+  .kpi span{font-size:10px;font-weight:800;color:var(--text-muted);}
+  .fb{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border-soft);}
+  .fb:first-of-type{border-top:none;padding-top:0;}
+  .fb .st{width:8px;border-radius:4px;flex:none;}
+  .fb .ft{font-size:12px;font-weight:800;}
+  .fb .fm{font-size:10.5px;font-weight:700;color:var(--text-faint);}
+  .fb .fn{font-size:11.5px;font-weight:600;color:var(--text-muted);margin-top:2px;}
+  .rpe{font-size:10.5px;font-weight:900;background:var(--surface-hover);border-radius:6px;padding:1px 6px;margin-inline-start:4px;}
+  .note-edit{width:100%;border:1px dashed var(--border);border-radius:9px;padding:7px 9px;font-size:12px;color:var(--text-faint);background:transparent;text-align:start;cursor:text;margin-top:6px;}
+  .who-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--border-soft);cursor:pointer;font-size:12.5px;font-weight:800;}
+  .who-row:first-of-type{border-top:none;}
+  .who-row .av{width:24px;height:24px;font-size:10px;}
+  .who-row .why{font-size:11px;font-weight:700;color:var(--text-muted);margin-inline-start:auto;}
+
+  /* selector at the top of the panel */
+  .sel-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border-soft);background:#FBFDFF;}
+  .sel-top{display:flex;gap:6px;align-items:center;}
+  .sel-top .mode{flex:1;}
+  .sel-top .mode button{flex:1;justify-content:center;}
+  .sel-box .picker .rel{flex:1;min-width:0;}
+  .sel-box .pick-btn{width:100%;min-width:0;}
+  .pk-txt{min-width:0;text-align:start;}
+  .pk-txt .nm,.pk-txt .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sel-box .rchip{font-size:11px;padding:3px 8px;}
+  .sel-box .dd{width:100%;}
+  .sel-box .recent{flex-wrap:wrap;}
+  .p-body{display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+  .p-body[hidden]{display:none!important;}
+
+  .p-closed{border:1px solid var(--border);border-radius:14px;background:var(--surface);writing-mode:vertical-rl;padding:12px 6px;font-size:12px;font-weight:900;color:var(--accent);cursor:pointer;align-self:start;display:none;}
+  .body.closed .panel{display:none;}
+  .body.closed .p-closed{display:block;}
+
+  .callout{font-size:11px;font-weight:800;color:#6D28D9;background:#F5F3FF;border:1px dashed #C4B5FD;border-radius:8px;padding:5px 9px;}
+  [hidden]{display:none!important;}
+</style>
+</head>
+<body>
+<div class="demo-bar">
+  מצב תצוגה:
+  <button id="d-ath" class="on" onclick="setMode('ath')">ספורטאי נבחר</button>
+  <button id="d-grp" onclick="setMode('grp')">קבוצה נבחרת</button>
+  <button id="d-close" onclick="togglePanel()">פאנל סגור / פתוח</button>
+  <span>· לחצו על שם הספורטאי לפתיחת הבחירה המהירה</span>
+</div>
+<div class="app">
+  <div class="nav"></div>
+  <div class="page">
+    <!-- title row: unchanged except the filter button now holds only staff / sport -->
+    <div class="bar">
+      <h1>לוח אימונים</h1>
+      <span class="chip-info">28.12 – 3.1 · שבוע 53</span>
+      <button class="btn icon" title="סינון נוסף: מאמן, ענף">⚙︎ סינון נוסף</button>
+      <div class="grow"></div>
+      <button class="btn icon">🕒</button><button class="btn icon">▦</button>
+      <button class="btn">פרסום</button>
+      <button class="btn icon">⋯</button>
+      <button class="btn icon">›</button><button class="btn">השבוע</button><button class="btn icon">‹</button>
+    </div>
+
+    <div class="body" id="body">
+      <!-- the week (cards view, simplified) -->
+      <div class="days">
+        <div class="day"><div class="dh">א׳ 28.12</div>
+          <div class="ses done" style="--c:#2563EB"><span class="tm">17:00</span><span class="gn">שחייה · נוער</span><span class="tot">3.2 ק״מ · 75 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ב׳ 29.12</div>
+          <div class="ses part" style="--c:#16A34A"><span class="tm">16:30</span><span class="gn">ריצה · עליות קצרות</span><span class="tot">50 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh today">ג׳ 30.12 · היום</div>
+          <div class="ses" style="--c:#2563EB"><span class="tm">17:00</span><span class="gn">שחייה · נוער</span><span class="tot">טרם נכתב</span></div>
+          <div class="add">+ אימון אישי לנועה</div>
+        </div>
+        <div class="day"><div class="dh">ד׳ 31.12</div>
+          <div class="ses personal" style="--c:#F59E0B"><span class="tm">בלי שעה</span><span class="gn">כוח · פלג גוף עליון</span><span class="tot">אישי · 40 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ה׳ 1.1</div>
+          <div class="ses" style="--c:#16A34A"><span class="tm">16:30</span><span class="gn">ריצה · נוער</span><span class="tot">טרם נכתב</span></div>
+        </div>
+        <div class="day"><div class="dh">ו׳ 2.1</div>
+          <div class="ses" style="--c:#7C3AED"><span class="tm">07:00</span><span class="gn">רכיבת נפח</span><span class="tot">טרם נכתב</span></div>
+        </div>
+        <div class="day"><div class="dh">ש׳ 3.1</div><div class="add">+ אימון</div></div>
+        <div class="callout" style="grid-column:1/-1">הבחירה בקבוצה או בספורטאי עברה לפאנל בצד. בראש הלוח נשאר רק סינון נוסף (מאמן, ענף). הלוח עצמו לא משתנה.</div>
+      </div>
+
+      <!-- ══ side panel: choose who, then see everything about them ══ -->
+      <aside class="panel">
+        <div class="sel-box">
+          <div class="sel-top">
+            <div class="mode">
+              <button id="m-grp" onclick="setMode('grp')">👥 קבוצות</button>
+              <button id="m-ath" class="on" onclick="setMode('ath')">👤 ספורטאים</button>
+            </div>
+            <button class="ib" title="סגור פאנל" onclick="togglePanel()">⟨</button>
+          </div>
+
+          <!-- athletes: picker + previous / next in the group -->
+          <div class="picker" id="w-ath">
+            <button class="step" title="הספורטאי הקודם בקבוצה">›</button>
+            <div class="rel">
+              <button class="pick-btn" onclick="document.getElementById('dd').classList.toggle('open')">
+                <span class="av">נל</span>
+                <span class="pk-txt"><div class="nm">נועה לוי</div><div class="sub">16 · נוער מתקדמים</div></span>
+                <span class="caret">▾</span>
+              </button>
+              <div class="dd" id="dd">
+                <input placeholder="חיפוש ספורטאי…">
+                <div class="grp">נוער מתקדמים</div>
+                <div class="row"><span class="av">אכ</span>איתי כהן<span class="tags"><span class="tag t-race">🏁 18 ימים</span></span></div>
+                <div class="row"><span class="av">דמ</span>דניאל מזרחי</div>
+                <div class="row cur"><span class="av">נל</span>נועה לוי<span class="tags"><span class="tag t-inj">פציעה</span><span class="tag t-race">🏁 25</span></span></div>
+                <div class="row"><span class="av">רש</span>רוני שפירא<span class="tags"><span class="tag t-lim">מגבלה</span></span></div>
+                <div class="grp">בוגרים</div>
+                <div class="row"><span class="av">עב</span>עומר ביטון</div>
+                <div class="row"><span class="av">של</span>שירה לנדאו<span class="tags"><span class="tag t-race">🏁 9</span></span></div>
+                <div class="grp">אישי בלבד</div>
+                <div class="row"><span class="av">אג</span>אגם (אני)</div>
+              </div>
+            </div>
+            <button class="step" title="הספורטאי הבא בקבוצה">‹</button>
+            <button class="ib" title="פתח פרופיל">↗</button>
+          </div>
+
+          <!-- groups: one tap per group -->
+          <div class="gchips" id="w-grp" hidden>
+            <button class="gchip">הכל</button>
+            <button class="gchip on" style="--c:#2563EB"><span class="dot"></span>נוער מתקדמים</button>
+            <button class="gchip" style="--c:#16A34A"><span class="dot"></span>בוגרים</button>
+            <button class="gchip" style="--c:#F59E0B"><span class="dot"></span>מתחילים</button>
+          </div>
+
+          <div class="recent">
+            <span class="lbl">אחרונים:</span>
+            <button class="rchip">איתי כהן</button>
+            <button class="rchip">שירה לנדאו</button>
+            <button class="rchip">👥 נוער מתקדמים</button>
+          </div>
+        </div>
+
+        <!-- athlete view -->
+        <div id="p-ath" class="p-body">
+        <div class="p-scroll">
+          <div class="alert al-inj">🩹<div><b>פציעה: כאב בשוק שמאל</b><br>חזרה מתוכננת: 6.1 (עוד 7 ימים) · בלי ריצה על אספלט</div></div>
+          <div class="alert al-lim">⚠︎<div><b>מגבלה:</b> אסתמה במאמץ, משאף לפני אימון</div></div>
+
+          <div class="sec">
+            <h4>🎯 פוקוס והערות שלי</h4>
+            <div class="txt"><b>פוקוס:</b> סיבולת אירובית בריצה, טכניקת קראול.</div>
+            <div class="txt" style="margin-top:4px">מגיבה טוב לעליות קצרות. נוטה לפתוח מהר מדי באינטרוולים.</div>
+            <button class="note-edit">+ הוספת הערה…</button>
+          </div>
+
+          <div class="sec">
+            <h4>🏁 היעד הקרוב</h4>
+            <div class="goal">
+              <div class="cd"><b>25</b><span>ימים</span></div>
+              <div><div class="gt">טריאתלון ספרינט נוער · A</div><div class="gs">24.1 · יש תכנון תחרות אישי</div></div>
+            </div>
+          </div>
+
+          <div class="sec">
+            <h4>❤︎ אזורים <span class="more">ריצה ▾</span></h4>
+            <table class="zt">
+              <tr><th></th><th>דופק</th><th>קצב /ק״מ</th></tr>
+              <tr><td class="z1">Z1</td><td>&lt;142</td><td>&gt;6:10</td></tr>
+              <tr><td class="z2">Z2</td><td>142–158</td><td>5:35–6:10</td></tr>
+              <tr><td class="z3">Z3</td><td>159–171</td><td>5:05–5:35</td></tr>
+              <tr><td class="z4">Z4</td><td>172–184</td><td>4:40–5:05</td></tr>
+              <tr><td class="z5">Z5</td><td>&gt;184</td><td>&lt;4:40</td></tr>
+            </table>
+          </div>
+
+          <div class="sec">
+            <h4>⏱ טסטים אחרונים <span class="more">הכל</span></h4>
+            <div class="tests">
+              <div class="test"><div class="v">1:32 <span class="up">▲4ש׳</span></div><div class="l">100 מ׳ קראול (CSS)</div><div class="d">12.11</div></div>
+              <div class="test"><div class="v">21:40</div><div class="l">5 ק״מ ריצה</div><div class="d">20.10</div></div>
+              <div class="test"><div class="v">2.9 W/kg</div><div class="l">FTP · 165W</div><div class="d">3.11</div></div>
+              <div class="test"><div class="v">196</div><div class="l">דופק מקסימלי</div><div class="d">ספטמבר</div></div>
+            </div>
+          </div>
+
+          <div class="sec">
+            <h4>📈 4 שבועות אחרונים</h4>
+            <div class="weeks">
+              <div class="wk"><div class="bars"><div class="b pl" style="height:70%"></div><div class="b dn" style="height:66%"></div></div><span class="wl">50</span></div>
+              <div class="wk"><div class="bars"><div class="b pl" style="height:82%"></div><div class="b dn" style="height:80%"></div></div><span class="wl">51</span></div>
+              <div class="wk"><div class="bars"><div class="b pl" style="height:90%"></div><div class="b dn" style="height:60%"></div></div><span class="wl">52</span></div>
+              <div class="wk cur"><div class="bars"><div class="b pl" style="height:62%"></div><div class="b dn" style="height:22%"></div></div><span class="wl">53</span></div>
+            </div>
+            <div class="legend"><span><i style="background:#CBD5E1"></i>תוכנן</span><span><i style="background:var(--accent)"></i>בוצע</span></div>
+            <div class="kpi"><div><b>86%</b><span>ביצוע</span></div><div><b>6.2</b><span>RPE ממוצע</span></div><div><b>1</b><span>הוחמצו</span></div></div>
+          </div>
+
+          <div class="sec">
+            <h4>💬 משוב אחרון <span class="more">הכל</span></h4>
+            <div class="fb"><span class="st" style="background:var(--amber)"></span><div><div class="ft">ריצה · עליות קצרות <span class="rpe">RPE 8</span></div><div class="fm">ב׳ 29.12 · חלקית</div><div class="fn">עצרה אחרי 6 מתוך 8 חזרות, כאב בשוק.</div></div></div>
+            <div class="fb"><span class="st" style="background:var(--success)"></span><div><div class="ft">שחייה · נוער <span class="rpe">RPE 6</span></div><div class="fm">א׳ 28.12 · במלואו</div></div></div>
+            <div class="fb"><span class="st" style="background:var(--success)"></span><div><div class="ft">מדרגות + כוח רגליים <span class="rpe">RPE 7</span></div><div class="fm">ה׳ 25.12 · במלואו</div></div></div>
+          </div>
+        </div>
+        </div>
+
+        <!-- group view (lighter) -->
+        <div id="p-grp" class="p-body" hidden>
+        <div class="p-scroll">
+          <div class="sec">
+            <h4>🩹 שימי לב השבוע</h4>
+            <div class="who-row" onclick="setMode('ath')"><span class="av">נל</span>נועה לוי<span class="why tag t-inj">פציעה · חוזרת 6.1</span></div>
+            <div class="who-row"><span class="av">רש</span>רוני שפירא<span class="why tag t-lim">אסתמה</span></div>
+            <div class="who-row"><span class="av">דמ</span>דניאל מזרחי<span class="why">חסר 2 אימונים</span></div>
+          </div>
+          <div class="sec">
+            <h4>🏁 יעדים קרובים</h4>
+            <div class="goal"><div class="cd"><b>25</b><span>ימים</span></div><div><div class="gt">טריאתלון ספרינט נוער · A</div><div class="gs">24.1 · 9 משתתפים</div></div></div>
+          </div>
+          <div class="sec">
+            <h4>📈 4 שבועות אחרונים</h4>
+            <div class="weeks">
+              <div class="wk"><div class="bars"><div class="b pl" style="height:72%"></div><div class="b dn" style="height:68%"></div></div><span class="wl">50</span></div>
+              <div class="wk"><div class="bars"><div class="b pl" style="height:80%"></div><div class="b dn" style="height:74%"></div></div><span class="wl">51</span></div>
+              <div class="wk"><div class="bars"><div class="b pl" style="height:88%"></div><div class="b dn" style="height:79%"></div></div><span class="wl">52</span></div>
+              <div class="wk cur"><div class="bars"><div class="b pl" style="height:64%"></div><div class="b dn" style="height:24%"></div></div><span class="wl">53</span></div>
+            </div>
+            <div class="legend"><span><i style="background:#CBD5E1"></i>תוכנן</span><span><i style="background:var(--accent)"></i>בוצע</span></div>
+            <div class="kpi"><div><b>81%</b><span>נוכחות</span></div><div><b>6.0</b><span>RPE קבוצתי</span></div></div>
+          </div>
+          <div class="sec">
+            <h4>🎯 הערות לקבוצה</h4>
+            <div class="txt">דצמבר: בסיס אירובי, בלי עצימות גבוהה בריצה עד אחרי החנוכה.</div>
+            <button class="note-edit">+ הוספת הערה…</button>
+          </div>
+        </div>
+        </div>
+      </aside>
+
+      <div class="p-closed" onclick="togglePanel()">⟩ נועה לוי</div>
+    </div>
+  </div>
+</div>
+<script>
+  function setMode(m){
+    const ath = m === 'ath';
+    document.getElementById('m-ath').classList.toggle('on', ath);
+    document.getElementById('m-grp').classList.toggle('on', !ath);
+    document.getElementById('d-ath').classList.toggle('on', ath);
+    document.getElementById('d-grp').classList.toggle('on', !ath);
+    document.getElementById('w-ath').hidden = !ath;
+    document.getElementById('w-grp').hidden = ath;
+    document.getElementById('p-ath').hidden = !ath;
+    document.getElementById('p-grp').hidden = ath;
+    document.querySelector('.p-closed').textContent = ath ? '⟩ נועה לוי' : '⟩ נוער מתקדמים';
+    document.getElementById('dd').classList.remove('open');
+  }
+  function togglePanel(){
+    const b = document.getElementById('body');
+    b.classList.toggle('closed');
+    document.getElementById('d-close').classList.toggle('on', b.classList.contains('closed'));
+  }
+  document.addEventListener('mousedown', e => {
+    const dd = document.getElementById('dd');
+    if (dd.classList.contains('open') && !e.target.closest('.rel')) dd.classList.remove('open');
+  });
+  if (location.hash === '#grp') setMode('grp');
+  if (location.hash === '#dd') document.getElementById('dd').classList.add('open');
+</script>
+</body>
+</html>
