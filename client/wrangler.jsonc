@@ -1,0 +1,10 @@
+// Cloudflare Workers (static assets): serves the built site from dist; unknown paths get index.html (React routes).
+// The name must match the Worker in the Cloudflare dashboard. Build variables (VITE_*) are set there, under Builds.
+{
+  "name": "group-training-manager-prod",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
