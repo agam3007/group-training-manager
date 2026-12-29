@@ -1,0 +1,24 @@
+# Render Blueprint: the API server (free plan). Render -> New -> Blueprint -> this repo.
+# Secrets (sync: false) are typed into the Render dashboard once; they are never stored in git.
+services:
+  - type: web
+    name: gtm-api
+    runtime: node
+    plan: free
+    region: frankfurt # next to the Supabase database (eu-central-1)
+    branch: main
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PGSSL
+        value: "true"
+      - key: DATABASE_URL # production Supabase -> Connect -> Session pooler (IPv4)
+        sync: false
+      - key: SUPABASE_JWKS_URL # https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
+        sync: false
+      - key: CORS_ORIGINS # the site's address, e.g. https://gtm.pages.dev (comma-separated for more)
+        sync: false

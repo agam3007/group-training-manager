@@ -3,6 +3,8 @@
  * Mirrors db/schema.sql so existing databases pick up changes without a full migrate
  * (npm run migrate also re-imports data and must not be run against a live database).
  */
+import fs from "fs";
+import path from "path";
 import { pool } from "./index";
 import { logger } from "../utils/logger";
 
@@ -176,6 +178,12 @@ const PATCHES = [
 
 export async function ensureSchema(): Promise<void> {
   try {
+    // an empty database (a new environment): create every table from schema.sql first
+    const { rows } = await pool.query<{ t: string | null }>(`SELECT to_regclass('public.tenants')::text AS t`);
+    if (!rows[0]?.t) {
+      await pool.query(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
+      logger.info("Empty database: schema.sql applied");
+    }
     for (const sql of PATCHES) await pool.query(sql);
     logger.info("Schema patches applied");
   } catch (err) {

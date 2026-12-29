@@ -33,7 +33,12 @@ import { query } from "./db";
 import { ensureSchema } from "./db/ensureSchema";
 
 const app = express();
-app.use(cors());
+// CORS_ORIGINS = the site's addresses, comma-separated (production). Unset = open (local development).
+const allowed = (process.env.CORS_ORIGINS ?? "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+app.use(cors(allowed.length ? { origin: allowed } : undefined));
 app.use(express.json());
 
 // Health check — unauthenticated (uptime ping / DB keep-alive)
@@ -77,9 +82,9 @@ app.use("/week-tools", weekToolsRoutes);
 app.use("/org-settings", orgSettingsRoutes);
 app.use("/library", libraryRoutes);
 
-const PORT = 3001;
+const PORT = Number(process.env.PORT) || 3001; // the host (Render) sets PORT
 ensureSchema().then(() => {
   app.listen(PORT, () => {
-    console.log(`Backend running on http://localhost:${PORT}`);
+    console.log(`Backend running on port ${PORT}${allowed.length ? ` (CORS: ${allowed.join(", ")})` : " (CORS open)"}`);
   });
 });
