@@ -1,4 +1,4 @@
-import "./weeklyHeader.css";
+import "./WeeklyHeader.css";
 
 interface Props {
   weekOffset: number;

@@ -1,4 +1,4 @@
-import "./daySummeryRow.css";
+import "./DaySummeryRow.css";
 
 export default function DaySummaryRow() {
 
