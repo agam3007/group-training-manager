@@ -28,9 +28,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const getWatchStatus = (athleteId: string) => call<WatchStatus>("GET", `/athletes/${athleteId}`);
-export const linkWatch = (athleteId: string, body: { externalId: string; targets?: WatchLink["targets"]; autoSend?: boolean }) =>
+export const linkWatch = (athleteId: string, body: { externalId: string; targets?: WatchLink["targets"]; cues?: WatchLink["cues"]; autoSend?: boolean }) =>
   call<WatchLink>("PUT", `/athletes/${athleteId}`, body);
-export const updateWatch = (athleteId: string, body: { targets?: WatchLink["targets"]; autoSend?: boolean }) => call<WatchLink>("PATCH", `/athletes/${athleteId}`, body);
+export const updateWatch = (athleteId: string, body: { targets?: WatchLink["targets"]; cues?: WatchLink["cues"]; autoSend?: boolean }) => call<WatchLink>("PATCH", `/athletes/${athleteId}`, body);
 export const unlinkWatch = (athleteId: string) => call<void>("DELETE", `/athletes/${athleteId}`);
 export const syncWatch = (athleteId: string) => call<WatchSyncResult>("POST", `/athletes/${athleteId}/sync`);
 export const getUnplanned = (athleteId: string, start: Date, end: Date) =>

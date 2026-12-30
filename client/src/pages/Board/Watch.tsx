@@ -176,11 +176,18 @@ export function WatchRow({ occ, athleteId, link, onChanged }: { occ: SessionOccu
 
 // ---------- the side panel ----------
 
-const TARGET_SPORTS: { sport: TrainingType; options: ZoneTarget[] }[] = [
-  { sport: "run", options: ["HR", "PACE"] },
-  { sport: "bike", options: ["HR", "POWER"] },
+type Zoning = Partial<Record<TrainingType, ZoneTarget>>;
+/** what a zone means on the watch per sport: the target it guides by, and optionally a second measure shown as text */
+interface ZoneOption {
+  target: ZoneTarget;
+  cue?: ZoneTarget;
+}
+const TARGET_SPORTS: { sport: TrainingType; options: ZoneOption[] }[] = [
+  { sport: "run", options: [{ target: "HR" }, { target: "PACE" }, { target: "HR", cue: "PACE" }] },
+  { sport: "bike", options: [{ target: "HR" }, { target: "POWER" }, { target: "POWER", cue: "HR" }] },
 ];
-const DEFAULT_TARGET: Partial<Record<TrainingType, ZoneTarget>> = { run: "HR", bike: "HR" };
+const DEFAULT_TARGET: Zoning = { run: "HR", bike: "HR" };
+const sameOption = (o: ZoneOption, target?: ZoneTarget, cue?: ZoneTarget) => o.target === target && (o.cue ?? undefined) === (cue ?? undefined);
 
 export function WatchSection({
   athleteId,
@@ -208,7 +215,9 @@ export function WatchSection({
   const link = status?.link;
   const [editing, setEditing] = useState(false);
   const [externalId, setExternalId] = useState(link?.externalId ?? "");
-  const [targets, setTargets] = useState<Partial<Record<TrainingType, ZoneTarget>>>(link?.targets ?? DEFAULT_TARGET);
+  const [targets, setTargets] = useState<Zoning>(link?.targets ?? DEFAULT_TARGET);
+  const [cues, setCues] = useState<Zoning>(link?.cues ?? {});
+  const optionText = (o: ZoneOption) => (o.cue ? `${t(`watch.by.${o.target}`)} + ${t(`watch.by.${o.cue}`)}` : t(`watch.by.${o.target}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sentWeek, setSentWeek] = useState<number | null>(null);
@@ -229,7 +238,7 @@ export function WatchSection({
 
   const connect = () =>
     run(async () => {
-      const l = await linkWatch(athleteId, { externalId: externalId.trim(), targets, autoSend: link?.autoSend ?? true });
+      const l = await linkWatch(athleteId, { externalId: externalId.trim(), targets, cues, autoSend: link?.autoSend ?? true });
       onStatus({ ...status, link: l });
       setEditing(false);
       onSync();
@@ -266,7 +275,8 @@ export function WatchSection({
       onChanged();
     });
 
-  const byName = (sp: TrainingType) => t(`watch.by.${(link?.targets ?? DEFAULT_TARGET)[sp] ?? DEFAULT_TARGET[sp] ?? "HR"}`);
+  const byName = (sp: TrainingType) =>
+    optionText({ target: (link?.targets ?? DEFAULT_TARGET)[sp] ?? DEFAULT_TARGET[sp] ?? "HR", cue: link?.cues?.[sp] });
 
   if (!status.configured && !link) {
     return (
@@ -299,13 +309,22 @@ export function WatchSection({
             <span>{t(`watch.zonesBy.${sport}`)}</span>
             <span className="wt-seg">
               {options.map((o) => (
-                <button key={o} type="button" className={(targets[sport] ?? DEFAULT_TARGET[sport]) === o ? "on" : ""} onClick={() => setTargets({ ...targets, [sport]: o })}>
-                  {t(`watch.by.${o}`)}
+                <button
+                  key={optionText(o)}
+                  type="button"
+                  className={sameOption(o, targets[sport] ?? DEFAULT_TARGET[sport], cues[sport]) ? "on" : ""}
+                  onClick={() => {
+                    setTargets((x) => ({ ...x, [sport]: o.target }));
+                    setCues((x) => ({ ...x, [sport]: o.cue }));
+                  }}
+                >
+                  {optionText(o)}
                 </button>
               ))}
             </span>
           </div>
         ))}
+        {Object.values(cues).some(Boolean) && <div className="wt-hint">{t("watch.cueHint")}</div>}
         {error && <div className="wt-err">{error}</div>}
         <div className="wt-btns">
           {link ? (
@@ -315,7 +334,7 @@ export function WatchSection({
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
-                    const l = await updateWatch(athleteId, { targets });
+                    const l = await updateWatch(athleteId, { targets, cues });
                     onStatus({ ...status, link: l });
                     setEditing(false);
                     onSync();
@@ -347,6 +366,7 @@ export function WatchSection({
           onClick={() => {
             setExternalId(link.externalId);
             setTargets(link.targets ?? DEFAULT_TARGET);
+            setCues(link.cues ?? {});
             setEditing(true);
           }}
         >
