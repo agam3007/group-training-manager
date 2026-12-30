@@ -133,10 +133,11 @@ function exerciseText(step: WorkoutStep): string {
 }
 
 /** The Intervals workout text of a workout. `sport` = the session's sport when the workout has none of its own. */
-export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = DEFAULT_TARGETS, extras?: ZoneExtras): string {
+export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = DEFAULT_TARGETS, extras?: ZoneExtras, fallbackMinutes?: number): string {
   const sport = training.type;
   const out: string[] = [];
   let lastPart: string | undefined;
+  let lastHeader = "";
 
   const steps = training.steps ?? [];
   for (const step of steps) {
@@ -146,7 +147,8 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
     const partKey = step.part?.id ?? step.part?.kind;
     if (step.part && partKey !== lastPart) {
       const header = step.part.name?.trim() || KIND_HEADER[step.part.kind] || "";
-      if (header) out.push("", safeText(clean(header)));
+      lastHeader = header ? safeText(clean(header)) : "";
+      if (lastHeader) out.push("", lastHeader);
       lastPart = partKey;
     }
 
@@ -155,8 +157,11 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
       continue;
     }
     if (step.mode === "text") {
-      const t = clean(step.notes);
-      if (t) out.push("", safeText(t)); // a heading must not read as a repeat or a step
+      // a counted line ("3 שעות נפח", "5 ג'אמפ סקוואט") keeps its number
+      const count = (step.reps ?? 1) > 1 ? `${step.reps}${step.repsMax ? `–${step.repsMax}` : ""} ` : "";
+      const t = clean(`${count}${step.notes ?? ""}`);
+      // a heading must not read as a repeat or a step; the first line of a written part is already its header
+      if (t && safeText(t) !== lastHeader) out.push("", safeText(t));
       continue;
     }
     if (step.mode === "rest") {
@@ -177,6 +182,12 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
       out.push(line);
       if (step.rest) out.push(restLine(step.rest));
     }
+  }
+
+  // a workout written only as text: one step of its length, so the watch still has something to follow
+  if (sport !== "gym" && !out.some((l) => l.startsWith("- "))) {
+    const minutes = training.duration || fallbackMinutes;
+    if (minutes) out.push("", `- ${durationText(minutes, "min")}`);
   }
 
   const body = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
