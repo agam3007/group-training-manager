@@ -9,7 +9,7 @@
 import { listDocs, query, getTenantId } from "../db";
 import { attends, variantFor } from "./splitService";
 import { withStaffNames } from "./staffNames";
-import type { SessionOccurrence, SessionSplit, SessionException, SessionAthletePlan, SessionReport, CalendarEvent } from "@shared/types";
+import type { SessionOccurrence, SessionSplit, SessionException, SessionAthletePlan, SessionReport, CalendarEvent, DeviceActivity, WatchEvent } from "@shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a move can pull an occurrence in from outside the requested range
@@ -77,7 +77,7 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
   const { groupId, athleteId, includePostponed } = filter;
   // a session missed in the range and postponed to a date outside it: listed (marked) only when asked for
   const postponedOut = (pf: string | undefined) => !!includePostponed && !!pf && new Date(pf) >= rangeStart && new Date(pf) < rangeEnd;
-  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs, settingDocs, splitDocs] = await Promise.all([
+  const [groups, exceptions, assignments, trainings, attendances, staffDocs, planDocs, athleteDocs, reportDocs, settingDocs, splitDocs, watchDocs, deviceDocs] = await Promise.all([
     listDocs("groups").then(withStaffNames),
     listDocs("session_exceptions") as Promise<SessionException[]>,
     listDocs("training_assignments"),
@@ -89,6 +89,8 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     listDocs("session_reports") as Promise<SessionReport[]>,
     listDocs("app_settings") as Promise<any[]>,
     listDocs("session_splits") as Promise<SessionSplit[]>,
+    athleteId ? (listDocs("watch_events") as Promise<WatchEvent[]>) : Promise.resolve([] as WatchEvent[]),
+    listDocs("device_activities") as Promise<DeviceActivity[]>,
   ]);
   const reportById = new Map<string, SessionReport>(reportDocs.map((r) => [r.id, r]));
   const splitById = new Map<string, SessionSplit>(splitDocs.map((x) => [x.id, x]));
@@ -121,6 +123,18 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
       { athleteId: s.athleteId, athleteName: athleteName.get(s.athleteId) ?? "", status: s.feedback.status, rpe: s.feedback.rpe, note: s.feedback.note, performed: s.feedback.performed },
     ]);
   }
+  // what the athletes' watches recorded, on the sessions they were matched to
+  for (const d of deviceDocs) {
+    if (!d.occurrenceId || d.ignored) continue;
+    const list = feedbackByOcc.get(d.occurrenceId) ?? [];
+    const own = list.find((f) => f.athleteId === d.athleteId);
+    if (own) own.device = d;
+    else feedbackByOcc.set(d.occurrenceId, [...list, { athleteId: d.athleteId, athleteName: athleteName.get(d.athleteId) ?? "", device: d }]);
+  }
+  // athlete view: the sessions on the athlete's watch
+  const sentAt = new Map<string, string>();
+  for (const w of watchDocs) if (w.athleteId === athleteId) sentAt.set(w.occurrenceId, w.sentAt);
+
   const plansByOcc = new Map<string, SessionAthletePlan[]>();
   for (const p of planDocs) plansByOcc.set(p.occurrenceId, [...(plansByOcc.get(p.occurrenceId) ?? []), p]);
 
@@ -380,6 +394,10 @@ export async function getOccurrences(rangeStart: Date, rangeEnd: Date, filter: O
     }
   }
 
+  for (const o of out) {
+    const at = sentAt.get(o.id);
+    if (at) o.watch = { sentAt: at };
+  }
   return out.sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 

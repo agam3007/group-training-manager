@@ -60,7 +60,9 @@ export interface SessionOccurrence {
   /** the coach's feedback on this session's workout (stars, tags, note) */
   coachFeedback?: { rating: number; tags: string[]; note?: string };
   /** per athlete, after the session: how much was done, RPE 1-10, note (from the athlete week, or written by the coach on the board) */
-  athleteFeedback?: { athleteId: string; athleteName: string; status?: ExecutionStatus; rpe?: number; note?: string; performed?: TrainingSnapshot }[];
+  athleteFeedback?: { athleteId: string; athleteName: string; status?: ExecutionStatus; rpe?: number; note?: string; performed?: TrainingSnapshot; /** what the athlete's watch recorded for this session */ device?: import("./watch").DeviceActivity }[];
+  /** athlete view: this session is on the athlete's watch (sent at) */
+  watch?: { sentAt: string };
   /** "assignment": a personal workout from the old calendar (training_assignments) — shown read-only in the athlete view */
   source?: "assignment";
 }

@@ -3,22 +3,28 @@
  * to a timestamped local JSON file, then prunes old backups.
  *
  * Usage:  npm run backup
- * Output: server/backups/backup-<timestamp>.json  (gitignored - data is private)
- * Keeps:  the newest KEEP backups (default 30; env BACKUP_KEEP)
+ * Which database: BACKUP_DATABASE_URL from server/.env.backup (production) when that file exists, else DATABASE_URL (.env).
+ * Output: server/backups/backup-prod-<timestamp>.json (production) or backup-<timestamp>.json  (gitignored - data is private)
+ * Keeps:  the newest KEEP backups of each kind (default 30; env BACKUP_KEEP)
  * Schedule daily (Windows): scripts/schedule-backup.ps1
  * Restore: npm run restore -- <file> [--dry-run]
  */
-import "dotenv/config";
+import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
 
+dotenv.config({ path: path.join(__dirname, "../.env.backup"), quiet: true }); // production, when the file is there
+dotenv.config({ path: path.join(__dirname, "../.env"), quiet: true });
+
 const BACKUP_DIR = path.join(__dirname, "../backups");
 const KEEP = Number(process.env.BACKUP_KEEP ?? 30);
+const PROD = !!process.env.BACKUP_DATABASE_URL;
+const PREFIX = PROD ? "backup-prod-" : "backup-";
 
 async function main() {
   const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: process.env.BACKUP_DATABASE_URL || process.env.DATABASE_URL,
     ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: false } : undefined,
   });
 
@@ -40,16 +46,16 @@ async function main() {
 
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const file = path.join(BACKUP_DIR, `backup-${stamp}.json`);
-    fs.writeFileSync(file, JSON.stringify({ _meta: { exportedAt: new Date().toISOString(), version: 2, counts }, tables: data }));
+    const file = path.join(BACKUP_DIR, `${PREFIX}${stamp}.json`);
+    fs.writeFileSync(file, JSON.stringify({ _meta: { exportedAt: new Date().toISOString(), version: 2, source: PROD ? "production" : "development", counts }, tables: data }));
 
     // sanity: refuse to call an empty dump a success
     if (total === 0) throw new Error("backup contains 0 rows - refusing to report success");
-    console.log(`Backup OK: ${tables.length} tables, ${total} rows -> ${file}`);
+    console.log(`Backup OK (${PROD ? "production" : "development"}): ${tables.length} tables, ${total} rows -> ${file}`);
 
     const old = fs
       .readdirSync(BACKUP_DIR)
-      .filter((f) => /^backup-.*\.json$/.test(f))
+      .filter((f) => f.startsWith(PREFIX) && f.endsWith(".json") && (PROD || !f.startsWith("backup-prod-")))
       .sort()
       .reverse()
       .slice(KEEP);

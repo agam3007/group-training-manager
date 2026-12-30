@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { CalendarPlus, Plus } from "lucide-react";
-import type { BoardEvent, GoalEvent, Group, SessionOccurrence } from "@/shared/types";
+import type { BoardEvent, DeviceActivity, GoalEvent, Group, SessionOccurrence } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
 import { DEFAULT_GROUP_COLOR, athletesRpe, canFeedback, emptyText, fmtTime, sameDay, toDateInput, whenText } from "./boardUtils";
 import type { SkeletonSlot } from "./ProgramBar";
 import BlockActions, { type BlockChange } from "./BlockActions";
 import { FeedbackChip, feedbackTone, type FeedbackAthlete } from "./SessionFeedback";
 import SportMark from "./SportMark";
+import { DeviceLine, UnplannedItem, WatchMark } from "./Watch";
 import { GhostItem, PostponedTag, type Ghost } from "./Postponed";
 import { autoTitle, toParts, workoutLabel, workoutStats, type WorkoutPart } from "./workoutParts";
 import { divisionsFor, SUBGROUP_COLORS } from "./splitUtils";
@@ -36,6 +37,9 @@ export default function DayCards({
   groups,
   feedbackAthlete,
   onFeedback,
+  unplanned = [],
+  onAdoptActivity,
+  onIgnoreActivity,
 }: {
   days: Date[];
   sessions: SessionOccurrence[];
@@ -57,6 +61,10 @@ export default function DayCards({
   onOpenEvent: (ev: BoardEvent, day: Date) => void;
   onOpenGoal: (g: GoalEvent) => void;
   onOpenPlan: () => void;
+  /** the athlete's watch: activities done but not planned (grey cards), see Watch.tsx */
+  unplanned?: DeviceActivity[];
+  onAdoptActivity?: (a: DeviceActivity) => void;
+  onIgnoreActivity?: (a: DeviceActivity) => void;
   /** drag and drop, owned by the board (it knows how to move a session and write a workout) */
   drag: {
     start: (occ: SessionOccurrence) => void;
@@ -121,10 +129,11 @@ export default function DayCards({
         const key = toDateInput(d);
         const list = sessions.filter((s) => sameDay(new Date(s.startTime), d)).sort((a, b) => a.startTime.localeCompare(b.startTime));
         const dayGhosts = ghosts.filter((g) => sameDay(new Date(g.startTime), d));
+        const dayActs = unplanned.filter((a) => a.startLocal.slice(0, 10) === key);
         const dayEvents = events.filter((e) => toDateInput(new Date(e.startTime)) === key);
         const dayGoals = goals.filter((g) => g.date <= key && (g.endDate ?? g.date) >= key);
         const slots = skeleton.filter((k) => k.date === key);
-        const empty = !list.length && !dayGhosts.length && !dayEvents.length && !dayGoals.length && !slots.length;
+        const empty = !list.length && !dayGhosts.length && !dayActs.length && !dayEvents.length && !dayGoals.length && !slots.length;
         return (
           <section
             key={key}
@@ -195,6 +204,7 @@ export default function DayCards({
                     <i className="bd-dot" />
                     <bdi dir={s.timeOfDay ? undefined : "ltr"}>{whenText(s, t)}</bdi>
                     <SportMark occ={s} athleteView={athleteView} />
+                    <WatchMark occ={s} />
                   </span>
                   {(showGroup || s.personal) && <span className="bd-dcard-group">{s.groupName}</span>}
                   {s.status !== "cancelled" && levels.length > 0 ? (
@@ -232,6 +242,7 @@ export default function DayCards({
                   ) : stats ? (
                     <span className="bd-dcard-meta">{stats}</span>
                   ) : null}
+                  <DeviceLine occ={s} athleteId={feedbackAthlete?.id} />
                   <span className="bd-dcard-tags">
                     {s.postponedFrom ? <PostponedTag occ={s} /> : s.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
                     {s.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}
@@ -250,6 +261,12 @@ export default function DayCards({
 
             {dayGhosts.map((g) => (
               <GhostItem key={g.id} g={g} onOpen={onOpen} className="bd-dcard" />
+            ))}
+
+            {dayActs.map((a) => (
+              <div key={a.id} onClick={(e) => e.stopPropagation()}>
+                <UnplannedItem act={a} onAdopt={(x) => onAdoptActivity?.(x)} onIgnore={(x) => onIgnoreActivity?.(x)} />
+              </div>
             ))}
 
             {slots.map((k) => (

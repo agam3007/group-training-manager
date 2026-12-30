@@ -174,6 +174,33 @@ const PATCHES = [
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_custom_exercises_tenant ON custom_exercises(tenant_id)`,
+  // the watch: an athlete linked to their Intervals.icu account (id = athlete id)
+  `CREATE TABLE IF NOT EXISTS watch_links (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_watch_links_tenant ON watch_links(tenant_id)`,
+  // the watch: a session sent to it (id = occurrence id __ athlete id)
+  `CREATE TABLE IF NOT EXISTS watch_events (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_watch_events_tenant ON watch_events(tenant_id)`,
+  // the watch: activities it recorded (id = provider-activity id)
+  `CREATE TABLE IF NOT EXISTS device_activities (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_device_activities_tenant ON device_activities(tenant_id)`,
 ];
 
 export async function ensureSchema(): Promise<void> {
