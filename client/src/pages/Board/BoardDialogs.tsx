@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Ban, CalendarClock, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import type { Group, SessionOccurrence, TimeOfDay, Training, TrainingType } from "@/shared/types";
+import type { Group, SessionOccurrence, TimeOfDay, Training, TrainingType, WatchLink } from "@/shared/types";
 import { cancelSession, createExtraSession, moveSession, removeSessionException, setSessionWorkout, updateExtraSession } from "@/api/sessions";
 import type { AthletePlanBody } from "@/api/sessions";
 import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 import { FeedbackForm, type FeedbackAthlete } from "./SessionFeedback";
+import { WatchRow } from "./Watch";
 import SessionBuilder from "./SessionBuilder";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { asSport, athletesRpe, canFeedback, fmtTime, fromInputs, toDateInput, toTimeInput, todRange, whenText } from "./boardUtils";
@@ -38,6 +39,8 @@ interface SessionDialogProps {
   sessions?: SessionOccurrence[];
   /** the filtered athlete: feedback on a group session is about them */
   feedbackAthlete?: FeedbackAthlete;
+  /** athlete view: the athlete's watch link (a coming session shows whether it is on the watch) */
+  watchLink?: WatchLink;
 }
 
 /** Attendance and feedback open this long before the start (the coach takes attendance poolside). */
@@ -64,6 +67,7 @@ export function SessionDialog({
   onGroupChanged,
   sessions,
   feedbackAthlete,
+  watchLink,
 }: SessionDialogProps) {
   const { t } = useLang();
   const start = new Date(occ.startTime);
@@ -418,6 +422,10 @@ export function SessionDialog({
               </div>
             </div>
           </details>
+        )}
+
+        {watchLink && !started && occ.status !== "cancelled" && !occ.source && (
+          <WatchRow occ={occ} athleteId={watchLink.athleteId} link={watchLink} onChanged={onReload} />
         )}
 
         {canFeedback(occ) && (

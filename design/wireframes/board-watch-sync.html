@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Board — watch sync (Intervals.icu)</title>
+<style>
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-hover:#F1F5F9;--surface-subtle:#E0F2FE;--border:#CBD5E1;--border-soft:#E2E8F0;--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-dim:rgba(37,99,235,.08);--success:#16A34A;--success-bg:#DCFCE7;--danger:#DC2626;--danger-bg:#FEE2E2;--warning:#D97706;--warning-bg:#FEF3C7;--amber:#F59E0B;--shadow-lg:0 8px 32px rgba(15,23,42,.12);--side:#1f5fbf;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+  button,input,select{font:inherit;}
+  .demo-bar{padding:8px 24px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:11.5px;color:#92400E;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .demo-bar button{border:1px solid #FCD34D;background:#FFF;border-radius:8px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;color:#92400E;}
+  .demo-bar button.on{background:#FCD34D;}
+  .app{display:flex;min-height:calc(100vh - 34px);}
+  .nav{width:64px;background:var(--side);flex:none;}
+  .page{flex:1;display:flex;flex-direction:column;padding:14px 18px;gap:10px;min-width:0;}
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bar h1{font-size:18px;font-weight:900;margin-inline-end:4px;}
+  .chip-info{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-dim);padding:4px 10px;border-radius:999px;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .btn.icon{padding:7px 9px;}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#FFF;}
+  .grow{flex:1;}
+  .body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;flex:1;min-height:0;}
+
+  /* week */
+  .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-content:start;}
+  .day{display:flex;flex-direction:column;gap:6px;}
+  .dh{font-size:12px;font-weight:800;color:var(--text-muted);padding:2px 4px;}
+  .dh.today{color:var(--accent);}
+  .ses{position:relative;border:1px solid var(--border);border-inline-start:4px solid var(--c);border-radius:10px;background:var(--surface);padding:7px 8px;display:flex;flex-direction:column;gap:3px;}
+  .ses .tm{font-size:11px;font-weight:800;color:var(--text-muted);}
+  .ses .gn{font-size:12.5px;font-weight:800;}
+  .ses .tot{font-size:10.5px;color:var(--text-faint);font-weight:800;}
+  .ses.personal{border-style:dashed;border-inline-start-style:solid;}
+  .ses.done{background:#F0FDF4;border-color:#86EFAC;border-inline-start-color:var(--success);}
+  .ses.part{background:#FFFBEB;border-color:#FCD34D;border-inline-start-color:var(--amber);}
+  /* NEW: on the watch */
+  .w-mark{position:absolute;top:6px;inset-inline-end:6px;font-size:10px;font-weight:900;color:var(--accent);background:var(--accent-dim);border-radius:6px;padding:1px 5px;}
+  /* NEW: what the watch recorded, on a past block */
+  .dev{display:flex;gap:6px;flex-wrap:wrap;font-size:10.5px;font-weight:800;color:#166534;border-top:1px dashed #86EFAC;padding-top:4px;margin-top:2px;direction:rtl;}
+  .dev span{white-space:nowrap;}
+  /* NEW: done on the watch, not planned */
+  .ghost{border:1.5px dashed #94A3B8;border-radius:10px;background:repeating-linear-gradient(-45deg,#F8FAFC,#F8FAFC 6px,#F1F5F9 6px,#F1F5F9 12px);padding:7px 8px;display:flex;flex-direction:column;gap:3px;cursor:pointer;}
+  .ghost .gn{font-size:12px;font-weight:800;color:var(--text-muted);}
+  .ghost .tot{font-size:10.5px;font-weight:800;color:var(--text-faint);}
+  .ghost .act{font-size:10.5px;font-weight:900;color:var(--accent);}
+  .add{border:1.5px dashed var(--border);border-radius:10px;padding:8px;font-size:11px;font-weight:800;color:var(--text-faint);text-align:center;cursor:pointer;}
+
+  /* panel */
+  .panel{border:1px solid var(--border);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;overflow:hidden;align-self:start;}
+  .p-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border-soft);background:#FBFDFF;}
+  .av{width:36px;height:36px;border-radius:50%;background:var(--surface-subtle);color:#075985;font-size:13px;font-weight:900;display:grid;place-items:center;flex:none;}
+  .p-head .nm{font-size:14.5px;font-weight:900;}
+  .p-head .sub{font-size:11px;font-weight:700;color:var(--text-muted);}
+  .p-scroll{padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px;}
+  .sec{border:1px solid var(--border-soft);border-radius:11px;padding:9px 10px;}
+  .sec h4{font-size:11px;font-weight:900;color:var(--text-faint);letter-spacing:.3px;margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+  .sec h4 .more{margin-inline-start:auto;color:var(--accent);font-weight:800;cursor:pointer;}
+  .sec.faded{opacity:.45;}
+  .watch .state{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;}
+  .ok{color:var(--success);}
+  .watch .meta{font-size:11px;font-weight:700;color:var(--text-muted);margin-top:3px;line-height:1.5;}
+  .watch .row{display:flex;gap:6px;margin-top:8px;}
+  .watch .row .btn{flex:1;justify-content:center;padding:6px 8px;font-size:12px;}
+  .tgl{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;margin-top:8px;}
+  .sw{width:30px;height:17px;border-radius:999px;background:var(--accent);position:relative;flex:none;}
+  .sw::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:13px;height:13px;border-radius:50%;background:#FFF;}
+  .sw.off{background:#CBD5E1;}
+  .sw.off::after{inset-inline-start:auto;inset-inline-end:2px;}
+  .form label{display:block;font-size:11px;font-weight:800;color:var(--text-muted);margin:8px 0 3px;}
+  .form input{width:100%;border:1px solid var(--border);border-radius:9px;padding:6px 9px;font-size:12.5px;direction:ltr;text-align:right;}
+  .seg{display:inline-flex;background:var(--surface-hover);border-radius:9px;padding:2px;}
+  .seg button{border:none;background:transparent;padding:4px 10px;border-radius:7px;font-size:11.5px;font-weight:800;color:var(--text-muted);cursor:pointer;}
+  .seg button.on{background:var(--surface);color:var(--accent);box-shadow:0 1px 2px rgba(15,23,42,.12);}
+  .zrow{display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:12px;font-weight:800;}
+  .hint{font-size:10.5px;font-weight:700;color:var(--text-faint);margin-top:6px;line-height:1.45;}
+
+  /* session window (feedback part) */
+  .modal-wrap{display:flex;justify-content:center;padding:20px 0;}
+  .modal{width:520px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);overflow:hidden;}
+  .m-head{padding:12px 16px;border-bottom:1px solid var(--border-soft);display:flex;align-items:center;gap:8px;}
+  .m-head b{font-size:15px;font-weight:900;}
+  .m-head .sub{font-size:11.5px;color:var(--text-muted);font-weight:700;}
+  .m-body{padding:12px 16px;display:flex;flex-direction:column;gap:12px;}
+  .devbox{border:1px solid #86EFAC;background:#F0FDF4;border-radius:12px;padding:10px 12px;}
+  .devbox h5{font-size:11.5px;font-weight:900;color:#166534;display:flex;gap:6px;align-items:center;margin-bottom:8px;}
+  .devbox h5 a{margin-inline-start:auto;color:var(--accent);font-size:11px;text-decoration:none;}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+  .stat{background:#FFF;border-radius:9px;padding:6px 8px;}
+  .stat b{display:block;font-size:15px;font-weight:900;direction:ltr;text-align:right;}
+  .stat span{font-size:10.5px;font-weight:800;color:var(--text-muted);}
+  .vs{font-size:11px;font-weight:700;color:var(--text-muted);margin-top:7px;}
+  .fl label{font-size:11.5px;font-weight:900;color:var(--text-muted);display:block;margin-bottom:5px;}
+  .opts{display:flex;gap:6px;flex-wrap:wrap;}
+  .opt{border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;color:var(--text-muted);background:#FFF;}
+  .opt.on{background:var(--success);border-color:var(--success);color:#FFF;}
+  .auto{font-size:10px;font-weight:900;color:#166534;background:var(--success-bg);border-radius:6px;padding:1px 6px;margin-inline-start:6px;}
+  .rpe{display:flex;gap:4px;}
+  .rpe span{width:30px;height:28px;border:1px solid var(--border);border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--text-muted);}
+  .sendrow{display:flex;align-items:center;gap:8px;border:1px solid var(--border-soft);border-radius:12px;padding:9px 12px;font-size:12.5px;font-weight:800;}
+  .sendrow .s{font-size:11px;color:var(--text-muted);font-weight:700;}
+
+  .callout{font-size:11px;font-weight:800;color:#6D28D9;background:#F5F3FF;border:1px dashed #C4B5FD;border-radius:8px;padding:6px 10px;line-height:1.5;}
+  [hidden]{display:none!important;}
+</style>
+</head>
+<body>
+<div class="demo-bar">
+  מצב תצוגה:
+  <button id="d-on" class="on" onclick="setState('on')">מחובר</button>
+  <button id="d-off" onclick="setState('off')">לא מחובר עדיין</button>
+  <button id="d-win" onclick="setState('win')">חלון אימון שבוצע</button>
+  <button id="d-fut" onclick="setState('fut')">חלון אימון עתידי</button>
+</div>
+<div class="app">
+  <div class="nav"></div>
+  <div class="page">
+    <div class="bar">
+      <h1>לוח אימונים</h1>
+      <span class="chip-info">28.12 – 3.1 · שבוע 53</span>
+      <div class="grow"></div>
+      <button class="btn">פרסום</button>
+      <button class="btn icon" title="⋯ כולל: שליחת השבוע לשעון">⋯</button>
+      <button class="btn icon">›</button><button class="btn">השבוע</button><button class="btn icon">‹</button>
+    </div>
+
+    <div class="body" id="board">
+      <div class="days">
+        <div class="day"><div class="dh">א׳ 28.12</div>
+          <div class="ses done personal" style="--c:#0EA5E9"><span class="tm">12:00</span><span class="gn">שחייה · CSS</span><span class="tot">2.5 ק״מ · 50 דק׳</span>
+            <div class="dev"><span>⌚ 28 דק׳</span><span>1.4 ק״מ</span><span>❤ 139</span></div></div>
+          <div class="ses done personal" style="--c:#16A34A"><span class="tm">בוקר</span><span class="gn">ריצה · קלה</span><span class="tot">30 דק׳</span>
+            <div class="dev"><span>⌚ 30 דק׳</span><span>3.7 ק״מ</span><span>❤ 148</span></div></div>
+          <div class="ghost" title="נרשם בשעון ולא היה מתוכנן"><span class="gn">⌚ אימון כוח · מאמץ</span><span class="tot">20:46 · 36 דק׳ · ❤ 98</span><span class="act">+ הוספה כאימון שבוצע</span></div>
+        </div>
+        <div class="day"><div class="dh today">ב׳ 29.12 · היום</div>
+          <div class="ses personal" style="--c:#7C3AED"><span class="w-mark" title="נשלח לשעון">⌚✓</span><span class="tm">17:00</span><span class="gn">טאקס · Threshold</span><span class="tot">60 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ג׳ 30.12</div>
+          <div class="ses personal" style="--c:#16A34A"><span class="w-mark">⌚✓</span><span class="tm">07:00</span><span class="gn">ריצה · אינטרוולים</span><span class="tot">45 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ד׳ 31.12</div>
+          <div class="ses personal" style="--c:#0EA5E9"><span class="w-mark">⌚✓</span><span class="tm">בוקר</span><span class="gn">שחייה · טכניקה</span><span class="tot">2.2 ק״מ</span></div>
+          <div class="ses personal" style="--c:#F59E0B"><span class="w-mark" title="נשלח כטקסט: תרגילי כוח לא נבנים כשלבים בשעון">⌚✓</span><span class="tm">ערב</span><span class="gn">כוח · רגליים</span><span class="tot">45 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ה׳ 1.1</div>
+          <div class="ses personal" style="--c:#16A34A"><span class="w-mark">⌚✓</span><span class="tm">בוקר</span><span class="gn">ריצה · נפח</span><span class="tot">70 דק׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ו׳ 2.1</div>
+          <div class="ses personal" style="--c:#7C3AED"><span class="w-mark">⌚✓</span><span class="tm">07:00</span><span class="gn">רכיבת נפח</span><span class="tot">3 ש׳</span></div>
+        </div>
+        <div class="day"><div class="dh">ש׳ 3.1</div>
+          <div class="ses personal" style="--c:#0EA5E9"><span class="tm">בוקר</span><span class="gn">שחייה</span><span class="tot">טרם נכתב</span></div>
+          <div class="add">+ אימון</div>
+        </div>
+        <div class="callout" style="grid-column:1/-1">
+          ⌚✓ = האימון נמצא בשעון. אימון שנכתב (או שונה, הוזז, נמחק) עובר לשעון לבד, כשהשליחה האוטומטית פעילה. אימון בלי תוכן ("טרם נכתב") לא נשלח.<br>
+          אחרי האימון: מה שהשעון רשם (זמן, מרחק, דופק) מופיע על הבלוק, והבלוק נצבע ירוק = בוצע. ה-RPE נשאר שלך לכתוב.<br>
+          אימון שנרשם בשעון ולא היה בתכנון מופיע באפור מקווקו. לחיצה מוסיפה אותו לתכנון כאימון שבוצע.
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div class="p-head"><span class="av">אל</span><div><div class="nm">אגם לובינסקי</div><div class="sub">אישי</div></div></div>
+        <div class="p-scroll">
+          <!-- NEW section, under the athlete's info -->
+          <div class="sec watch" id="w-on">
+            <h4>⌚ שעון <span class="more">הגדרות</span></h4>
+            <div class="state"><span class="ok">●</span> מחובר דרך Intervals.icu</div>
+            <div class="meta">Garmin · i825028<br>ריצה לפי דופק · אופניים לפי וואטים<br>נמשך מהשעון לפני 3 דק׳ · 2 אימונים חדשים</div>
+            <div class="tgl"><span class="sw"></span>שליחה אוטומטית של אימונים לשעון</div>
+            <div class="row">
+              <button class="btn">↻ משיכה מהשעון</button>
+              <button class="btn">⌚ שליחת השבוע</button>
+            </div>
+          </div>
+
+          <div class="sec watch form" id="w-off" hidden>
+            <h4>⌚ שעון</h4>
+            <div class="state" style="color:var(--text-muted)">○ לא מחובר</div>
+            <label>מזהה הספורטאי ב-Intervals.icu</label>
+            <input value="i825028">
+            <div class="hint">בהגדרות של Intervals, למטה ב-Developer Settings. ספורטאי אחר: אחרי שהוסיף אותך כמאמנת שם.</div>
+            <div class="zrow">ריצה לפי <span class="seg"><button class="on">דופק</button><button>קצב</button></span></div>
+            <div class="zrow">אופניים לפי <span class="seg"><button>דופק</button><button class="on">וואטים</button></span></div>
+            <div class="row" style="display:flex;margin-top:10px"><button class="btn primary" style="flex:1;justify-content:center">חיבור</button></div>
+          </div>
+
+          <div class="sec faded"><h4>❤︎ אזורים</h4><div class="hint">…כמו היום</div></div>
+          <div class="sec faded"><h4>📈 4 שבועות אחרונים</h4><div class="hint">…"בוצע" כולל מה שהגיע מהשעון</div></div>
+          <div class="sec faded"><h4>💬 משוב אחרון</h4><div class="hint">…כמו היום</div></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- session window, past session with watch data -->
+    <div class="modal-wrap" id="win" hidden>
+      <div class="modal">
+        <div class="m-head"><div><b>ריצה · קלה</b><div class="sub">א׳ 28.12 · בוקר · אגם לובינסקי</div></div></div>
+        <div class="m-body">
+          <div class="devbox">
+            <h5>⌚ מהשעון · Running · 11:26 <a href="#">פתיחה ב-Intervals ↗</a></h5>
+            <div class="stats">
+              <div class="stat"><b>30:12</b><span>זמן</span></div>
+              <div class="stat"><b>3.7 km</b><span>מרחק</span></div>
+              <div class="stat"><b>148</b><span>דופק ממוצע</span></div>
+              <div class="stat"><b>26</b><span>עומס</span></div>
+            </div>
+            <div class="vs">תוכנן: 30 דק׳ בזון 2 · בוצע: 100% מהזמן</div>
+          </div>
+          <div class="fl"><label>איך זה הלך <span class="auto">מולא מהשעון</span></label>
+            <div class="opts"><span class="opt on">✓ במלואו</span><span class="opt">חלקית</span><span class="opt">עם שינויים</span><span class="opt">לא בוצע</span></div></div>
+          <div class="fl"><label>RPE (כמה קשה היה)</label><div class="rpe"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div></div>
+          <div class="callout">הסטטוס מתמלא לבד מהשעון ("במלואו") ואפשר לשנות אותו. ה-RPE לא מתמלא, כי השעון לא באמת יודע כמה קשה היה.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- session window, future session -->
+    <div class="modal-wrap" id="fut" hidden>
+      <div class="modal">
+        <div class="m-head"><div><b>ריצה · אינטרוולים</b><div class="sub">ג׳ 30.12 · 07:00 · אגם לובינסקי</div></div></div>
+        <div class="m-body">
+          <div class="hint" style="font-size:12px">…עורך האימון כמו היום…</div>
+          <div class="sendrow">⌚ <div><div>בשעון</div><div class="s">עודכן לפני 2 דק׳ · יופיע ב-Garmin Connect</div></div><div class="grow"></div><button class="btn">הסרה מהשעון</button></div>
+          <div class="callout">כשהשליחה האוטומטית כבויה, במקום השורה הזאת יש כפתור "שליחה לשעון".</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  function setState(s){
+    for (const k of ['on','off','win','fut']) document.getElementById('d-'+k).classList.toggle('on', k===s);
+    document.getElementById('w-on').hidden = s==='off';
+    document.getElementById('w-off').hidden = s!=='off';
+    document.getElementById('board').hidden = s==='win' || s==='fut';
+    document.getElementById('win').hidden = s!=='win';
+    document.getElementById('fut').hidden = s!=='fut';
+  }
+  if (location.hash) setState(location.hash.slice(1));
+</script>
+</body>
+</html>

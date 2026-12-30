@@ -3,8 +3,17 @@ import { Ban, CheckCircle2, CircleDashed, MessageSquarePlus, MessageSquareText, 
 import type { ExecutionStatus, SessionOccurrence, Training, TrainingSnapshot, TrainingType } from "@/shared/types";
 import { moveSession, removeSessionFeedback, saveSessionFeedback, updateExtraSession } from "@/api/sessions";
 import { useLang } from "@/i18n/LanguageContext";
-import { addDays, canFeedback, currentFeedback, fromInputs, toDateInput, toTimeInput, whenText } from "./boardUtils";
+import { addDays, canFeedback, currentFeedback, deviceOf, fromInputs, toDateInput, toTimeInput, whenText } from "./boardUtils";
 import PlannedVsDone from "./PlannedVsDone";
+import { DeviceBox } from "./Watch";
+
+/** the planned minutes of a session, to compare the watch's time with (a session with no hour: only a written length) */
+function plannedMinutesOf(occ: SessionOccurrence, planned?: TrainingSnapshot): number | undefined {
+  const written = planned?.duration || occ.plannedTraining?.duration;
+  if (written) return written;
+  if (occ.timeOfDay) return undefined;
+  return Math.round((new Date(occ.endTime).getTime() - new Date(occ.startTime).getTime()) / 60000) || undefined;
+}
 
 const STATUSES: ExecutionStatus[] = ["done", "partial", "modified", "not_done"];
 const STATUS_ICON = { done: CheckCircle2, partial: CircleDashed, modified: PencilLine, not_done: Ban };
@@ -100,6 +109,7 @@ export function FeedbackForm({
 }) {
   const { t } = useLang();
   const { who, rates, fb, planned, given } = currentFeedback(occ, athlete);
+  const device = deviceOf(occ, athlete?.id);
   const [status, setStatus] = useState(fb.status);
   const [performed, setPerformed] = useState<TrainingSnapshot | undefined>(fb.performed);
   const [rpe, setRpe] = useState(fb.rpe);
@@ -206,8 +216,12 @@ export function FeedbackForm({
 
   return (
     <div className="fb-form">
+      {device && <DeviceBox device={device} plannedMinutes={plannedMinutesOf(occ, planned)} />}
       <div className="fb-q">
-        <b>{t("fb.howMuch")}</b>
+        <b>
+          {t("fb.howMuch")}
+          {device && status === "done" && status === fb.status && <span className="wt-auto">{t("watch.filled")}</span>}
+        </b>
         <div className="fb-status" role="group" aria-label={t("fb.howMuch")}>
           {STATUSES.map((s) => {
             const Icon = STATUS_ICON[s];

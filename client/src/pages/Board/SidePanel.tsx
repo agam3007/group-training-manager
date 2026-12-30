@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, BarChart3, ChevronLeft, ChevronRight, ExternalLink, Flag, HeartPulse, MessageSquareText, PanelLeftClose, PanelLeftOpen, Repeat, Search, Target, Timer, User, Users, X } from "lucide-react";
 import type { Athlete, GoalEvent, Group, SessionOccurrence } from "@/shared/types";
@@ -292,7 +292,7 @@ function GoalRow({ g, sub }: { g: GoalEvent; sub?: string }) {
   );
 }
 
-function AthleteBody({ a, groupName, goals, weekStart, refreshKey }: { a: Athlete; groupName: string; goals: GoalEvent[]; weekStart: Date; refreshKey: unknown }) {
+function AthleteBody({ a, groupName, goals, weekStart, refreshKey, watchSlot }: { a: Athlete; groupName: string; goals: GoalEvent[]; weekStart: Date; refreshKey: unknown; watchSlot?: ReactNode }) {
   const { t, lang } = useLang();
   const h = useHistory(weekStart, "", a.id, a.name, refreshKey);
   const zoneSports = SPORTS.filter((s) => (a.zones as Record<string, unknown> | undefined)?.[s]);
@@ -346,6 +346,8 @@ function AthleteBody({ a, groupName, goals, weekStart, refreshKey }: { a: Athlet
           </div>
         </div>
       )}
+
+      {watchSlot}
 
       <NotesSection key={a.id} targetType="ATHLETE" targetId={a.id} title={t("sp.focusNotes")} lines={lines} />
 
@@ -501,6 +503,7 @@ export default function SidePanel({
   open,
   onOpen,
   view,
+  watchSlot,
 }: {
   mode: PanelMode;
   onMode: (m: PanelMode) => void;
@@ -518,6 +521,8 @@ export default function SidePanel({
   onOpen: (open: boolean) => void;
   /** the board's view: the panel takes the height of the hours grid or of the day cards */
   view: "grid" | "cards";
+  /** the athlete's watch card (Watch.tsx), shown under the alerts */
+  watchSlot?: ReactNode;
 }) {
   const { t } = useLang();
   const navigate = useNavigate();
@@ -748,7 +753,7 @@ export default function SidePanel({
             {!sections.length && <div className="sp-muted pad">{t("sp.noMatch")}</div>}
           </div>
         ) : (
-          <AthleteBody key={athlete!.id} a={athlete!} groupName={athleteGroup ? groupNames.get(athleteGroup) ?? "" : ""} goals={goalsOfAthlete(athlete!.id)} weekStart={weekStart} refreshKey={refreshKey} />
+          <AthleteBody key={athlete!.id} a={athlete!} groupName={athleteGroup ? groupNames.get(athleteGroup) ?? "" : ""} goals={goalsOfAthlete(athlete!.id)} weekStart={weekStart} refreshKey={refreshKey} watchSlot={watchSlot} />
         )
       ) : (
         <GroupBody group={group} members={members} goals={groupGoals} groupNames={groupNames} weekStart={weekStart} refreshKey={refreshKey} onPickAthlete={goAthlete} />
