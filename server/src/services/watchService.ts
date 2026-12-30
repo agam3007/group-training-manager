@@ -16,7 +16,7 @@ import { feedbackId, writeFeedback } from "./athletePortalService";
 import { intervals, intervalsConfigured, IntervalsError, type IntervalsActivity, type IntervalsEvent } from "../integrations/intervals/client";
 import { INTERVALS_TYPE, workoutText } from "../integrations/intervals/workoutText";
 import { logger } from "../utils/logger";
-import type { DeviceActivity, SessionException, SessionOccurrence, TrainingSnapshot, TrainingType, WatchEvent, WatchLink, WatchStatus, WatchSyncResult, ZoneTarget } from "@shared/types";
+import type { Athlete, DeviceActivity, SessionException, SessionOccurrence, TrainingSnapshot, TrainingType, WatchEvent, WatchLink, WatchStatus, WatchSyncResult, ZoneTarget } from "@shared/types";
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -36,7 +36,7 @@ export async function getWatchStatus(athleteId: string): Promise<WatchStatus> {
   return { configured: intervalsConfigured(), link: link ?? undefined };
 }
 
-export async function linkAthlete(athleteId: string, body: { externalId: string; targets?: WatchLink["targets"]; autoSend?: boolean }): Promise<WatchLink> {
+export async function linkAthlete(athleteId: string, body: { externalId: string; targets?: WatchLink["targets"]; cues?: WatchLink["cues"]; autoSend?: boolean }): Promise<WatchLink> {
   // the account must be reachable with the coach's key (her own, or an athlete who follows her as coach)
   const account = await intervals.athlete(body.externalId.trim());
   const existing = (await getDoc("watch_links", athleteId)) as WatchLink | null;
@@ -46,6 +46,7 @@ export async function linkAthlete(athleteId: string, body: { externalId: string;
     provider: "intervals",
     externalId: String(account.id ?? body.externalId.trim()),
     targets: body.targets ?? existing?.targets,
+    cues: body.cues ?? existing?.cues,
     autoSend: body.autoSend ?? existing?.autoSend ?? true,
     linkedAt: existing?.linkedAt ?? new Date().toISOString(),
     pulledAt: existing?.pulledAt,
@@ -54,10 +55,10 @@ export async function linkAthlete(athleteId: string, body: { externalId: string;
   return link;
 }
 
-export async function updateLink(athleteId: string, patch: { targets?: WatchLink["targets"]; autoSend?: boolean }): Promise<WatchLink | null> {
+export async function updateLink(athleteId: string, patch: { targets?: WatchLink["targets"]; cues?: WatchLink["cues"]; autoSend?: boolean }): Promise<WatchLink | null> {
   const link = (await getDoc("watch_links", athleteId)) as WatchLink | null;
   if (!link) return null;
-  const next: WatchLink = { ...link, targets: patch.targets ?? link.targets, autoSend: patch.autoSend ?? link.autoSend };
+  const next: WatchLink = { ...link, targets: patch.targets ?? link.targets, cues: patch.cues ?? link.cues, autoSend: patch.autoSend ?? link.autoSend };
   await upsertDoc("watch_links", athleteId, next);
   return next;
 }
@@ -111,7 +112,7 @@ function sportOf(o: SessionOccurrence, training?: TrainingSnapshot): TrainingTyp
 }
 
 /** the planned workout a session puts on the watch, or null (cancelled, nothing written) */
-function eventOf(o: SessionOccurrence, link: WatchLink, tz: string): IntervalsEvent | null {
+function eventOf(o: SessionOccurrence, link: WatchLink, tz: string, zones?: Athlete["zones"]): IntervalsEvent | null {
   if (o.status === "cancelled" || o.postponedOut) return null;
   const { training, scale } = workoutOf(o);
   if (!training?.steps?.length) return null;
@@ -125,7 +126,7 @@ function eventOf(o: SessionOccurrence, link: WatchLink, tz: string): IntervalsEv
     start_date_local: startLocal,
     type: sport ? INTERVALS_TYPE[sport] : "Workout",
     name,
-    description: workoutText(training, link.targets as Partial<Record<TrainingType, ZoneTarget>> | undefined),
+    description: workoutText(training, link.targets as Partial<Record<TrainingType, ZoneTarget>> | undefined, { cues: link.cues, zones }),
     external_id: `gtm-${o.id}`,
   };
 }
@@ -174,7 +175,7 @@ async function pushAthlete(link: WatchLink, create: boolean, result: WatchSyncRe
   const tz = await tenantTz();
   const from = new Date(Date.now() - PUSH_GRACE);
   const to = new Date(Date.now() + PUSH_DAYS * DAY);
-  const [occs, recs] = await Promise.all([getOccurrences(from, to, { athleteId: link.athleteId }), eventsOf(link.athleteId)]);
+  const [occs, recs, athlete] = await Promise.all([getOccurrences(from, to, { athleteId: link.athleteId }), eventsOf(link.athleteId), getDoc("athletes", link.athleteId) as Promise<Athlete | null>]);
   const recByOcc = new Map(recs.map((r) => [r.occurrenceId, r]));
   const seen = new Set<string>();
 
@@ -182,7 +183,7 @@ async function pushAthlete(link: WatchLink, create: boolean, result: WatchSyncRe
     if (new Date(o.startTime) < from) continue;
     seen.add(o.id);
     const rec = recByOcc.get(o.id);
-    const ev = eventOf(o, link, tz);
+    const ev = eventOf(o, link, tz, athlete?.zones);
     try {
       if (ev && (rec || create)) {
         if (await putEvent(link, o, ev, rec)) result.sent++;
@@ -213,7 +214,8 @@ export async function sendSession(occId: string, athleteId: string): Promise<"se
   if (!link) return "unlinked";
   const o = await findOccurrence(occId, athleteId);
   if (!o) return "not_found";
-  const ev = eventOf(o, link, await tenantTz());
+  const athlete = (await getDoc("athletes", athleteId)) as Athlete | null;
+  const ev = eventOf(o, link, await tenantTz(), athlete?.zones);
   if (!ev) return "empty";
   const rec = (await getDoc("watch_events", recordId(occId, athleteId))) as WatchEvent | null;
   await putEvent(link, o, ev, rec ?? undefined);

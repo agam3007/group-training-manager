@@ -5,10 +5,56 @@
  * holding "4x" repeats them; other lines are headers. Durations: 30s, 10m, 1m30 ("m" = minutes); distances: km, mi,
  * mtr (meters). Targets: "Z2" (power zone), "Z2 HR", "75%" (of FTP), "75% HR", "80% Pace". Text before the duration
  * is the step's cue on the watch.
+ *
+ * Text Intervals would read as part of the step (tested against its parser 2026-12-30): "Z2" and "75%" become a power
+ * target, "140w" watts, "1km" a distance, "95 rpm" cadence, "4:30" a duration, and a hyphen between numbers swallows
+ * the range. Free text (cues, headers, notes) is therefore written safe: "זון 2", "75 אחוז", "140 וואט", "1 ק״מ",
+ * "4׳30", "5׳35–6׳10" (geresh, en dash).
  */
-import type { TrainingSnapshot, TrainingType, WorkoutStep, ZoneTarget } from "@shared/types";
+import type { Athlete, TrainingSnapshot, TrainingType, WorkoutStep, ZoneTarget } from "@shared/types";
 
 export type ZoneTargets = Partial<Record<TrainingType, ZoneTarget>>;
+
+/**
+ * What else a zone shows on the watch besides its target: `cues` = per sport, the measure written as text in the step
+ * ("קצב 5׳35–6׳10" next to a heart-rate target), from the athlete's own zones (`zones`, as on the athlete card).
+ */
+export interface ZoneExtras {
+  cues?: ZoneTargets;
+  zones?: Athlete["zones"];
+}
+
+const UNIT_HE: Record<string, string> = { km: "ק״מ", mtr: "מ׳", mi: "מייל", m: "דק׳", s: "שנ׳", h: "ש׳", w: "וואט", rpm: "סל״ד", bpm: "פעימות" };
+
+/** free text that Intervals keeps as text (see the header) */
+export function safeText(s: string): string {
+  return s
+    .replace(/(\d):(\d\d)/g, "$1׳$2")
+    .replace(/(\d)\s*-\s*(\d)/g, "$1–$2")
+    .replace(/\b[ZV]([1-5])\b/gi, "זון $1")
+    .replace(/(\d+(?:\.\d+)?)\s*%/g, "$1 אחוז")
+    .replace(/(\d)\s*(km|mtr|mi|m|s|h|w|rpm|bpm)\b/gi, (_, d: string, u: string) => `${d} ${UNIT_HE[u.toLowerCase()]}`)
+    .replace(/(\d+)\s*x(?=\s|\d|$)/gi, "$1×");
+}
+
+/** seconds as "4׳30" (a pace or a rest, never read as a duration) */
+function clockText(sec: number): string {
+  const total = Math.round(sec);
+  return `${Math.floor(total / 60)}׳${String(total % 60).padStart(2, "0")}`;
+}
+
+const CUE_WORD: Record<ZoneTarget, string> = { HR: "דופק", PACE: "קצב", POWER: "וואט" };
+
+/** "קצב 5׳35–6׳10" / "דופק 142–158" for zone `n` (1-5) of a sport, from the athlete's zones; undefined when not filled */
+function zoneCue(n: number, sport: TrainingType, by: ZoneTarget, zones?: Athlete["zones"]): string | undefined {
+  const sz = (zones as Record<string, { hr?: number[]; pace?: number[]; power?: number[] }> | undefined)?.[sport];
+  const arr = by === "HR" ? sz?.hr : by === "PACE" ? sz?.pace : sz?.power;
+  if (!arr?.length || n > arr.length) return undefined;
+  const fmt = (v: number) => (by === "PACE" ? clockText(v) : String(Math.round(v)));
+  // the first zone is open at its easy end (as on the athlete card): pace "4׳50+", heart rate / watts "עד 142"
+  const range = n === 1 ? (by === "PACE" ? `${fmt(arr[0])}+` : `עד ${fmt(arr[0])}`) : `${fmt(arr[n - 2])}–${fmt(arr[n - 1])}`;
+  return `${CUE_WORD[by]} ${range}`;
+}
 export const DEFAULT_TARGETS: ZoneTargets = { run: "HR", bike: "HR", swim: "PACE" };
 
 export const INTERVALS_TYPE: Record<TrainingType, string> = { run: "Run", bike: "Ride", swim: "Swim", gym: "WeightTraining" };
@@ -51,38 +97,43 @@ function targetText(intensity: string | undefined, sport: TrainingType, targets:
 
 const clean = (s?: string) => (s ?? "").replace(/\s*\n\s*/g, " · ").replace(/\s+/g, " ").trim();
 
-/** the cue shown on the watch: stroke, drill, the intensity when it is not a target, the coach's note */
-function cueOf(step: WorkoutStep, target: string | undefined): string {
-  const parts = [step.strokeLabel ?? step.stroke, step.movement, target ? undefined : step.intensity, step.tags?.join(" "), clean(step.notes), step.inserts && `+ ${clean(step.inserts)}`];
+/** the cue shown on the watch: the zone's second measure, stroke, drill, the intensity when it is not a target, the note */
+function cueOf(step: WorkoutStep, target: string | undefined, extra?: string): string {
+  const parts = [extra, step.strokeLabel ?? step.stroke, step.movement, target ? undefined : step.intensity, step.tags?.join(" "), clean(step.notes), step.inserts && `+ ${clean(step.inserts)}`];
   // a cue must not start with something Intervals reads as a duration / target
-  return parts.filter(Boolean).join(" ").replace(/^[\d-]/, (c) => `· ${c}`);
+  return safeText(parts.filter(Boolean).join(" ")).replace(/^[\d-]/, (c) => `· ${c}`);
 }
 
-function stepLine(step: WorkoutStep, sport: TrainingType, targets: ZoneTargets): string | undefined {
+function stepLine(step: WorkoutStep, sport: TrainingType, targets: ZoneTargets, extras?: ZoneExtras): string | undefined {
   let amount: string | undefined;
   if (step.mode === "time" && step.duration) amount = durationText(step.duration, step.unit);
   else if (step.mode === "distance" && step.distance) amount = distanceText(step.distance, step.unit);
   else if (step.mode === "distance" && step.duration) amount = durationText(step.duration, step.unit);
   const target = targetText(step.intensity, sport, targets);
-  const cue = cueOf(step, target);
+  const zone = /^[ZV]([1-5])$/i.exec(step.intensity?.trim() ?? "");
+  const cueBy = extras?.cues?.[sport];
+  const extra = target && zone && cueBy ? zoneCue(Number(zone[1]), sport, cueBy, extras?.zones) : undefined;
+  const cue = cueOf(step, target, extra);
   if (!amount && !cue) return undefined;
   if (!amount) return `- ${cue}`; // a step with no length: lap button on the watch
   return `- ${[cue, amount, target].filter(Boolean).join(" ")}`;
 }
 
 function restLine(sec: number): string {
-  return `- Rest ${durationText(sec, "s")}`;
+  return `- מנוחה ${durationText(sec, "s")}`;
 }
 
 /** one gym exercise as a text line (strength workouts are not passed on as structured steps) */
 function exerciseText(step: WorkoutStep): string {
-  const reps = step.mode === "time" && step.duration ? durationText(step.duration, step.unit) : `${step.reps ?? ""}${step.repsMax ? `-${step.repsMax}` : ""}`;
-  const load = step.load ? ` @ ${step.load.value ?? ""}${step.load.unit === "kg" ? "kg" : step.load.unit === "pct1rm" ? "% 1RM" : step.load.unit === "bw" ? " BW" : ` ${step.load.unit.toUpperCase()}`}` : "";
-  return `${step.sets ?? 1} x ${reps} ${step.exercise?.name ?? ""}${load}${step.rest ? ` (rest ${durationText(step.rest, "s")})` : ""}`.replace(/\s+/g, " ").trim();
+  const min = step.unit === "s" || step.unit === "sec" ? (step.duration ?? 0) / 60 : (step.duration ?? 0);
+  const reps = step.mode === "time" && step.duration ? clockText(min * 60) : `${step.reps ?? ""}${step.repsMax ? `–${step.repsMax}` : ""}`;
+  const load = step.load ? ` @ ${step.load.value ?? ""}${step.load.unit === "kg" ? " ק״ג" : step.load.unit === "pct1rm" ? " אחוז 1RM" : step.load.unit === "bw" ? " משקל גוף" : ` ${step.load.unit.toUpperCase()}`}` : "";
+  const name = safeText(step.exercise?.name ?? "");
+  return `${step.sets ?? 1}×${reps} ${name}${load}${step.rest ? ` (מנוחה ${clockText(step.rest)})` : ""}`.replace(/\s+/g, " ").trim();
 }
 
 /** The Intervals workout text of a workout. `sport` = the session's sport when the workout has none of its own. */
-export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = DEFAULT_TARGETS): string {
+export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = DEFAULT_TARGETS, extras?: ZoneExtras): string {
   const sport = training.type;
   const out: string[] = [];
   let lastPart: string | undefined;
@@ -95,7 +146,7 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
     const partKey = step.part?.id ?? step.part?.kind;
     if (step.part && partKey !== lastPart) {
       const header = step.part.name?.trim() || KIND_HEADER[step.part.kind] || "";
-      if (header) out.push("", clean(header));
+      if (header) out.push("", safeText(clean(header)));
       lastPart = partKey;
     }
 
@@ -105,16 +156,16 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
     }
     if (step.mode === "text") {
       const t = clean(step.notes);
-      if (t) out.push("", t.replace(/\d+\s*x\b/gi, (m) => m.replace("x", "×"))); // a heading must not read as a repeat
+      if (t) out.push("", safeText(t)); // a heading must not read as a repeat or a step
       continue;
     }
     if (step.mode === "rest") {
       const sec = step.duration ? (step.unit === "min" ? step.duration * 60 : step.duration) : step.rest;
-      out.push(sec ? restLine(sec) : "- Rest");
+      out.push(sec ? restLine(sec) : "- מנוחה");
       continue;
     }
 
-    const line = stepLine(step, stepSport, targets);
+    const line = stepLine(step, stepSport, targets, extras);
     if (!line) continue;
     // nested repeats (5 * 4 * ...) are flattened: Intervals has one level of repeats
     const times = (step.sets ?? 1) * (step.reps ?? 1);
@@ -129,6 +180,6 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
   }
 
   const body = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  const notes = clean(training.notes);
+  const notes = safeText(clean(training.notes));
   return notes ? `${body}\n\n${notes}` : body;
 }
