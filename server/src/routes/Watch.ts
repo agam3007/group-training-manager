@@ -21,8 +21,8 @@ const router = Router();
 
 const target = z.enum(["HR", "POWER", "PACE"]);
 const targets = z.object({ run: target, bike: target, swim: target, gym: target }).partial();
-const linkSchema = z.object({ externalId: z.string().trim().min(1).max(40), targets: targets.optional(), autoSend: z.boolean().optional() });
-const patchSchema = z.object({ targets: targets.optional(), autoSend: z.boolean().optional() });
+const linkSchema = z.object({ externalId: z.string().trim().min(1).max(40), targets: targets.optional(), cues: targets.optional(), autoSend: z.boolean().optional() });
+const patchSchema = z.object({ targets: targets.optional(), cues: targets.optional(), autoSend: z.boolean().optional() });
 
 /** an Intervals failure as an answer the board can show */
 function fail(res: any, err: unknown, what: string) {

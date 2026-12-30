@@ -18,6 +18,8 @@ export interface WatchLink {
   externalId: string;
   /** what Z1–Z5 of each sport mean on the watch; unset = run/bike by heart rate */
   targets?: Partial<Record<TrainingType, ZoneTarget>>;
+  /** per sport, a second measure written as text in each zone step ("קצב 5׳35–6׳10" next to a heart-rate target) */
+  cues?: Partial<Record<TrainingType, ZoneTarget>>;
   /** send every workout written for the athlete (and its changes) to the watch on its own */
   autoSend: boolean;
   linkedAt: string;
