@@ -24,7 +24,7 @@ const DAY = 24 * HOUR;
 const PUSH_DAYS = 14;
 /** activities of the last days pulled on each sync */
 const PULL_DAYS = 14;
-/** a session that started up to this long ago is still updated on the watch */
+/** a session that started up to this long ago is still updated on the watch (one with no hour: until its day ends) */
 const PUSH_GRACE = 6 * HOUR;
 
 const SPORT_NAME: Record<TrainingType, string> = { run: "ריצה", bike: "רכיבה", swim: "שחייה", gym: "כוח" };
@@ -126,7 +126,12 @@ function eventOf(o: SessionOccurrence, link: WatchLink, tz: string, zones?: Athl
     start_date_local: startLocal,
     type: sport ? INTERVALS_TYPE[sport] : "Workout",
     name,
-    description: workoutText(training, link.targets as Partial<Record<TrainingType, ZoneTarget>> | undefined, { cues: link.cues, zones }),
+    description: workoutText(
+      training,
+      link.targets as Partial<Record<TrainingType, ZoneTarget>> | undefined,
+      { cues: link.cues, zones },
+      Math.round((new Date(o.endTime).getTime() - start.getTime()) / 60000) || undefined
+    ),
     external_id: `gtm-${o.id}`,
   };
 }
@@ -173,15 +178,19 @@ async function putEvent(link: WatchLink, o: SessionOccurrence, ev: IntervalsEven
  */
 async function pushAthlete(link: WatchLink, create: boolean, result: WatchSyncResult): Promise<void> {
   const tz = await tenantTz();
-  const from = new Date(Date.now() - PUSH_GRACE);
-  const to = new Date(Date.now() + PUSH_DAYS * DAY);
-  const [occs, recs, athlete] = await Promise.all([getOccurrences(from, to, { athleteId: link.athleteId }), eventsOf(link.athleteId), getDoc("athletes", link.athleteId) as Promise<Athlete | null>]);
+  const now = new Date();
+  const from = new Date(now.getTime() - PUSH_GRACE);
+  const today = localIso(now, tz).slice(0, 10);
+  // a session with no exact hour (start = a nominal time, 00:00 for "some time in the day") stays on the watch all its day
+  const over = (o: SessionOccurrence) => (o.timeOfDay ? localIso(new Date(o.startTime), tz).slice(0, 10) < today : new Date(o.startTime) < from);
+  const to = new Date(now.getTime() + PUSH_DAYS * DAY);
+  const [occs, recs, athlete] = await Promise.all([getOccurrences(new Date(now.getTime() - DAY), to, { athleteId: link.athleteId }), eventsOf(link.athleteId), getDoc("athletes", link.athleteId) as Promise<Athlete | null>]);
   const recByOcc = new Map(recs.map((r) => [r.occurrenceId, r]));
   const seen = new Set<string>();
 
   for (const o of occs) {
-    if (new Date(o.startTime) < from) continue;
-    seen.add(o.id);
+    seen.add(o.id); // a session that is over keeps its planned workout in Intervals (it pairs with the activity)
+    if (over(o)) continue;
     const rec = recByOcc.get(o.id);
     const ev = eventOf(o, link, tz, athlete?.zones);
     try {
@@ -198,7 +207,7 @@ async function pushAthlete(link: WatchLink, create: boolean, result: WatchSyncRe
   // sent sessions that are gone (deleted, or moved out of the range)
   for (const rec of recs) {
     const t = new Date(rec.start).getTime();
-    if (seen.has(rec.occurrenceId) || t < from.getTime() || t >= to.getTime()) continue;
+    if (seen.has(rec.occurrenceId) || t < now.getTime() - DAY || t >= to.getTime()) continue;
     try {
       await removeEvent(link, rec);
       result.removed++;
