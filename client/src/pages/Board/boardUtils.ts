@@ -1,4 +1,4 @@
-import type { SessionOccurrence, TimeOfDay, TrainingSnapshot, TrainingType } from "@/shared/types";
+import type { DeviceActivity, SessionOccurrence, TimeOfDay, TrainingSnapshot, TrainingType } from "@/shared/types";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_GROUP_COLOR = "#2563EB";
@@ -164,4 +164,11 @@ export function currentFeedback(occ: SessionOccurrence, athlete?: { id: string; 
   // the workout the feedback is about: one athlete's own workout or level's when the board shows them, else the session's
   const planned = who && !occ.personal ? ((occ.myPlan?.mode === "replaced" && occ.myPlan.training) || occ.myVariant?.training || occ.plannedTraining) : occ.plannedTraining;
   return { who, rates, fb, planned, given: !!(fb.status || fb.rpe || fb.rating || fb.note) };
+}
+
+/** what the watch recorded for this session, for the athlete the board shows (a personal session: its athlete) */
+export function deviceOf(occ: SessionOccurrence, athleteId?: string): DeviceActivity | undefined {
+  const who = occ.personal && occ.athleteId ? occ.athleteId : athleteId;
+  if (!who) return undefined;
+  return occ.athleteFeedback?.find((f) => f.athleteId === who)?.device;
 }

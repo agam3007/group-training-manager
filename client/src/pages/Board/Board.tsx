@@ -2,7 +2,7 @@ import { Spinner } from "@/components/shared/Spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarPlus, ChevronLeft, Clock, LayoutGrid, ChevronRight, Rows3, Copy, FileText, Flag, History, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
-import type { Athlete, BoardEvent, CalendarEvent, GoalEvent, Group, SessionOccurrence, StaffListItem, Training } from "@/shared/types";
+import type { Athlete, BoardEvent, CalendarEvent, DeviceActivity, GoalEvent, Group, SessionOccurrence, StaffListItem, Training, WatchStatus, WatchSyncResult } from "@/shared/types";
 import type { AthleteMembership } from "@/shared/types/membership";
 import { getGroups } from "@/api/group";
 import { duplicateSession, getSessionsRange, moveSession, removeAthletePlan, removeSessionException, setAthletePlan, updateExtraSession } from "@/api/sessions";
@@ -30,6 +30,8 @@ import { FeedbackChip, FeedbackDialog, feedbackTone } from "./SessionFeedback";
 import SportMark from "./SportMark";
 import SidePanel, { type PanelMode } from "./SidePanel";
 import WeeksView from "./WeeksView";
+import { DeviceLine, UnplannedItem, WatchMark, WatchSection } from "./Watch";
+import { adoptActivity, getUnplanned, getWatchStatus, ignoreActivity, syncWatch } from "@/api/watch";
 import { ghostsOf, ghostText, GhostItem, isGhost, PostponedTag } from "./Postponed";
 import { workoutLabel, type WorkoutPart } from "./workoutParts";
 import { getEvents } from "@/api/weekTools";
@@ -277,6 +279,98 @@ export default function Board() {
     setLoading(true);
     load();
   }, [load]);
+
+  // ---- the athlete's watch (Watch.tsx): status, sync on opening the athlete, activities done but not planned ----
+  const [watch, setWatch] = useState<WatchStatus | null>(null);
+  const [watchSyncing, setWatchSyncing] = useState(false);
+  const [lastSync, setLastSync] = useState<WatchSyncResult | undefined>(undefined);
+  const [unplanned, setUnplanned] = useState<DeviceActivity[]>([]);
+  const watchLink = athleteId && watch?.link?.athleteId === athleteId ? watch.link : undefined;
+  const loadUnplanned = useCallback(async () => {
+    if (!watchLink) return setUnplanned([]);
+    try {
+      setUnplanned(await getUnplanned(watchLink.athleteId, weekStart, weekEnd));
+    } catch {
+      setUnplanned([]); // optional: the board works without them
+    }
+  }, [watchLink, weekStart, weekEnd]);
+  useEffect(() => {
+    loadUnplanned();
+  }, [loadUnplanned]);
+  const runWatchSync = useCallback(
+    async (id: string) => {
+      setWatchSyncing(true);
+      try {
+        const r = await syncWatch(id);
+        setLastSync(r);
+        setWatch((w) => (w?.link?.athleteId === id ? { ...w, link: { ...w.link, pulledAt: r.at } } : w));
+        await load();
+        if (r.pulled || r.matched) {
+          const list = await getUnplanned(id, weekStart, weekEnd).catch(() => null);
+          if (list) setUnplanned(list);
+        }
+      } catch {
+        setLastSync({ sent: 0, removed: 0, pulled: 0, matched: 0, unplanned: 0, at: new Date().toISOString(), errors: ["sync"] });
+      } finally {
+        setWatchSyncing(false);
+      }
+    },
+    [load, weekStart, weekEnd]
+  );
+  // opening an athlete: their watch status, and a sync when linked (once per athlete while the board is open)
+  const syncedFor = useRef(new Set<string>());
+  useEffect(() => {
+    setWatch(null);
+    setLastSync(undefined);
+    if (!athleteId) return;
+    let live = true;
+    getWatchStatus(athleteId)
+      .then((st) => {
+        if (!live) return;
+        setWatch(st);
+        if (st.link && !syncedFor.current.has(athleteId)) {
+          syncedFor.current.add(athleteId);
+          runWatchSync(athleteId);
+        }
+      })
+      .catch(() => live && setWatch(null));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runWatchSync changes with the week; the sync is per athlete
+  }, [athleteId]);
+  // a workout just written reaches the watch a few seconds after the save (the server sends it): look again once
+  const watchRetry = useRef("");
+  useEffect(() => {
+    if (!watchLink?.autoSend) return;
+    const now = Date.now();
+    const missing = allSessions
+      .filter((o) => !o.watch && o.status !== "cancelled" && new Date(o.startTime).getTime() > now && (o.myPlan?.training ?? o.myVariant?.training ?? o.plannedTraining)?.steps?.length)
+      .map((o) => o.id)
+      .sort()
+      .join(",");
+    if (!missing || missing === watchRetry.current) return;
+    watchRetry.current = missing;
+    const timer = setTimeout(load, 7000);
+    return () => clearTimeout(timer);
+  }, [allSessions, watchLink, load]);
+  const adoptAct = async (a: DeviceActivity) => {
+    try {
+      await adoptActivity(a.id);
+      setToast({ text: t("watch.adopted") });
+      await Promise.all([load(), loadUnplanned()]);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const ignoreAct = async (a: DeviceActivity) => {
+    setUnplanned((l) => l.filter((x) => x.id !== a.id));
+    await ignoreActivity(a.id).catch(() => loadUnplanned());
+  };
+  const unplannedOn = (d: Date) => unplanned.filter((a) => {
+    const [y, m, day] = a.startLocal.slice(0, 10).split("-").map(Number);
+    return y === d.getFullYear() && m === d.getMonth() + 1 && day === d.getDate();
+  });
 
   const fromHour = FROM_HOUR;
   const hours = Array.from({ length: TO_HOUR - FROM_HOUR }, (_, i) => FROM_HOUR + i);
@@ -716,7 +810,7 @@ export default function Board() {
             </div>
           ))}
 
-          {(visibleGoals.length > 0 || skeleton.length > 0 || visibleEvents.length > 0 || untimedByDay.some((l) => l.length > 0)) && (
+          {(visibleGoals.length > 0 || skeleton.length > 0 || visibleEvents.length > 0 || unplanned.length > 0 || untimedByDay.some((l) => l.length > 0)) && (
             <>
               <div className="bd-gcorner" />
               {days.map((d, di) => (
@@ -761,13 +855,18 @@ export default function Board() {
                       <b>
                         <SportMark occ={occ} athleteView={!!athleteId} />
                         {whenText(occ, t)}
+                        <WatchMark occ={occ} />
                       </b>
                       <span>{occ.title || (occ.plannedTraining ? workoutLabel(occ.plannedTraining, partLabel) || t("board.untitled") : emptyText(occ, t))}</span>
+                      <DeviceLine occ={occ} athleteId={athleteId} />
                       <PostponedTag occ={occ} />
                       <FeedbackChip occ={occ} athlete={feedbackAthlete} onOpen={setFeedbackFor} />
                     </button>
                     )
                   )}
+                  {unplannedOn(d).map((a) => (
+                    <UnplannedItem key={a.id} act={a} onAdopt={adoptAct} onIgnore={ignoreAct} />
+                  ))}
                   {skeleton
                     .filter((k) => k.date === toDateInput(d))
                     .map((k) => (
@@ -888,6 +987,7 @@ export default function Board() {
                         {fmtTime(occ.startTime)}–{fmtTime(occ.endTime)}
                       </bdi>
                       <SportMark occ={occ} athleteView={!!athleteId} />
+                      <WatchMark occ={occ} />
                     </span>
                     <span className="bd-ev-name">{occ.title ? `${occ.groupName} — ${occ.title}` : occ.groupName}</span>
                     {/* the feedback chip already says it, unless it is about the filtered athlete */}
@@ -913,6 +1013,7 @@ export default function Board() {
                       ) : (
                         <span className="bd-ev-plan bd-ev-empty">{emptyText(occ, t)}</span>
                       ))}
+                    <DeviceLine occ={occ} athleteId={athleteId} />
                     {!athleteId && athletesRpe(occ) && (
                       <span className="bd-tag bd-tag-accent">{`${t("fb.athletesRpe")} ${athletesRpe(occ)!.avg} · ${athletesRpe(occ)!.count}`}</span>
                     )}
@@ -957,6 +1058,9 @@ export default function Board() {
           feedbackAthlete={feedbackAthlete}
           onFeedback={setFeedbackFor}
           groups={groups}
+          unplanned={unplanned}
+          onAdoptActivity={adoptAct}
+          onIgnoreActivity={ignoreAct}
         />
         {loading && <div className="bd-overlay-msg"><Spinner inline size={18} label={t("common.loading")} /></div>}
       </div>
@@ -977,6 +1081,24 @@ export default function Board() {
           open={panelOpen}
           onOpen={openPanel}
           view={view === "cards" ? "cards" : "grid"}
+          watchSlot={
+            athleteId && watch ? (
+              <WatchSection
+                key={`watch-${athleteId}`}
+                athleteId={athleteId}
+                status={watch}
+                syncing={watchSyncing}
+                lastSync={lastSync}
+                weekSessions={sessions.filter((o) => new Date(o.startTime).getTime() > Date.now() && o.status !== "cancelled")}
+                onStatus={setWatch}
+                onSync={() => runWatchSync(athleteId)}
+                onChanged={() => {
+                  load();
+                  loadUnplanned();
+                }}
+              />
+            ) : null
+          }
         />
       </div>
 
@@ -997,6 +1119,7 @@ export default function Board() {
           onGroupChanged={() => getGroups().then(setGroups).catch(() => setFailed(true))}
           sessions={sessions}
           feedbackAthlete={feedbackAthlete}
+          watchLink={watchLink}
         />
       )}
       {feedbackFor && (

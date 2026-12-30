@@ -28,8 +28,11 @@ import athletePortalRoutes from "./routes/AthletePortal";
 import weekToolsRoutes from "./routes/WeekTools";
 import orgSettingsRoutes from "./routes/OrgSettings";
 import libraryRoutes from "./routes/Library";
+import watchRoutes from "./routes/Watch";
 import { requireAuth } from "./auth/middleware";
-import { query } from "./db";
+import { getTenantIdFromContext } from "./db/tenantContext";
+import { scheduleWatchPush } from "./services/watchService";
+import { getTenantId, query } from "./db";
 import { ensureSchema } from "./db/ensureSchema";
 
 const app = express();
@@ -53,6 +56,19 @@ app.get("/health", async (_req, res) => {
 
 // Everything below requires a valid Supabase Auth token (F0.2)
 app.use(requireAuth);
+
+// a change made on the board reaches the linked athletes' watches a few seconds later (see watchService)
+app.use((req, res, next) => {
+  if (req.method !== "GET" && !req.path.startsWith("/watch") && !req.path.startsWith("/auth")) {
+    const tenantId = getTenantIdFromContext();
+    res.on("finish", () => {
+      if (res.statusCode >= 400) return;
+      if (tenantId) scheduleWatchPush(tenantId);
+      else getTenantId().then(scheduleWatchPush).catch(() => {});
+    });
+  }
+  next();
+});
 
 app.use("/auth", authRoutes);
 app.use("/groups", groupRoutes);
@@ -81,6 +97,7 @@ app.use("/athlete-portal", athletePortalRoutes);
 app.use("/week-tools", weekToolsRoutes);
 app.use("/org-settings", orgSettingsRoutes);
 app.use("/library", libraryRoutes);
+app.use("/watch", watchRoutes);
 
 const PORT = Number(process.env.PORT) || 3001; // the host (Render) sets PORT
 ensureSchema().then(() => {

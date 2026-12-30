@@ -22,3 +22,7 @@ services:
         sync: false
       - key: CORS_ORIGINS # the site's address, e.g. https://gtm.pages.dev (comma-separated for more)
         sync: false
+      - key: TZ # group schedules ("Sunday 17:00") are read in the server's local time
+        value: Asia/Jerusalem
+      - key: INTERVALS_API_KEY # the coach's Intervals.icu key (Settings -> Developer Settings): workouts to the watch
+        sync: false
