@@ -1,0 +1,76 @@
+/* Library: test protocols (wireframe test-protocols.html, screen 1) */
+.tpr { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 12px; }
+.tpr-list { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tpr-new { justify-content: center; }
+.tpr-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 9px; padding: 6px 9px; color: var(--text-faint); }
+.tpr-search input { border: none; outline: none; background: transparent; flex: 1; font: inherit; font-size: 12.5px; color: var(--text); }
+.tpr-item { text-align: start; border: 1px solid var(--border-soft, var(--border)); border-inline-start: 4px solid var(--c); border-radius: 10px; padding: 7px 9px; cursor: pointer; background: var(--surface); color: var(--text); font: inherit; }
+.tpr-item.on { background: var(--accent-dim); border-color: var(--accent); border-inline-start-color: var(--c); }
+.tpr-item b { display: block; font-size: 12.5px; font-weight: 900; }
+.tpr-item span { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.tpr-hint { font-size: 11.5px; color: var(--text-muted); margin: 4px 0; }
+.tpr-empty { border: 1.5px dashed var(--border); border-radius: 14px; padding: 40px; text-align: center; color: var(--text-muted); font-weight: 700; font-size: 13px; }
+.tpr-ed { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+.tpr-row2 { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+.tpr-fld { display: flex; flex-direction: column; gap: 4px; }
+.tpr-fld span { font-size: 11px; font-weight: 900; color: var(--text-muted); }
+.tpr-fld input, .tpr-fld select, .tpr-fld textarea, .tpr-text { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 12.5px; background: var(--surface); color: var(--text); }
+.tpr-text { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; margin-top: 6px; resize: vertical; }
+.tpr-sec { font-size: 12.5px; font-weight: 900; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tpr-sec small { font-size: 11px; font-weight: 700; color: var(--text-faint); }
+.tpr-steps { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.tpr-st { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-soft, var(--border)); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; }
+.tpr-st.measured { border-color: #C4B5FD; background: #F5F3FF; }
+.tpr-k { font-size: 10px; font-weight: 900; border-radius: 6px; padding: 1px 6px; background: var(--surface-hover, #F1F5F9); color: var(--text-muted); flex: none; }
+.tpr-line { flex: 1; min-width: 0; }
+.tpr-head { font-size: 11.5px; font-weight: 800; color: var(--text-muted); padding: 2px 4px; }
+.tpr-meas { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11px; font-weight: 900; color: var(--text-faint); border: 1px dashed var(--border); background: transparent; border-radius: 8px; padding: 2px 8px; cursor: pointer; flex: none; }
+.tpr-st.measured .tpr-meas { color: #FFF; background: #7C3AED; border: 1px solid #7C3AED; }
+.tpr-results { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.tpr-res { border: 1px solid #C4B5FD; background: #FCFBFF; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.tpr-res-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 800; }
+.tpr-res-top input, .tpr-res-top select, .tpr-zh select { border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12.5px; background: var(--surface); color: var(--text); }
+.tpr-nm { width: 110px; font-weight: 900 !important; }
+.tpr-fx { display: inline-flex; align-items: center; gap: 2px; }
+.tpr-fx input { width: 62px; }
+.tpr-x { margin-inline-start: auto; border: none; background: transparent; color: var(--text-faint); cursor: pointer; padding: 4px; }
+.tpr-eq { font-size: 11.5px; font-weight: 800; color: #7C3AED; background: #F5F3FF; border-radius: 8px; padding: 4px 9px; align-self: flex-start; }
+.tpr-zh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; font-weight: 900; }
+.tpr-zh small { font-weight: 700; color: var(--text-faint); }
+.tpr-zones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tpr-z { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 900; }
+.tpr-z input { width: 56px; border: 1px solid var(--border); border-radius: 6px; padding: 3px 5px; font: inherit; font-size: 12px; direction: ltr; text-align: right; background: var(--surface); color: var(--text); }
+.tpr-z.z1 span { color: #64748B; } .tpr-z.z2 span { color: #16A34A; } .tpr-z.z3 span { color: #CA8A04; } .tpr-z.z4 span { color: #EA580C; } .tpr-z.z5 span { color: #DC2626; }
+.tpr-link { border: none; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 900; cursor: pointer; padding: 2px; align-self: flex-start; }
+.tpr-callout { font-size: 11px; font-weight: 800; color: #6D28D9; background: #F5F3FF; border: 1px dashed #C4B5FD; border-radius: 8px; padding: 6px 10px; line-height: 1.55; }
+.tpr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tpr-actions .grow { flex: 1; }
+@media (max-width: 800px) { .tpr { grid-template-columns: 1fr; } .tpr-row2 { grid-template-columns: 1fr; } }
+.tpr-parts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.tpr-part { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.tpr-part.own { border-color: #C4B5FD; background: #FCFBFF; }
+.tpr-part-h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.tpr-part-h b { font-weight: 900; }
+.tpr-part-h small { font-size: 11px; font-weight: 700; color: var(--text-faint); }
+.tpr-part-h .grow { flex: 1; }
+.tpr-part .tpr-text { margin-top: 0; }
+.tpr-part .tpr-steps { margin-top: 0; }
+.tpr-x:disabled { opacity: 0.3; cursor: default; }
+.tpr-addblk { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tpr-addblk .tpr-link { display: inline-flex; align-items: center; gap: 5px; }
+.tpr-pick { display: flex; align-items: center; gap: 8px; text-align: start; border: 1px solid var(--border); border-radius: 9px; padding: 6px 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.tpr-pick:hover { border-color: var(--accent); background: var(--accent-dim); }
+.tpr-pick small { margin-inline-start: auto; font-size: 11px; color: var(--text-faint); font-weight: 700; }
+.tpr.lib-open { grid-template-columns: 260px minmax(0, 1fr) 280px; }
+.tpr-lib { position: sticky; top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 40px); }
+.tpr-lib-h { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.tpr-lib-h b { font-weight: 900; }
+.tpr-lib-h .grow { flex: 1; }
+.tpr-lib-list { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; }
+.tpr-pick { cursor: grab; }
+.tpr-pick-plus { margin-inline-start: auto; color: var(--text-faint); flex: none; }
+.tpr-pick small + .tpr-pick-plus { margin-inline-start: 0; }
+.tpr-link.on { color: var(--text-muted); }
+.tpr-parts.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+.tpr-saved { font-size: 12px; font-weight: 800; color: var(--success, #16A34A); background: #F0FDF4; border: 1px solid #86EFAC; border-radius: 9px; padding: 6px 9px; }
+@media (max-width: 1100px) { .tpr.lib-open { grid-template-columns: minmax(0, 1fr) 260px; } .tpr.lib-open .tpr-list { display: none; } }

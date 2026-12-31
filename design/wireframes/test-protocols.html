@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Test protocols — library, board, result</title>
+<style>
+  :root{--bg:#F8FAFC;--surface:#FFF;--surface-hover:#F1F5F9;--surface-subtle:#E0F2FE;--border:#CBD5E1;--border-soft:#E2E8F0;--text:#0F172A;--text-muted:#475569;--text-faint:#94A3B8;--accent:#2563EB;--accent-dim:rgba(37,99,235,.08);--success:#16A34A;--success-bg:#DCFCE7;--danger:#DC2626;--danger-bg:#FEE2E2;--warning:#D97706;--warning-bg:#FEF3C7;--test:#7C3AED;--test-bg:#F5F3FF;--test-bd:#C4B5FD;--shadow-lg:0 8px 32px rgba(15,23,42,.12);--side:#1f5fbf;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+  button,input,select,textarea{font:inherit;}
+  .demo-bar{padding:8px 24px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:11.5px;color:#92400E;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .demo-bar button{border:1px solid #FCD34D;background:#FFF;border-radius:8px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;color:#92400E;}
+  .demo-bar button.on{background:#FCD34D;}
+  .app{display:flex;min-height:calc(100vh - 34px);}
+  .nav{width:64px;background:var(--side);flex:none;}
+  .page{flex:1;display:flex;flex-direction:column;padding:14px 18px;gap:12px;min-width:0;}
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bar h1{font-size:18px;font-weight:900;margin-inline-end:4px;}
+  .grow{flex:1;}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted);font-size:12.5px;font-weight:800;cursor:pointer;}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#FFF;}
+  .btn.sm{padding:4px 9px;font-size:11.5px;}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border-soft);}
+  .tabs button{border:none;background:transparent;padding:9px 14px;font-size:13px;font-weight:800;color:var(--text-muted);cursor:pointer;border-bottom:2.5px solid transparent;}
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent);}
+  .tabs .new{font-size:9.5px;font-weight:900;color:var(--test);background:var(--test-bg);border-radius:6px;padding:1px 5px;margin-inline-start:4px;}
+  .callout{font-size:11px;font-weight:800;color:#6D28D9;background:#F5F3FF;border:1px dashed #C4B5FD;border-radius:8px;padding:6px 10px;line-height:1.55;}
+  [hidden]{display:none!important;}
+
+  /* ── library: protocols ── */
+  .lib{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;align-items:start;}
+  .list{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;}
+  .list input{border:1px solid var(--border);border-radius:9px;padding:7px 10px;font-size:12.5px;margin-bottom:4px;}
+  .pitem{border:1px solid var(--border-soft);border-inline-start:4px solid var(--c);border-radius:10px;padding:7px 9px;cursor:pointer;}
+  .pitem.on{background:var(--accent-dim);border-color:var(--accent);border-inline-start-color:var(--c);}
+  .pitem b{font-size:12.5px;font-weight:900;display:block;}
+  .pitem span{font-size:11px;font-weight:700;color:var(--text-muted);}
+  .ed{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:14px;}
+  .row2{display:grid;grid-template-columns:2fr 1fr;gap:10px;}
+  .fld label{display:block;font-size:11px;font-weight:900;color:var(--text-muted);margin-bottom:4px;}
+  .fld input,.fld select,.fld textarea{width:100%;border:1px solid var(--border);border-radius:9px;padding:7px 10px;font-size:12.5px;background:#FFF;}
+  .fld textarea{min-height:44px;resize:vertical;}
+  .sec-h{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:900;}
+  .sec-h small{font-size:11px;font-weight:700;color:var(--text-faint);}
+  .steps{display:flex;flex-direction:column;gap:5px;}
+  .st{display:flex;align-items:center;gap:8px;border:1px solid var(--border-soft);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:700;}
+  .st .k{font-size:10px;font-weight:900;border-radius:6px;padding:1px 6px;background:var(--surface-hover);color:var(--text-muted);}
+  .st .amt{direction:ltr;font-weight:900;min-width:56px;text-align:right;}
+  .st .z{font-size:11px;color:var(--text-muted);}
+  .st .meas{margin-inline-start:auto;font-size:11px;font-weight:900;color:var(--text-faint);border:1px dashed var(--border);border-radius:8px;padding:2px 8px;cursor:pointer;}
+  .st.measured{border-color:var(--test-bd);background:var(--test-bg);}
+  .st.measured .meas{color:#FFF;background:var(--test);border:1px solid var(--test);}
+  .addst{border:1.5px dashed var(--border);border-radius:10px;padding:7px;font-size:11.5px;font-weight:800;color:var(--text-faint);text-align:center;}
+  .results{display:flex;flex-direction:column;gap:8px;}
+  .res{border:1px solid var(--test-bd);background:#FCFBFF;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
+  .res-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:800;}
+  .res-top input,.res-top select{border:1px solid var(--border);border-radius:8px;padding:5px 8px;font-size:12.5px;background:#FFF;}
+  .res-top .nm{width:90px;font-weight:900;}
+  .res-top .fx{width:62px;direction:ltr;text-align:right;}
+  .eq{font-size:11.5px;font-weight:800;color:var(--test);background:var(--test-bg);border-radius:8px;padding:4px 9px;align-self:flex-start;}
+  .zt{width:100%;border-collapse:collapse;font-size:11.5px;}
+  .zt th{font-weight:800;color:var(--text-faint);text-align:start;padding:3px 6px;font-size:10.5px;}
+  .zt td{padding:3px 6px;font-weight:700;border-top:1px solid var(--border-soft);}
+  .zt td.n{direction:ltr;text-align:right;}
+  .zt input{width:52px;border:1px solid var(--border);border-radius:6px;padding:2px 5px;font-size:11.5px;direction:ltr;text-align:right;}
+  .z1{color:#64748B}.z2{color:#16A34A}.z3{color:#CA8A04}.z4{color:#EA580C}.z5{color:#DC2626}
+  .addres{font-size:11.5px;font-weight:900;color:var(--accent);cursor:pointer;align-self:flex-start;}
+
+  /* ── board ── */
+  .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-content:start;}
+  .day{display:flex;flex-direction:column;gap:6px;}
+  .dh{font-size:12px;font-weight:800;color:var(--text-muted);padding:2px 4px;}
+  .dh.today{color:var(--accent);}
+  .ses{position:relative;border:1px solid var(--border);border-inline-start:4px solid var(--c);border-radius:10px;background:var(--surface);padding:7px 8px;display:flex;flex-direction:column;gap:3px;}
+  .ses .tm{font-size:11px;font-weight:800;color:var(--text-muted);}
+  .ses .gn{font-size:12.5px;font-weight:800;}
+  .ses .tot{font-size:10.5px;color:var(--text-faint);font-weight:800;}
+  .ses.personal{border-style:dashed;border-inline-start-style:solid;}
+  .ses.done{background:#F0FDF4;border-color:#86EFAC;border-inline-start-color:var(--success);}
+  .ses.test{border-color:var(--test-bd);}
+  .tbadge{align-self:flex-start;font-size:10px;font-weight:900;color:var(--test);background:var(--test-bg);border:1px solid var(--test-bd);border-radius:6px;padding:0 6px;}
+  .dev{display:flex;gap:6px;flex-wrap:wrap;font-size:10.5px;font-weight:800;color:#166534;border-top:1px dashed #86EFAC;padding-top:3px;}
+  .tres{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:900;border-radius:8px;padding:3px 7px;cursor:pointer;align-self:flex-start;}
+  .tres.pend{color:#92400E;background:var(--warning-bg);border:1px solid #FCD34D;}
+  .tres.saved{color:var(--test);background:var(--test-bg);border:1px solid var(--test-bd);}
+  .lib-drawer{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;}
+  .lib-drawer h5{font-size:11px;font-weight:900;color:var(--text-faint);}
+  .lib-drawer .pitem{cursor:grab;}
+
+  /* ── result window ── */
+  .modal-wrap{display:flex;justify-content:center;padding:6px 0 20px;}
+  .modal{width:640px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);overflow:hidden;}
+  .m-head{padding:12px 16px;border-bottom:1px solid var(--border-soft);display:flex;align-items:center;gap:10px;}
+  .m-head b{font-size:15px;font-weight:900;}
+  .m-head .sub{font-size:11.5px;color:var(--text-muted);font-weight:700;}
+  .m-body{padding:12px 16px;display:flex;flex-direction:column;gap:12px;}
+  .laps{border:1px solid var(--border-soft);border-radius:12px;overflow:hidden;}
+  .laps table{width:100%;border-collapse:collapse;font-size:12px;}
+  .laps th{font-size:10.5px;font-weight:800;color:var(--text-faint);text-align:start;padding:6px 8px;background:var(--surface-hover);}
+  .laps td{padding:5px 8px;border-top:1px solid var(--border-soft);font-weight:700;}
+  .laps td.n{direction:ltr;text-align:right;}
+  .laps tr.hit td{background:var(--test-bg);font-weight:900;}
+  .laps tr.hit td:first-child{box-shadow:inset -3px 0 0 var(--test);}
+  .pick{font-size:10.5px;font-weight:900;color:var(--accent);cursor:pointer;}
+  .bigres{display:flex;gap:10px;}
+  .bigres > div{flex:1;border:1px solid var(--test-bd);background:var(--test-bg);border-radius:12px;padding:9px 12px;}
+  .bigres b{display:block;font-size:22px;font-weight:900;color:var(--test);direction:ltr;text-align:right;}
+  .bigres span{font-size:11px;font-weight:800;color:var(--text-muted);}
+  .bigres small{display:block;font-size:10.5px;font-weight:700;color:var(--text-faint);margin-top:2px;}
+  .bigres input{width:90px;border:1px solid var(--border);border-radius:8px;padding:3px 7px;font-size:16px;font-weight:900;direction:ltr;text-align:right;color:var(--test);}
+  .zcmp{border:1px solid var(--border-soft);border-radius:12px;padding:9px 12px;}
+  .zcmp h5{font-size:12px;font-weight:900;display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+  .zcmp h5 label{margin-inline-start:auto;font-size:11.5px;font-weight:800;color:var(--text-muted);display:flex;gap:6px;align-items:center;}
+  .zcmp td.old{color:var(--text-faint);text-decoration:line-through;}
+  .zcmp td.new{color:var(--text);font-weight:900;}
+  .up{color:var(--success);font-size:10.5px;font-weight:900;}
+  .m-actions{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--border-soft);}
+  .manual{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:800;color:var(--text-muted);}
+  .manual input{width:110px;border:1px solid var(--border);border-radius:8px;padding:5px 8px;direction:ltr;text-align:right;}
+</style>
+</head>
+<body>
+<div class="demo-bar">
+  מסך:
+  <button id="d-lib" class="on" onclick="show('lib')">ספרייה · עורך פרוטוקול</button>
+  <button id="d-board" onclick="show('board')">לוח אימונים</button>
+  <button id="d-res" onclick="show('res')">תוצאת טסט (מהשעון)</button>
+  <button id="d-man" onclick="show('man')">תוצאת טסט (ידנית)</button>
+</div>
+<div class="app">
+  <div class="nav"></div>
+  <div class="page">
+
+    <!-- ═══════════ 1. LIBRARY: test protocols ═══════════ -->
+    <section id="s-lib">
+      <div class="bar"><h1>ספרייה</h1><div class="grow"></div><button class="btn primary">+ פרוטוקול טסט</button></div>
+      <div class="tabs" style="margin:8px 0 12px"><button>אימונים</button><button>בלוקים</button><button class="on">טסטים<span class="new">חדש</span></button></div>
+      <div class="lib">
+        <div class="list">
+          <input placeholder="חיפוש טסט…">
+          <div class="pitem on" style="--c:#7C3AED"><b>FTP 20 דקות</b><span>רכיבה · FTP + דופק סף</span></div>
+          <div class="pitem" style="--c:#0EA5E9"><b>CSS · 400 + 200</b><span>שחייה · CSS</span></div>
+          <div class="pitem" style="--c:#16A34A"><b>ריצת סף · 30 דקות</b><span>ריצה · קצב סף + דופק סף</span></div>
+          <div class="pitem" style="--c:#16A34A"><b>5 ק״מ</b><span>ריצה · זמן</span></div>
+          <div class="callout" style="margin-top:6px">כל מאמן בונה את הפרוטוקולים שלו. אין רשימה קבועה.</div>
+        </div>
+
+        <div class="ed">
+          <div class="row2">
+            <div class="fld"><label>שם הטסט</label><input value="FTP 20 דקות"></div>
+            <div class="fld"><label>ענף</label><select><option>רכיבה</option></select></div>
+          </div>
+          <div class="fld"><label>הנחיות לספורטאי</label><textarea>מאמץ מקסימלי ואחיד לאורך 20 הדקות. לא לפתוח מהר מדי.</textarea></div>
+
+          <div>
+            <div class="sec-h">מהלך הטסט <small>כמו בלוק, ונשלח לשעון כאימון. כל שלב הוא לאפ.</small></div>
+            <div class="steps" style="margin-top:6px">
+              <div class="st"><span class="k">חימום</span><span class="amt">15m</span><span class="z">Z2</span><span class="meas">📏 נמדד</span></div>
+              <div class="st"><span class="k">עיקרי</span><span class="amt">5m</span><span class="z">כל הכוח · פתיחת מערכת</span><span class="meas">📏 נמדד</span></div>
+              <div class="st"><span class="k">עיקרי</span><span class="amt">10m</span><span class="z">Z1 · התאוששות</span><span class="meas">📏 נמדד</span></div>
+              <div class="st measured"><span class="k">עיקרי</span><span class="amt">20m</span><span class="z">מאמץ מקסימלי ואחיד</span><span class="meas">📏 נמדד · מקטע A</span></div>
+              <div class="st"><span class="k">שחרור</span><span class="amt">10m</span><span class="z">Z1</span><span class="meas">📏 נמדד</span></div>
+              <div class="addst">+ שלב · או גרירת בלוק מהספרייה</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-h">מה מחשבים <small>אפשר כמה תוצאות מאותו טסט</small></div>
+            <div class="results" style="margin-top:6px">
+              <div class="res">
+                <div class="res-top">
+                  <input class="nm" value="FTP"> =
+                  <select><option>וואט ממוצע</option><option>דופק ממוצע</option><option>דופק מקסימלי</option><option>קצב ממוצע</option><option>זמן</option><option>מרחק</option><option>מהירות בין שני מקטעים (CSS / CP)</option></select>
+                  של <select><option>מקטע A</option></select> ×
+                  <input class="fx" value="95%">
+                </div>
+                <div class="eq">FTP = וואט ממוצע של ה-20 דקות × 95%</div>
+                <div class="sec-h" style="font-size:11.5px">אזורים מהתוצאה <small>אחוזים מ-FTP · אזורי וואט ברכיבה</small></div>
+                <table class="zt">
+                  <tr><th>אזור</th><th>עד (% מ-FTP)</th><th>לדוגמה, FTP 245</th></tr>
+                  <tr><td class="z1">Z1</td><td><input value="55"></td><td class="n">≤135W</td></tr>
+                  <tr><td class="z2">Z2</td><td><input value="75"></td><td class="n">136–184W</td></tr>
+                  <tr><td class="z3">Z3</td><td><input value="90"></td><td class="n">185–221W</td></tr>
+                  <tr><td class="z4">Z4</td><td><input value="105"></td><td class="n">222–257W</td></tr>
+                  <tr><td class="z5">Z5</td><td><input value="120"></td><td class="n">258–294W</td></tr>
+                </table>
+              </div>
+              <div class="res">
+                <div class="res-top">
+                  <input class="nm" value="דופק סף"> =
+                  <select><option>דופק ממוצע</option></select> של <select><option>מקטע A</option></select> ×
+                  <input class="fx" value="100%">
+                </div>
+                <div class="eq">דופק סף = דופק ממוצע של ה-20 דקות · אזורי דופק ברכיבה: 81 / 89 / 93 / 99 / 102%</div>
+              </div>
+              <span class="addres">+ תוצאה נוספת</span>
+            </div>
+          </div>
+          <div class="callout">
+            CSS משתמש ב"מהירות בין שני מקטעים": מסמנים את ה-400 כמקטע A ואת ה-200 כמקטע B, ו-CSS = 200 מ׳ ÷ (זמן A − זמן B).<br>
+            תבניות אחוזים מוכנות (וואט, דופק סף, קצב) ממולאות לבד, ואפשר לשנות כל מספר.
+          </div>
+          <div style="display:flex;gap:8px"><button class="btn primary">שמירה</button><button class="btn">ביטול</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════ 2. BOARD ═══════════ -->
+    <section id="s-board" hidden>
+      <div class="bar"><h1>לוח אימונים</h1><span style="font-size:12px;font-weight:800;color:var(--accent)">28.12 – 3.1 · אגם לובינסקי</span></div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px;margin-top:10px">
+        <div class="days">
+          <div class="day"><div class="dh">א׳ 28.12</div>
+            <div class="ses done personal" style="--c:#16A34A"><span class="tm">בוקר</span><span class="gn">ריצה · קלה</span><div class="dev"><span>⌚ 30 דק׳</span><span>3.7 ק״מ</span></div></div>
+          </div>
+          <div class="day"><div class="dh">ב׳ 29.12</div>
+            <div class="ses done personal test" style="--c:#7C3AED"><span class="tbadge">🧪 טסט</span><span class="tm">17:00</span><span class="gn">FTP 20 דקות</span><div class="dev"><span>⌚ 62 דק׳</span><span>❤ 151</span></div>
+              <span class="tres pend" onclick="show('res')">🧪 לאישור: FTP 245W</span></div>
+          </div>
+          <div class="day"><div class="dh today">ג׳ 30.12 · היום</div>
+            <div class="ses personal" style="--c:#0EA5E9"><span class="tm">בוקר</span><span class="gn">שחייה · טכניקה</span></div>
+          </div>
+          <div class="day"><div class="dh">ד׳ 31.12</div>
+            <div class="ses personal test" style="--c:#0EA5E9"><span class="tbadge">🧪 טסט</span><span class="tm">בוקר</span><span class="gn">CSS · 400 + 200</span><span class="tot">⌚✓ בשעון</span></div>
+          </div>
+          <div class="day"><div class="dh">ה׳ 1.1</div></div>
+          <div class="day"><div class="dh">ו׳ 2.1</div></div>
+          <div class="day"><div class="dh">ש׳ 3.1</div></div>
+          <div class="callout" style="grid-column:1/-1">
+            טסט נכנס ללוח כמו בלוק (גרירה מהספרייה, או "טסט" בחלון האימון) ומסומן 🧪. הוא נשלח לשעון כאימון רגיל, כל שלב כלאפ.<br>
+            אחרי שהשעון מסונכרן, המערכת מוצאת את הלאפ של המקטע הנמדד ומחשבת את התוצאה. היא מופיעה בכתום "לאישור". לחיצה פותחת את חלון התוצאה.<br>
+            אחרי שמירה, התגית נצבעת סגול ("נשמר"), והתוצאה מופיעה ב"טסטים אחרונים" בפאנל הספורטאי ובפרופיל שלו.
+          </div>
+        </div>
+        <div class="lib-drawer">
+          <h5>🧪 טסטים · גרירה ללוח</h5>
+          <div class="pitem" style="--c:#7C3AED"><b>FTP 20 דקות</b><span>רכיבה · 60 דק׳</span></div>
+          <div class="pitem" style="--c:#0EA5E9"><b>CSS · 400 + 200</b><span>שחייה</span></div>
+          <div class="pitem" style="--c:#16A34A"><b>ריצת סף · 30 דקות</b><span>ריצה</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════ 3. RESULT (from the watch) ═══════════ -->
+    <section id="s-res" hidden>
+      <div class="modal-wrap"><div class="modal">
+        <div class="m-head"><span style="font-size:20px">🧪</span><div><b>FTP 20 דקות</b><div class="sub">ב׳ 29.12 · אגם לובינסקי · מהשעון (Intervals)</div></div></div>
+        <div class="m-body">
+          <div class="sec-h">הלאפים מהשעון <small>המקטע הנמדד (שלב 4, 20 דקות) נמצא אוטומטית</small></div>
+          <div class="laps"><table>
+            <tr><th>#</th><th>שלב בפרוטוקול</th><th>זמן</th><th>וואט</th><th>דופק</th><th></th></tr>
+            <tr><td>1</td><td>חימום</td><td class="n">15:00</td><td class="n">142</td><td class="n">121</td><td></td></tr>
+            <tr><td>2</td><td>כל הכוח</td><td class="n">5:00</td><td class="n">281</td><td class="n">158</td><td></td></tr>
+            <tr><td>3</td><td>התאוששות</td><td class="n">10:00</td><td class="n">118</td><td class="n">132</td><td></td></tr>
+            <tr class="hit"><td>4</td><td>📏 מקטע A · מאמץ 20 דק׳</td><td class="n">20:00</td><td class="n">258</td><td class="n">164</td><td><span style="color:var(--test);font-size:10.5px;font-weight:900">נבחר</span></td></tr>
+            <tr><td>5</td><td>שחרור</td><td class="n">10:12</td><td class="n">110</td><td class="n">138</td><td><span class="pick">בחירה</span></td></tr>
+          </table></div>
+          <div class="bigres">
+            <div><span>FTP</span><b>245W</b><small>258W × 95% · קודם: 232W (3.11) <span class="up">▲ 13</span></small></div>
+            <div><span>דופק סף</span><b>164</b><small>דופק ממוצע של לאפ 4 · קודם: 161</small></div>
+          </div>
+          <div class="zcmp">
+            <h5>אזורי וואט ברכיבה · ישן מול חדש <label><input type="checkbox" checked> לעדכן אזורים</label></h5>
+            <table class="zt">
+              <tr><th>אזור</th><th>עכשיו</th><th>חדש</th></tr>
+              <tr><td class="z1">Z1</td><td class="old n">≤128W</td><td class="new n">≤135W</td></tr>
+              <tr><td class="z2">Z2</td><td class="old n">129–174W</td><td class="new n">136–184W</td></tr>
+              <tr><td class="z3">Z3</td><td class="old n">175–209W</td><td class="new n">185–221W</td></tr>
+              <tr><td class="z4">Z4</td><td class="old n">210–244W</td><td class="new n">222–257W</td></tr>
+              <tr><td class="z5">Z5</td><td class="old n">245–278W</td><td class="new n">258–294W</td></tr>
+            </table>
+          </div>
+          <div class="zcmp">
+            <h5>אזורי דופק ברכיבה · ישן מול חדש <label><input type="checkbox" checked> לעדכן אזורים</label></h5>
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-muted)">Z2 130–145 → 133–146 · Z4 160–172 → 153–162 · …</div>
+          </div>
+          <div class="callout">אם אין לאפ שמתאים (למשל לא לחצו לאפ, או שהשלבים לא תואמים), המערכת לא מנחשת: מוצגים כל הלאפים לבחירה, או הזנה ידנית.</div>
+        </div>
+        <div class="m-actions"><button class="btn primary">שמירה אצל הספורטאי</button><button class="btn">הזנה ידנית במקום</button><div class="grow"></div><button class="btn">לא עכשיו</button></div>
+      </div></div>
+    </section>
+
+    <!-- ═══════════ 4. RESULT (manual) ═══════════ -->
+    <section id="s-man" hidden>
+      <div class="modal-wrap"><div class="modal">
+        <div class="m-head"><span style="font-size:20px">🧪</span><div><b>CSS · 400 + 200</b><div class="sub">ד׳ 31.12 · אגם לובינסקי · אין נתונים מהשעון</div></div></div>
+        <div class="m-body">
+          <div class="sec-h">הזנה ידנית <small>מה שהפרוטוקול צריך כדי לחשב</small></div>
+          <div class="manual">זמן מקטע A (400 מ׳) <input value="6:12"></div>
+          <div class="manual">זמן מקטע B (200 מ׳) <input value="2:58"></div>
+          <div class="bigres"><div><span>CSS</span><b>1:37/100</b><small>200 ÷ (6:12 − 2:58) · קודם: 1:40 <span class="up">▲ 3 שנ׳</span></small></div></div>
+          <div class="manual" style="color:var(--text-faint)">או ישר את התוצאה: <input placeholder="1:37"></div>
+          <div class="zcmp"><h5>אזורי קצב בשחייה · ישן מול חדש <label><input type="checkbox" checked> לעדכן אזורים</label></h5>
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-muted)">Z2 1:55–2:05 → 1:52–2:02 · …</div></div>
+        </div>
+        <div class="m-actions"><button class="btn primary">שמירה אצל הספורטאי</button><div class="grow"></div><button class="btn">ביטול</button></div>
+      </div></div>
+    </section>
+  </div>
+</div>
+<script>
+  function show(s){
+    for (const k of ['lib','board','res','man']) {
+      document.getElementById('d-'+k).classList.toggle('on', k===s);
+      document.getElementById('s-'+k).hidden = k!==s;
+    }
+  }
+  if (location.hash) show(location.hash.slice(1));
+</script>
+</body>
+</html>

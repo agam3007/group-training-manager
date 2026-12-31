@@ -194,3 +194,48 @@ export function workoutText(training: TrainingSnapshot, targets: ZoneTargets = D
   const notes = safeText(clean(training.notes));
   return notes ? `${body}\n\n${notes}` : body;
 }
+
+/** One lap the watch will record for a workout: each step line of the workout text (repeats counted out) is a lap. */
+export interface PlannedLap {
+  /** a test's measured step */
+  measure?: "A" | "B";
+  sec?: number;
+  meters?: number;
+  rest?: boolean;
+}
+
+function stepSeconds(value: number, unit?: string): number {
+  return unit === "s" || unit === "sec" ? value : unit === "h" ? value * 3600 : value * 60;
+}
+
+/**
+ * The laps of a workout in the order the watch records them, built the same way as `workoutText` writes its step lines
+ * (a test's result is read from the lap of its measured step).
+ */
+export function lapPlan(training: TrainingSnapshot): PlannedLap[] {
+  const sport = training.type;
+  const out: PlannedLap[] = [];
+  const restLap = (sec?: number): PlannedLap => ({ rest: true, sec });
+  for (const step of training.steps ?? []) {
+    if (step.exercise || step.mode === "text") continue;
+    if (step.mode === "rest") {
+      out.push(restLap(step.duration ? (step.unit === "min" ? step.duration * 60 : step.duration) : step.rest));
+      continue;
+    }
+    if (!stepLine(step, step.sport ?? sport, DEFAULT_TARGETS)) continue;
+    const lap: PlannedLap = { ...(step.measure ? { measure: step.measure } : {}) };
+    if (step.mode === "time" && step.duration) lap.sec = stepSeconds(step.duration, step.unit);
+    else if (step.mode === "distance" && step.distance) lap.meters = step.unit === "km" ? step.distance * 1000 : step.unit === "mi" ? step.distance * 1609.34 : step.distance;
+    else if (step.mode === "distance" && step.duration) lap.sec = stepSeconds(step.duration, step.unit);
+    const times = (step.sets ?? 1) * (step.reps ?? 1);
+    for (let i = 0; i < times; i++) {
+      out.push({ ...lap });
+      if (step.rest) out.push(restLap(step.rest));
+    }
+  }
+  if (sport !== "gym" && !out.length) {
+    const minutes = training.duration;
+    if (minutes) out.push({ sec: minutes * 60 });
+  }
+  return out;
+}

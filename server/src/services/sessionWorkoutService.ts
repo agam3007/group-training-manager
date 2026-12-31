@@ -35,6 +35,7 @@ export async function saveOccurrenceWorkout(opts: {
       levels: t.levels ?? [],
       audience: t.audience ?? "",
       ownPlan: t.ownPlan,
+      ...(t.test?.protocolId ? { test: { protocolId: String(t.test.protocolId), name: String(t.test.name ?? "") } } : {}),
       duration: t.duration,
       creationDate: t.creationDate ?? now,
     },

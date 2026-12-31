@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatResult, lowerIsBetter } from "@/shared/types";
 import "./ProgressChart.css";
 
 type Props = {
@@ -26,7 +27,9 @@ export default function ProgressChart({ tests, sport }: Props) {
   const max = Math.max(...values);
   const min = Math.min(...values);
 
-  const isLowerBetter = sport !== "bike";
+  // a protocol result says what it measures (watts / beats: higher is better; a time / pace: lower)
+  const metric: string | undefined = sorted[0]?.metric;
+  const isLowerBetter = metric ? lowerIsBetter(metric) : sport !== "bike";
 
   const pb = isLowerBetter ? Math.min(...values) : Math.max(...values);
 
@@ -46,6 +49,7 @@ export default function ProgressChart({ tests, sport }: Props) {
     (1 - (v - min) / (max - min || 1)) * (chartHeight - 10) + 5;
 
   const formatValue = (v: number) => {
+    if (metric) return formatResult(metric, v, sport);
     return sport === "bike" ? `${Math.round(v)}w` : secondsToTime(v);
   };
 

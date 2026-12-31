@@ -201,6 +201,24 @@ const PATCHES = [
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_device_activities_tenant ON device_activities(tenant_id)`,
+  // test protocols the coaches built (library)
+  `CREATE TABLE IF NOT EXISTS test_protocols (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_test_protocols_tenant ON test_protocols(tenant_id)`,
+  // a test done by an athlete in a session (id = occurrence__athlete)
+  `CREATE TABLE IF NOT EXISTS test_runs (
+    id         text PRIMARY KEY,
+    tenant_id  uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    data       jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_test_runs_tenant ON test_runs(tenant_id)`,
 ];
 
 export async function ensureSchema(): Promise<void> {
