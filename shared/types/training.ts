@@ -63,6 +63,9 @@ export interface EnduranceSet {
   superset?: string;
   /** gym: one leg / one arm at a time (SL RDL, single-arm row); the reps are per side */
   single?: "leg" | "arm";
+
+  /** a test's measured step: its lap gives the result (A, and B for a two-segment result such as CSS) */
+  measure?: "A" | "B";
 }
 
 /** An exercise of the catalog (id = the catalog's id) or one the coach wrote (no id: no muscles known). */
@@ -134,6 +137,8 @@ export interface Training {
    * + this, so removing a block takes its lines away and keeps the coach's own.
    */
   ownPlan?: OwnPlan;
+  /** the workout is a test of this protocol (its measured steps carry `measure`) */
+  test?: { protocolId: string; name: string };
 }
 
 /** how a part is made smaller or bigger: each repeat shorter/longer, or fewer/more repeats */
@@ -150,7 +155,7 @@ export interface OwnPlan {
 
 export type TrainingSnapshot = Pick<
   Training,
-  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria" | "levels" | "audience" | "ownPlan"
+  "id" | "title" | "description" | "type" | "steps" | "notes" | "duration" | "creationDate" | "goal" | "skills" | "emphasis" | "successCriteria" | "levels" | "audience" | "ownPlan" | "test"
 >;
 
 export type TrainingAssignment = {

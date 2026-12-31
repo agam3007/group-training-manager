@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeftRight, Check, Pencil, Plus, Target, Trash2, Use
 import type { Athlete, AthleteDocument, AthleteDocumentType, AthleteMeasurement, AthleteMembership, Group, Test } from "@/shared/types";
 import { NotesPanel } from "@/components/shared";
 import { ProgressChart, ZonesTable } from "@/components/athletes";
+import { formatResult, lowerIsBetter } from "@/shared/types";
 import { useLang } from "@/i18n/LanguageContext";
 import { athleteAge } from "@/components/athletes/athleteCard/AthleteCard";
 import AttendDaysPicker from "@/components/groups/AttendDays/AttendDaysPicker";
@@ -433,7 +434,8 @@ export function ZonesTab({ athlete, onAddTest }: { athlete: Athlete; onAddTest: 
             <div className="ap-source">
               <span>{t("ap.zonesSource")}</span>
               <b>
-                {latest.type} · {sport === "bike" ? `${latest.value}w` : secondsToTime(latest.value)}
+                {latest.protocolName && latest.protocolName !== latest.type ? `${latest.protocolName} · ` : ""}
+                {latest.type} · <bdi dir="ltr">{latest.metric ? formatResult(latest.metric, latest.value, sport, { km: t("tp.km"), m: t("st.fac.m") }) : sport === "bike" ? `${latest.value}w` : secondsToTime(latest.value)}</bdi>
               </b>
               <span>{latest.date ? new Date(latest.date).toLocaleDateString(lang) : ""}</span>
             </div>
@@ -493,7 +495,10 @@ export function ResultsTab({
           {types.map((type) => {
             const results = (athlete.tests ?? []).filter((x) => x.type === type);
             const sport = results[0].sport;
-            const best = sport === "bike" ? Math.max(...results.map((x) => x.value)) : Math.min(...results.map((x) => x.value));
+            const metric = results[0].metric;
+            // a protocol result says what it measures: a time / pace is best low, watts / beats best high
+            const low = metric ? lowerIsBetter(metric) : sport !== "bike";
+            const best = low ? Math.min(...results.map((x) => x.value)) : Math.max(...results.map((x) => x.value));
             const latest = [...results].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
             return (
               <div key={type}>
@@ -505,7 +510,7 @@ export function ResultsTab({
                     {t("ap.latest")} {latest.date ? new Date(latest.date).toLocaleDateString(lang) : "—"}
                   </span>
                   <span className="ap-pill ok">
-                    {t("ap.pb")} {sport === "bike" ? `${best}w` : secondsToTime(best)}
+                    {t("ap.pb")} <bdi dir="ltr">{metric ? formatResult(metric, best, sport, { km: t("tp.km"), m: t("st.fac.m") }) : sport === "bike" ? `${best}w` : secondsToTime(best)}</bdi>
                   </span>
                 </button>
                 {openPB === type && <ProgressChart tests={results} sport={sport} />}

@@ -78,7 +78,7 @@ export async function unlinkAthlete(athleteId: string): Promise<void> {
 // ---------- time ----------
 
 const tzCache = new Map<string, string>();
-async function tenantTz(): Promise<string> {
+export async function tenantTz(): Promise<string> {
   const id = await getTenantId();
   if (!tzCache.has(id)) {
     const rows = await query<{ timezone: string | null }>(`SELECT timezone FROM tenants WHERE id = $1`, [id]).catch(() => []);
@@ -88,7 +88,7 @@ async function tenantTz(): Promise<string> {
 }
 
 /** "2026-12-30T07:00:00" in the tenant's time zone */
-function localIso(at: Date, tz: string): string {
+export function localIso(at: Date, tz: string): string {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
       .formatToParts(at)
@@ -100,7 +100,7 @@ function localIso(at: Date, tz: string): string {
 // ---------- push ----------
 
 /** the workout the athlete does in a session: their own, their level's, or the session's */
-function workoutOf(o: SessionOccurrence): { training?: TrainingSnapshot; scale?: number } {
+export function workoutOf(o: SessionOccurrence): { training?: TrainingSnapshot; scale?: number } {
   if (o.myPlan?.mode === "replaced" && o.myPlan.training) return { training: o.myPlan.training };
   if (o.myPlan?.mode === "adapted") return { training: o.plannedTraining, scale: o.myPlan.scale };
   if (o.myVariant?.training) return { training: o.myVariant.training };
@@ -240,7 +240,7 @@ export async function unsendSession(occId: string, athleteId: string): Promise<v
 }
 
 /** the athlete's view of one session (looked up around its date) */
-async function findOccurrence(occId: string, athleteId: string): Promise<SessionOccurrence | undefined> {
+export async function findOccurrence(occId: string, athleteId: string): Promise<SessionOccurrence | undefined> {
   const exc = (await getDoc("session_exceptions", occId)) as SessionException | null;
   const m = /-(\d{4})(\d{2})(\d{2})-\d+$/.exec(occId);
   const around = exc?.startTime ? new Date(exc.startTime) : m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
@@ -331,6 +331,14 @@ async function pullAthlete(link: WatchLink, result: WatchSyncResult): Promise<vo
       } else if (!prev) result.unplanned++;
     }
     await upsertDoc("device_activities", id, doc);
+  }
+
+  // test sessions that got their activity: the laps give the result (waits for the coach)
+  try {
+    const { detectPulledTests } = await import("./testService");
+    await detectPulledTests(link.athleteId, occs);
+  } catch (e) {
+    logger.error(`Test results for athlete ${link.athleteId}: ${String(e)}`);
   }
 }
 

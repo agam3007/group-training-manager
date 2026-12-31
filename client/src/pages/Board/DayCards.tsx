@@ -8,6 +8,7 @@ import BlockActions, { type BlockChange } from "./BlockActions";
 import { FeedbackChip, feedbackTone, type FeedbackAthlete } from "./SessionFeedback";
 import SportMark from "./SportMark";
 import { DeviceLine, UnplannedItem, WatchMark } from "./Watch";
+import { TestChip } from "./TestResult";
 import { GhostItem, PostponedTag, type Ghost } from "./Postponed";
 import { autoTitle, toParts, workoutLabel, workoutStats, type WorkoutPart } from "./workoutParts";
 import { divisionsFor, SUBGROUP_COLORS } from "./splitUtils";
@@ -37,6 +38,7 @@ export default function DayCards({
   groups,
   feedbackAthlete,
   onFeedback,
+  onTest,
   unplanned = [],
   onAdoptActivity,
   onIgnoreActivity,
@@ -77,6 +79,8 @@ export default function DayCards({
   /** the filtered athlete: feedback on a group session is about them */
   feedbackAthlete?: FeedbackAthlete;
   onFeedback: (occ: SessionOccurrence) => void;
+  /** a test session's result window */
+  onTest?: (occ: SessionOccurrence) => void;
 }) {
   const { t } = useLang();
   const today = new Date();
@@ -243,6 +247,7 @@ export default function DayCards({
                     <span className="bd-dcard-meta">{stats}</span>
                   ) : null}
                   <DeviceLine occ={s} athleteId={feedbackAthlete?.id} />
+                  <TestChip occ={s} onOpen={onTest} />
                   <span className="bd-dcard-tags">
                     {s.postponedFrom ? <PostponedTag occ={s} /> : s.status === "moved" && <span className="bd-tag">{t("board.moved")}</span>}
                     {s.status === "cancelled" && <span className="bd-tag">{t("board.cancelled")}</span>}

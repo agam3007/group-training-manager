@@ -1,22 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { CalendarRange, ClipboardCheck, HeartPulse, MapPin, Waves, SlidersHorizontal, Plus, X } from "lucide-react";
-import type { Branch, Facility, GoalAlertRule, GoalAlertSettings, GoalPriority, Group, Professional, Season, TestCatalogEntry } from "@/shared/types";
+import { CalendarRange, HeartPulse, MapPin, Waves, SlidersHorizontal, Plus, X } from "lucide-react";
+import type { Branch, Facility, GoalAlertRule, GoalAlertSettings, GoalPriority, Group, Professional, Season } from "@/shared/types";
 import { getGroups, updateGroup } from "@/api/group";
 import { getAthletes } from "@/api/athlete";
 import { getGoalAlertSettings, saveGoalAlertSettings } from "@/api/goals";
-import { branchesApi, facilitiesApi, getLoadMethodSetting, professionalsApi, seasonsApi, setLoadMethodSetting, testCatalogApi, transitionSeason } from "@/api/orgSettings";
+import { branchesApi, facilitiesApi, getLoadMethodSetting, professionalsApi, seasonsApi, setLoadMethodSetting, transitionSeason } from "@/api/orgSettings";
 import { getPrograms } from "@/api/program";
 import { LOAD_METHODS, setActiveLoadMethod } from "@/load/loadEngine";
 import { useLang } from "@/i18n/LanguageContext";
 import "./Settings.css";
 
-type Tab = "training" | "seasons" | "branches" | "facilities" | "tests" | "pros";
+type Tab = "training" | "seasons" | "branches" | "facilities" | "pros";
 const TABS: { id: Tab; icon: typeof SlidersHorizontal; label: string }[] = [
   { id: "training", icon: SlidersHorizontal, label: "st.tab.training" },
   { id: "seasons", icon: CalendarRange, label: "st.tab.seasons" },
   { id: "branches", icon: MapPin, label: "st.tab.branches" },
   { id: "facilities", icon: Waves, label: "st.tab.facilities" },
-  { id: "tests", icon: ClipboardCheck, label: "st.tab.tests" },
   { id: "pros", icon: HeartPulse, label: "st.tab.pros" },
 ];
 
@@ -55,7 +54,6 @@ export default function Settings() {
       {tab === "seasons" && <SeasonsTab />}
       {tab === "branches" && <BranchesTab />}
       {tab === "facilities" && <FacilitiesTab />}
-      {tab === "tests" && <TestsTab />}
       {tab === "pros" && <ProsTab />}
     </div>
   );
@@ -480,64 +478,6 @@ function FacilitiesTab() {
           </div>
         </div>
       )}
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------- test catalog
-const SPORTS = ["swim", "run", "bike", "land"];
-
-function TestsTab() {
-  const { t } = useLang();
-  const { items, failed, reload } = useList<TestCatalogEntry>(testCatalogApi.all);
-  const [form, setForm] = useState<{ sport: string; name: string; zones: string; version: number } | null>(null);
-  const sorted = [...items].sort((a, b) => a.sport.localeCompare(b.sport) || a.name.localeCompare(b.name) || b.version - a.version);
-
-  const save = async () => {
-    if (!form || !form.name.trim()) return;
-    await testCatalogApi.create({ sport: form.sport, name: form.name.trim(), zones: form.zones.trim() || undefined, version: form.version, status: "active" });
-    setForm(null);
-    reload();
-  };
-
-  return (
-    <Card title={t("st.tab.tests")} action={<button className="st-btn" onClick={() => setForm({ sport: "swim", name: "", zones: "", version: 1 })}><Plus size={14} /> {t("st.test.new")}</button>}>
-      {failed && <div className="st-error">{t("board.error")}</div>}
-      {sorted.length === 0 && !form && <p className="st-hint">{t("st.test.none")}</p>}
-      {sorted.length > 0 && (
-        <table className="st-table">
-          <thead><tr><th>{t("board.sport")}</th><th>{t("st.test.name")}</th><th>{t("st.test.version")}</th><th>{t("st.test.status")}</th><th>{t("st.test.zones")}</th><th /></tr></thead>
-          <tbody>
-            {sorted.map((e) => (
-              <tr key={e.id}>
-                <td>{t(`st.sport.${e.sport}`)}</td>
-                <td>{e.name}</td>
-                <td>{e.version}</td>
-                <td><span className={`st-pill ${e.status === "active" ? "ok" : ""}`}>{t(`st.test.${e.status}`)}</span></td>
-                <td>{e.zones || "—"}</td>
-                <td>{e.status === "active" && <button className="st-link" onClick={() => setForm({ sport: e.sport, name: e.name, zones: e.zones ?? "", version: e.version + 1 })}>{t("st.test.newVersion")}</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {form && (
-        <div className="st-form">
-          <label className="st-field"><span>{t("board.sport")}</span>
-            <select value={form.sport} onChange={(e) => setForm({ ...form, sport: e.target.value })}>
-              {SPORTS.map((s) => <option key={s} value={s}>{t(`st.sport.${s}`)}</option>)}
-            </select>
-          </label>
-          <label className="st-field"><span>{t("st.test.name")}</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label className="st-field"><span>{t("st.test.zones")}</span><input value={form.zones} placeholder="Z1-Z5" onChange={(e) => setForm({ ...form, zones: e.target.value })} /></label>
-          <label className="st-field"><span>{t("st.test.version")}</span><input type="number" min={1} value={form.version} onChange={(e) => setForm({ ...form, version: Math.max(1, Number(e.target.value) || 1) })} /></label>
-          <div className="st-actions">
-            <button className="st-btn primary" onClick={save}>{t("common.save")}</button>
-            <button className="st-btn" onClick={() => setForm(null)}>{t("board.close")}</button>
-          </div>
-        </div>
-      )}
-      <p className="st-hint">{t("st.test.note")}</p>
     </Card>
   );
 }

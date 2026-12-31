@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Clock, Folder as FolderIcon, Plus, Repeat, Search } from "lucide-react";
-import type { BlockKind, Folder, Training, TrainingType, WorkoutBlock, WorkoutStep } from "@/shared/types";
+import { ChevronLeft, ChevronRight, Clock, FlaskConical, Folder as FolderIcon, Plus, Repeat, Search } from "lucide-react";
+import type { BlockKind, Folder, TestProtocol, Training, TrainingType, WorkoutBlock, WorkoutStep } from "@/shared/types";
+import { useTestProtocols } from "./useTestProtocols";
 import { getWorkoutBlocks } from "@/api/workoutBlock";
 import { getFolders } from "@/api/folder";
 import { folderAndDescendants, folderPath } from "@/pages/Library/folderUtils";
@@ -49,7 +50,7 @@ export function KindTag({ kind }: { kind: BlockKind }) {
 }
 
 const ROOT = "";
-type Tab = "blocks" | "workouts";
+type Tab = "blocks" | "workouts" | "tests";
 
 /** Distance from the sets, and the time: the estimate the coach gave (as in the library), else what the sets say. */
 function Meta({ steps, duration, other }: { steps: WorkoutStep[]; duration?: number; other?: string }) {
@@ -78,6 +79,7 @@ export function SessionLibrary({
   trainings,
   onAddBlock,
   onUseSaved,
+  onAddTest,
 }: {
   sport: TrainingType;
   /** the column a click goes to */
@@ -85,9 +87,12 @@ export function SessionLibrary({
   trainings: Training[];
   onAddBlock: (b: WorkoutBlock) => void;
   onUseSaved: (tr: Training) => void;
+  /** a test protocol: its steps join the column, which becomes a test */
+  onAddTest?: (p: TestProtocol) => void;
 }) {
   const { t, dir } = useLang();
   const { blocks, failed } = useWorkoutBlocks();
+  const { protocols, failed: testsFailed } = useTestProtocols();
   const [tab, setTab] = useState<Tab>("blocks");
   // the library's folders: blocks and workouts each have their own
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -99,7 +104,7 @@ export function SessionLibrary({
   const blockFolders = useMemo(() => folders.filter((f) => f.scope === "blocks"), [folders]);
   const workoutFolders = useMemo(() => folders.filter((f) => !f.scope), [folders]);
   // where the coach is in each tab's folders (remembered between sessions)
-  const [at, setAt] = useState<Record<Tab, string>>(() => ({ blocks: ROOT, workouts: ROOT, ...(JSON.parse(localStorage.getItem("sb_lib_at") ?? "{}") as Partial<Record<Tab, string>>) }));
+  const [at, setAt] = useState<Record<Tab, string>>(() => ({ blocks: ROOT, workouts: ROOT, tests: ROOT, ...(JSON.parse(localStorage.getItem("sb_lib_at") ?? "{}") as Partial<Record<Tab, string>>) }));
   const goTo = (id: string) =>
     setAt((a) => {
       const n = { ...a, [tab]: id };
@@ -119,7 +124,13 @@ export function SessionLibrary({
     return [...found.filter((w) => w.type === sport), ...found.filter((w) => w.type !== sport)];
   }, [trainings, q, sport]);
 
-  const scopeFolders = tab === "blocks" ? blockFolders : workoutFolders;
+  const shownTests = useMemo(() => {
+    const text = q.trim().toLowerCase();
+    const found = protocols.filter((p) => !text || p.name.toLowerCase().includes(text));
+    return [...found.filter((p) => p.sport === sport), ...found.filter((p) => p.sport !== sport)];
+  }, [protocols, q, sport]);
+
+  const scopeFolders = tab === "blocks" ? blockFolders : tab === "workouts" ? workoutFolders : [];
   const known = new Set(scopeFolders.map((f) => f.id));
   const cur = known.has(at[tab]) ? at[tab] : ROOT;
   const parentOf = (f: Folder) => (f.parentId && known.has(f.parentId) && f.parentId !== f.id ? f.parentId : ROOT);
@@ -178,15 +189,20 @@ export function SessionLibrary({
         <button role="tab" aria-selected={tab === "workouts"} className={tab === "workouts" ? "on" : ""} onClick={() => setTab("workouts")}>
           {t("board.savedTab")}
         </button>
+        {onAddTest && (
+          <button role="tab" aria-selected={tab === "tests"} className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>
+            {t("tst.tab")}
+          </button>
+        )}
       </div>
       <div className="sb-lib-in">
         <div className="sb-target" style={{ ["--c" as string]: target.color }}>
           <i />
-          {tab === "blocks" ? t("sb.clickAdds") : t("sb.clickReplaces")} <b>{target.name}</b>
+          {tab === "workouts" ? t("sb.clickReplaces") : t("sb.clickAdds")} <b>{target.name}</b>
         </div>
         <label className="bp-search">
           <Search size={14} />
-          <input value={q} placeholder={tab === "blocks" ? t("bp.search") : t("sb.searchWorkout")} onChange={(e) => setQ(e.target.value)} />
+          <input value={q} placeholder={tab === "blocks" ? t("bp.search") : tab === "tests" ? t("tst.search") : t("sb.searchWorkout")} onChange={(e) => setQ(e.target.value)} />
         </label>
         {tab === "blocks" && (
           <div className="bp-chips" role="group" aria-label={t("blk.type")}>
@@ -221,7 +237,23 @@ export function SessionLibrary({
             </nav>
           ))}
         <div className="bp-list">
-          {tab === "blocks" ? (
+          {tab === "tests" ? (
+            <>
+              {testsFailed && <div className="bp-empty">{t("board.loadFailed")}</div>}
+              {!testsFailed && protocols.length === 0 && <div className="bp-empty">{t("tst.noneHere")}</div>}
+              {protocols.length > 0 && shownTests.length === 0 && <div className="bp-empty">{t("bp.noMatch")}</div>}
+              {shownTests.map((p) => (
+                <button key={p.id} className="bp-block" onClick={() => onAddTest?.(p)} title={t("tst.addHint")} disabled={!p.steps.length}>
+                  <span className="bp-test">🧪</span>
+                  <span className="bp-text">
+                    <b>{p.name}</b>
+                    <Meta steps={p.steps} other={[p.sport !== sport ? t(`lib.sport.${p.sport}`) : "", p.results.map((r) => r.name).join(" + "), !p.steps.length ? t("tst.toComplete") : ""].filter(Boolean).join(" · ")} />
+                  </span>
+                  <FlaskConical size={14} className="bp-grip" />
+                </button>
+              ))}
+            </>
+          ) : tab === "blocks" ? (
             <>
               {failed && <div className="bp-empty">{t("board.loadFailed")}</div>}
               {!failed && blocks.length === 0 && <div className="bp-empty">{t("bp.empty")}</div>}

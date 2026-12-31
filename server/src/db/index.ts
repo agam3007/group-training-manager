@@ -27,7 +27,7 @@ export const TABLES = new Set([
   "scheduled_workouts", "plans", "blocks", "training_assignments",
   "events", "event_overrides", "attendances", "notes",
   "app_users", "user_roles", "staff", "session_exceptions", "session_athlete_plans", "session_reports", "goal_events", "goal_athlete_plans", "app_settings", "seasons", "branches", "test_catalog", "professionals", "workout_blocks", "facilities", "session_splits", "custom_exercises",
-  "watch_links", "watch_events", "device_activities",
+  "watch_links", "watch_events", "device_activities", "test_protocols", "test_runs",
 ]);
 
 export async function query<T = any>(text: string, params: any[] = []): Promise<T[]> {

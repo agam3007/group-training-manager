@@ -9,6 +9,7 @@ import { useLang } from "@/i18n/LanguageContext";
 import FolderTree from "./FolderTree";
 import { folderAndDescendants, folderPath, folderRows } from "./folderUtils";
 import BlocksTab, { BLOCK_ALL, BLOCK_NONE } from "./BlocksTab";
+import TestsTab from "./TestsTab";
 import { LEVELS } from "@/shared/types";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { createWorkoutBlock } from "@/api/workoutBlock";
@@ -64,7 +65,7 @@ export default function LibraryPage() {
     return () => document.removeEventListener("mousedown", close);
   }, [moveOpen]);
   useEffect(() => setMoveOpen(false), [selectedId]);
-  const [tab, setTab] = useState<"workouts" | "blocks">("workouts");
+  const [tab, setTab] = useState<"workouts" | "blocks" | "tests">("workouts");
   const [blocksKey, setBlocksKey] = useState(0);
   const [blockFolder, setBlockFolder] = useState(BLOCK_ALL);
 
@@ -208,11 +209,17 @@ export default function LibraryPage() {
         <button className={`lb-chip ${tab === "blocks" ? "on" : ""}`} onClick={() => setTab("blocks")}>
           {t("lb.tabBlocks")}
         </button>
-        <button className="lb-btn primary" onClick={() => setEditor({ training: blank(), isNew: true })}>
-          <Plus size={15} /> {t("lb.add")}
+        <button className={`lb-chip ${tab === "tests" ? "on" : ""}`} onClick={() => setTab("tests")}>
+          {t("lb.tabTests")}
         </button>
+        {tab !== "tests" && (
+          <button className="lb-btn primary" onClick={() => setEditor({ training: blank(), isNew: true })}>
+            <Plus size={15} /> {t("lb.add")}
+          </button>
+        )}
       </div>
       {tab === "blocks" && <BlocksTab key={blocksKey} folder={blockFolder} onFolderChange={setBlockFolder} />}
+      {tab === "tests" && <TestsTab />}
       {tab === "workouts" && <p className="lb-sub">{t("lb.sub")}</p>}
       {tab === "workouts" && failed && <div className="lb-error">{t("board.loadFailed")}</div>}
 
