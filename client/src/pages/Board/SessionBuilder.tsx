@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GripVertical, MapPin, Pencil, PenLine, Users, X } from "lucide-react";
-import type { Division, Facility, Group, OwnPlan, ScaleBy, SessionOccurrence, SessionSplit, Subgroup, Training, TrainingSnapshot, TrainingType, WorkoutBlock } from "@/shared/types";
+import type { Division, Facility, Group, OwnPlan, ScaleBy, SessionOccurrence, SessionSplit, Subgroup, TestProtocol, Training, TrainingSnapshot, TrainingType, WorkoutBlock } from "@/shared/types";
 import { removeLevelVariant, removeSessionWorkout, saveLevelVariant, saveSessionSplit, setSessionWorkout } from "@/api/sessions";
 import { updateGroup } from "@/api/group";
 import { facilitiesApi } from "@/api/orgSettings";
@@ -341,6 +341,12 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
     const total = partsStats(timed).minutes;
     if (total > 0) tr = { ...tr, duration: total };
     if (extra) tr = extra(tr);
+    // a test whose measured steps were all removed is a workout again
+    if (tr.test && !tr.steps.some((s) => s.measure)) {
+      const rest = { ...tr };
+      delete rest.test;
+      tr = rest;
+    }
     return apply({ [cid]: tr });
   };
   const partsOf = (cid: string) => toParts(workRef.current[cid]?.steps);
@@ -350,6 +356,19 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
     setActive(cid);
     // the block's plan comes along by itself (the plan is read from the session's blocks)
     setParts(cid, insertPart(partsOf(cid), partFromBlock(b)));
+  };
+  /** a test protocol: its parts join the column (warm-up on top, cool-down at the end) and the workout becomes a test */
+  const addTest = (cid: string, p: TestProtocol) => {
+    setActive(cid);
+    const wasEmpty = !workRef.current[cid]?.steps?.length;
+    // the protocol's library blocks stay blocks (their name, their plan); its own steps are a written part named after it
+    const testParts = toParts(copyBlockSteps(p.steps)).map((part) =>
+      part.source === "block" ? { ...part, id: crypto.randomUUID() } : { ...part, id: crypto.randomUUID(), name: part.name || p.name, source: "written" as const, blockId: undefined }
+    );
+    // an empty column takes the protocol in its own order; otherwise each part goes where its kind goes
+    let next = wasEmpty ? testParts : partsOf(cid);
+    if (!wasEmpty) for (const part of testParts) next = insertPart(next, part);
+    setParts(cid, next, (tr) => ({ ...tr, test: { protocolId: p.id, name: p.name }, title: wasEmpty ? p.name : tr.title }));
   };
   const placeSaved = (cid: string, tr: Training) => {
     setActive(cid);
@@ -1227,6 +1246,7 @@ export default function SessionBuilder({ occ, group, members: allMembers, weekSe
         trainings={trainings}
         onAddBlock={(b) => addBlock(activeCol.id, b)}
         onUseSaved={(tr) => placeSaved(activeCol.id, tr)}
+        onAddTest={(p) => addTest(activeCol.id, p)}
       />
 
       {whoOpen && group && (

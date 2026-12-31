@@ -72,6 +72,36 @@ export interface IntervalsActivity {
   source?: string;
 }
 
+/** one interval of an activity (`GET /activity/{id}?intervals=true` → icu_intervals): laps pressed or the workout's steps */
+export interface IntervalsInterval {
+  type?: string;
+  start_index?: number;
+  moving_time?: number;
+  elapsed_time?: number;
+  distance?: number;
+  average_watts?: number;
+  average_heartrate?: number;
+  max_heartrate?: number;
+  average_speed?: number;
+}
+
+/** an athlete's settings for some activity types: thresholds and zones */
+export interface IntervalsSportSettings {
+  id: number;
+  types: string[];
+  ftp?: number | null;
+  power_zones?: number[] | null;
+  power_zone_names?: string[] | null;
+  lthr?: number | null;
+  max_hr?: number | null;
+  hr_zones?: number[] | null;
+  hr_zone_names?: string[] | null;
+  /** meters per second */
+  threshold_pace?: number | null;
+  pace_zones?: number[] | null;
+  pace_zone_names?: string[] | null;
+}
+
 export const intervals = {
   athlete: (id = "0") => call<{ id: string; name?: string }>("GET", `/athlete/${id}`),
   createEvent: (athlete: string, ev: IntervalsEvent) => call<IntervalsEvent>("POST", `/athlete/${athlete}/events`, ev),
@@ -81,4 +111,9 @@ export const intervals = {
   /** dates "YYYY-MM-DD", both inclusive */
   activities: (athlete: string, oldest: string, newest: string) =>
     call<IntervalsActivity[]>("GET", `/athlete/${athlete}/activities?oldest=${oldest}&newest=${newest}`),
+  activityIntervals: async (activityId: string) =>
+    (await call<{ icu_intervals?: IntervalsInterval[] }>("GET", `/activity/${activityId}?intervals=true`))?.icu_intervals ?? [],
+  sportSettings: (athlete: string) => call<IntervalsSportSettings[]>("GET", `/athlete/${athlete}/sport-settings`),
+  updateSportSettings: (athlete: string, id: number, body: Partial<IntervalsSportSettings>) =>
+    call<IntervalsSportSettings>("PUT", `/athlete/${athlete}/sport-settings/${id}`, body),
 };

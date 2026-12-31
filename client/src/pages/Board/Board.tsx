@@ -31,6 +31,7 @@ import SportMark from "./SportMark";
 import SidePanel, { type PanelMode } from "./SidePanel";
 import WeeksView from "./WeeksView";
 import { DeviceLine, UnplannedItem, WatchMark, WatchSection } from "./Watch";
+import { TestChip, TestResultDialog } from "./TestResult";
 import { adoptActivity, getUnplanned, getWatchStatus, ignoreActivity, syncWatch } from "@/api/watch";
 import { ghostsOf, ghostText, GhostItem, isGhost, PostponedTag } from "./Postponed";
 import { workoutLabel, type WorkoutPart } from "./workoutParts";
@@ -177,6 +178,7 @@ export default function Board() {
 
   const [selected, setSelected] = useState<SessionOccurrence | null>(null);
   const [feedbackFor, setFeedbackFor] = useState<SessionOccurrence | null>(null);
+  const [testFor, setTestFor] = useState<SessionOccurrence | null>(null);
   const [attendance, setAttendance] = useState<CalendarEvent | null>(null);
   const [adding, setAdding] = useState<{ start: Date; training?: Training; untimed?: boolean } | null>(null);
   const [hint, setHint] = useState<{ di: number; top: number; height: number; label: string } | null>(null);
@@ -859,6 +861,7 @@ export default function Board() {
                       </b>
                       <span>{occ.title || (occ.plannedTraining ? workoutLabel(occ.plannedTraining, partLabel) || t("board.untitled") : emptyText(occ, t))}</span>
                       <DeviceLine occ={occ} athleteId={athleteId} />
+                      <TestChip occ={occ} onOpen={setTestFor} />
                       <PostponedTag occ={occ} />
                       <FeedbackChip occ={occ} athlete={feedbackAthlete} onOpen={setFeedbackFor} />
                     </button>
@@ -1014,6 +1017,7 @@ export default function Board() {
                         <span className="bd-ev-plan bd-ev-empty">{emptyText(occ, t)}</span>
                       ))}
                     <DeviceLine occ={occ} athleteId={athleteId} />
+                    <TestChip occ={occ} onOpen={setTestFor} />
                     {!athleteId && athletesRpe(occ) && (
                       <span className="bd-tag bd-tag-accent">{`${t("fb.athletesRpe")} ${athletesRpe(occ)!.avg} · ${athletesRpe(occ)!.count}`}</span>
                     )}
@@ -1057,6 +1061,7 @@ export default function Board() {
           drag={cardDrag}
           feedbackAthlete={feedbackAthlete}
           onFeedback={setFeedbackFor}
+          onTest={setTestFor}
           groups={groups}
           unplanned={unplanned}
           onAdoptActivity={adoptAct}
@@ -1121,6 +1126,9 @@ export default function Board() {
           feedbackAthlete={feedbackAthlete}
           watchLink={watchLink}
         />
+      )}
+      {testFor && (
+        <TestResultDialog occ={testFor} athleteId={athleteId || (testFor.personal ? testFor.athleteId : undefined)} onClose={() => setTestFor(null)} onSaved={load} />
       )}
       {feedbackFor && (
         <FeedbackDialog

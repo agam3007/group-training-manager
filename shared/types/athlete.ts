@@ -146,4 +146,9 @@ export type Test = {
   value: number; // תמיד בשניות או וואטים
   date: string;
   zones: any;
+  /** a result of a test protocol: what it measures (value's unit), the protocol and the run it came from */
+  metric?: string;
+  protocolId?: string;
+  protocolName?: string;
+  runId?: string;
 };

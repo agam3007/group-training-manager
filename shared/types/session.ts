@@ -63,6 +63,8 @@ export interface SessionOccurrence {
   athleteFeedback?: { athleteId: string; athleteName: string; status?: ExecutionStatus; rpe?: number; note?: string; performed?: TrainingSnapshot; /** what the athlete's watch recorded for this session */ device?: import("./watch").DeviceActivity }[];
   /** athlete view: this session is on the athlete's watch (sent at) */
   watch?: { sentAt: string };
+  /** the session's workout is a test (and the athlete's result, in the athlete's view) */
+  test?: import("./testProtocol").SessionTest;
   /** "assignment": a personal workout from the old calendar (training_assignments) — shown read-only in the athlete view */
   source?: "assignment";
 }

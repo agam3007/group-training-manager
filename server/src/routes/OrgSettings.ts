@@ -122,34 +122,6 @@ crud("exercises", "custom_exercises", (b, existing) => {
   };
 });
 
-// ---- test catalog: a new version archives the previous one ----
-crud(
-  "test-catalog",
-  "test_catalog",
-  (b, existing) => {
-    const name = str(b.name);
-    const sport = str(b.sport);
-    if (!name || !sport) return { error: "sport and name are required" };
-    return {
-      doc: {
-        sport,
-        name,
-        version: existing?.version ?? Math.max(1, Number(b.version) || 1),
-        status: b.status === "archived" ? "archived" : "active",
-        zones: str(b.zones) || undefined,
-      },
-    };
-  },
-  async (doc, existing) => {
-    if (existing || doc.status !== "active") return;
-    for (const t of (await listDocs("test_catalog")) as any[]) {
-      if (t.id !== doc.id && t.sport === doc.sport && t.name === doc.name && t.status === "active") {
-        await upsertDoc("test_catalog", t.id, { ...t, status: "archived" });
-      }
-    }
-  }
-);
-
 // ---- external professionals ----
 crud("professionals", "professionals", (b) => {
   const name = str(b.name);

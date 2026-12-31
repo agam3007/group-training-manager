@@ -1,5 +1,5 @@
 import { env } from "@/env/env";
-import type { Branch, Exercise, Facility, Professional, Season, TestCatalogEntry } from "@/shared/types";
+import type { Branch, Exercise, Facility, Professional, Season } from "@/shared/types";
 
 const API = `${env.apiUrl}/org-settings`;
 
@@ -26,7 +26,6 @@ function list<T extends { id: string }>(path: string) {
 export const seasonsApi = list<Season>("seasons");
 export const branchesApi = list<Branch>("branches");
 export const facilitiesApi = list<Facility>("facilities");
-export const testCatalogApi = list<TestCatalogEntry>("test-catalog");
 export const professionalsApi = list<Professional>("professionals");
 
 /** Close the active season (with a snapshot), open the next one, copy the chosen season plans into it. */

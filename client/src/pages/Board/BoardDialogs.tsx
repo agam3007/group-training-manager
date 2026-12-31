@@ -7,6 +7,7 @@ import { getAthleteGroupsByGroupId } from "@/api/athleteGroup";
 import { useLang } from "@/i18n/LanguageContext";
 import { FeedbackForm, type FeedbackAthlete } from "./SessionFeedback";
 import { WatchRow } from "./Watch";
+import { TestChip, TestResultDialog } from "./TestResult";
 import SessionBuilder from "./SessionBuilder";
 import CoachingPlan from "@/components/coachingPlan/CoachingPlan";
 import { asSport, athletesRpe, canFeedback, fmtTime, fromInputs, toDateInput, toTimeInput, todRange, whenText } from "./boardUtils";
@@ -141,6 +142,7 @@ export function SessionDialog({
   // ---- personal adaptations (group sessions only) ----
   const showAdaptations = !occ.personal && occ.status !== "cancelled" && !!occ.groupId;
   const [members, setMembers] = useState<string[]>([]);
+  const [testOpen, setTestOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [planAthlete, setPlanAthlete] = useState("");
   const [planMode, setPlanMode] = useState<"adapted" | "replaced">("adapted");
@@ -426,6 +428,27 @@ export function SessionDialog({
 
         {watchLink && !started && occ.status !== "cancelled" && !occ.source && (
           <WatchRow occ={occ} athleteId={watchLink.athleteId} link={watchLink} onChanged={onReload} />
+        )}
+
+        {occ.test && occ.status !== "cancelled" && (
+          <div className="tr-row">
+            <TestChip occ={occ} />
+            <span className="tr-row-name">{occ.test.name}</span>
+            {started && (
+              <button className="bd-btn" onClick={() => setTestOpen(true)}>
+                {t("tst.result")}
+              </button>
+            )}
+          </div>
+        )}
+        {testOpen && (
+          <TestResultDialog
+            occ={occ}
+            athleteId={feedbackAthlete?.id ?? (occ.personal ? occ.athleteId : undefined)}
+            athletes={feedbackAthlete || occ.personal ? undefined : members.map((id) => ({ id, name: nameOf(id) }))}
+            onClose={() => setTestOpen(false)}
+            onSaved={onReload}
+          />
         )}
 
         {canFeedback(occ) && (
